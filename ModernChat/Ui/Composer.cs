@@ -105,7 +105,7 @@ public sealed class Composer
 
         // On this side, because the other corner is where the window is resized.
         ImGui.SetCursorScreenPos(new Vector2(x, min.Y + 1));
-        if (Theme.IconButton(host, "##emoji", Icons.Smile, "Emoji (hold Shift to pick several)")) picker.Open(Insert);
+        if (Theme.IconButton(host, "##emoji", Icons.Smile, "Emoji")) picker.Open(Insert);
         x += Theme.Px(20);
         ImGui.SetCursorScreenPos(new Vector2(x, min.Y));
         if (focus) ImGui.SetKeyboardFocusHere();

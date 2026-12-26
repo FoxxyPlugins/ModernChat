@@ -155,11 +155,17 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         else Type();
     }
 
-    /// <summary>The chat key was pressed: it goes to the window last typed or clicked in, so that nothing lands in someone's DM by surprise.</summary>
+    /// <summary>The chat key was pressed: it goes to the window last typed or clicked in, so that nothing lands in someone's DM by surprise. A closed main window opens again.</summary>
     private void Type(string start = "", bool slash = true)
     {
-        if (rp.Visible && (!main.Visible || rp.Used > main.Used)) rp.View.Composer.OpenFromKey(start, slash);
-        else main.View.Type(start, slash);
+        if (rp.Visible && rp.Used > main.Used)
+        {
+            rp.View.Composer.OpenFromKey(start, slash);
+            return;
+        }
+
+        if (!main.IsOpen) OpenMain();
+        main.View.Type(start, slash);
     }
 
     public void SetRpMode(PlayerId player, bool on)
@@ -448,8 +454,10 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         }
 
         StayUp();
-        // While logging in there is no character yet, but the game's window is already there.
-        gameChat.Update(config.ReplaceGameChat && Plugin.ClientState.IsLoggedIn && (Me == null || main.IsOpen), config.ReplaceGameChat && main.IsOpen && Me != null, ImGui.GetIO().WantTextInput);
+        // Also while ModernChat is closed: the chat keys open it again. While logging in there is no character yet, but the
+        // game's window is already there.
+        var replace = config.ReplaceGameChat && Plugin.ClientState.IsLoggedIn;
+        gameChat.Update(replace, replace && Me != null, ImGui.GetIO().WantTextInput);
     }
 
     private static bool Loading => Plugin.Condition.Any(ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51);

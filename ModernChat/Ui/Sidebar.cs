@@ -55,14 +55,14 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         NewGroup();
         if (room < 3) return;
         ImGui.SetCursorPos(new Vector2(Theme.Px(42), size.Y - height + 1));
-        if (Theme.IconButton(host, "##recent", Icons.Recent, "Recent messages: open someone's tab again")) ImGui.OpenPopup("##recentmenu");
+        if (Theme.IconButton(host, "##recent", Icons.Recent, "Recent Messages")) ImGui.OpenPopup("##recentmenu");
         RecentMenu();
         if (room < 4) return;
         ImGui.SetCursorPos(new Vector2(Theme.Px(62), size.Y - height + 1));
-        if (Theme.IconButton(host, "##history", Icons.Search, "Search saved messages", view.Page == Page.Search)) view.Toggle(Page.Search);
+        if (Theme.IconButton(host, "##history", Icons.Search, "Search", view.Page == Page.Search)) view.Toggle(Page.Search);
         if (room < 5) return;
         ImGui.SameLine(0, 0);
-        if (!Theme.IconButton(host, "##streamer", Icons.Hidden, host.Settings.StreamerMode ? "Streamer mode: names are shown as initials" : "Hide names (streamer mode)", host.Settings.StreamerMode)) return;
+        if (!Theme.IconButton(host, "##streamer", Icons.Hidden, "Hide Names", host.Settings.StreamerMode)) return;
         host.Settings.StreamerMode = !host.Settings.StreamerMode;
         host.Save();
     }

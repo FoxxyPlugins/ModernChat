@@ -43,4 +43,4 @@ jobs:
           else echo "repo.json does not have $built"; exit 1; fi
 
       - name: Publish
-        run: gh release create "$GITHUB_REF_NAME" ModernChat/bin/Release/ModernChat/latest.zip --title "ModernChat ${GITHUB_REF_NAME#v}" --generate-notes ${{ steps.version.outputs.kind }}
+        run: gh release create "$GITHUB_REF_NAME" ModernChat/bin/Release/ModernChat/latest.zip --title "ModernChat ${GITHUB_REF_NAME#v}" --notes "" ${{ steps.version.outputs.kind }}

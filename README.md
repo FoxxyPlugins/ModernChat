@@ -11,7 +11,7 @@
 
 ## Features and Info
 
-ModernChat replaces the in-game chat with a small, clean window that works just like the messenger in game but with many advanced features, including real-time group chat.
+ModernChat replaces the in-game chat with a small, modern yet clean window that works just like the messenger in game but with many advanced features, including real-time group chat.
 
 - **Tabs:** General, Party, any Custom combination of channels, and DM Tabs for each person.
 - **Group chats:** start one from the + button. Everyone in it with ModernChat sees every message.

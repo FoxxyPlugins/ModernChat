@@ -994,6 +994,72 @@ public class CoreTests
         Assert.Empty(Cutout.Without(chat, [new(-1, -1, 11, 11)]));
     }
 
+    /// <summary>A font with H (4 wide, 8 high, 2 below the top of its place), é and a space, in the game's format.</summary>
+    private static GameFont SmallFont()
+    {
+        var list = new byte[256];
+        void Int(int at, int value) => BitConverter.TryWriteBytes(list.AsSpan(at), value);
+        void Entry(int n, int sign, int x, byte width, sbyte next, short texture)
+        {
+            var at = 32 + 32 + n * 16;
+            Int(at, sign);
+            BitConverter.TryWriteBytes(list.AsSpan(at + 6), texture);
+            BitConverter.TryWriteBytes(list.AsSpan(at + 8), (short)x);
+            (list[at + 12], list[at + 13], list[at + 14]) = (width, 12, (byte)next);
+        }
+
+        Int(8, 32);
+        Int(12, 160);
+        Int(32 + 4, 3);
+        Int(32 + 8, 1);
+        Entry(0, ' ', 100, 3, 1, 0);
+        Entry(1, 'H', 0, 6, -1, 1);
+        Entry(2, 0xC3A9, 20, 4, 0, 1);
+        Int(160 + 4, 1);
+        Int(160 + 16, 'H');
+        Int(160 + 20, 0xC3A9);
+        Int(160 + 28, -2);
+
+        var texture = new byte[80 + 1024 * 1024 * 2];
+        BitConverter.TryWriteBytes(texture.AsSpan(4), 0x1440);
+        void Fill(int left, int right, int top, int bottom)
+        {
+            for (var y = top; y < bottom; y++)
+                for (var x = left; x < right; x++) texture[80 + (y * 1024 + x) * 2] = 0xF0;
+        }
+
+        Fill(1, 5, 2, 10);
+        Fill(20, 24, 4, 10);
+        return new GameFont(list, _ => texture, _ => true);
+    }
+
+    [Fact]
+    public void Letters_of_the_games_fonts_stand_on_one_line()
+    {
+        var font = SmallFont();
+        Assert.Equal([' ', 'H', 'é'], font.Signs.Select(s => (char)s));
+        var h = font.Draw('H', 1)!;
+        Assert.Equal((1, -8, 4, 8, 5), (h.X, h.Y, h.Width, h.Height, h.Advance));
+        Assert.All(h.Pixels, p => Assert.Equal(255, p));
+        var e = font.Draw('é', 1)!;
+        Assert.Equal((0, -6, 4, 6), (e.X, e.Y, e.Width, e.Height));
+        Assert.Equal(4, font.Draw(' ', 1)!.Advance);
+        Assert.Null(font.Draw('x', 1));
+        Assert.Equal([('H', 'é', -2)], font.Pairs(1).Select(p => ((char)p.Left, (char)p.Right, p.By)));
+        Assert.Empty(font.Pairs(0.2f));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(16)]
+    public void Letters_of_the_games_fonts_can_be_drawn_at_any_height(int height)
+    {
+        var font = SmallFont();
+        var h = font.Draw('H', font.ScaleFor(height))!;
+        Assert.Equal((-height, height), (h.Y, h.Height));
+        Assert.Equal(255, h.Pixels[h.Height / 2 * h.Width + h.Width / 2]);
+    }
+
     [Fact]
     public void Everyone_gets_the_clean_font_until_they_pick_another()
     {

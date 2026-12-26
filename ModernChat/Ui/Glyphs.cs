@@ -12,7 +12,9 @@ public static class Glyphs
         var tilde = font.FindGlyphNoFallback('~');
         var letter = font.FindGlyphNoFallback('x');
         if (tilde == null || letter == null) return 0;
-        var down = MathF.Round((letter->Y0 + letter->Y1 - tilde->Y0 - tilde->Y1) / 2);
+        // The game's own pictures are all as high as the line, whatever is in them. In its usual font the ~ is this far above the middle.
+        var pictures = tilde->Y0 == letter->Y0 && tilde->Y1 == letter->Y1;
+        var down = MathF.Round(pictures ? font.FontSize * 0.32f : (letter->Y0 + letter->Y1 - tilde->Y0 - tilde->Y1) / 2);
         tilde->Y0 += down;
         tilde->Y1 += down;
         return down;

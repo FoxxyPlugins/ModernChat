@@ -11,7 +11,7 @@ public static class Inter
 
     /// <summary>
     /// ImGui takes a size for the height of a line, and this font has much air in its lines.
-    /// This much larger, its letters are as large as those of the game's font at the same size.
+    /// This much larger, its letters are as large as the size says.
     /// </summary>
     public const float LineToLetters = (1984 + 494) / 2048f;
 

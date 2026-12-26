@@ -242,8 +242,8 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     {
         TextFont.Inter => "Inter (clean)",
         TextFont.Axis => "Axis (the game's chat)",
-        TextFont.Jupiter => "Jupiter (job names)",
-        TextFont.Miedinger => "Miedinger (gauges, wide)",
+        TextFont.Jupiter => "Jupiter (job names, capitals)",
+        TextFont.Miedinger => "Miedinger (gauges, capitals)",
         TextFont.TrumpGothic => "Trump Gothic (titles, narrow)",
         _ => "Same as Dalamud",
     };

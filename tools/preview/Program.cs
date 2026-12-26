@@ -8,7 +8,8 @@ using ModernChat.Ui;
 const int Width = 1040, Height = 1040;
 var output = args[2];
 Directory.CreateDirectory(output);
-var screen = new Screen(Width, Height, 34, args[0], args[1], Path.Combine(AppContext.BaseDirectory, "emoji.png"), Path.Combine(AppContext.BaseDirectory, "Inter.ttf"));
+var screen = new Screen(Width, Height, float.Parse(args.ElementAtOrDefault(5) ?? "34"), args[0], args[1], Path.Combine(AppContext.BaseDirectory, "emoji.png"), Path.Combine(AppContext.BaseDirectory, "Inter.ttf"),
+    args.ElementAtOrDefault(3), Enum.Parse<TextFont>(args.ElementAtOrDefault(4) ?? "Inter"));
 var host = new FakeHost(screen);
 var view = new ChatView(host);
 var settings = new SettingsPage(host, view, () => { });

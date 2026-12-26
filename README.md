@@ -1,20 +1,4 @@
-# ModernChat
-
-A Dalamud plugin for FINAL FANTASY XIV: a small, modern chat window that takes the place of the game's own and works like a messenger.
-
-- **Tabs on the left.** General has everything, Party has your party, and you can make your own from any mix of channels. Everyone you talk to gets a place of their own below.
-- **Emoji.** All the standard ones: pick them, type `:heart:`, or type `:)`. The game's chat can't carry emoji, so people without ModernChat see the `:name:`.
-- **Reactions** in direct messages, party, alliance, Free Company, PvP team and linkshells. They are sent as a short chat message, `Reacted :heart: to "see you at 8"`, which ModernChat shows as an emoji under the message.
-- **Markdown.** `**bold**`, `*italic*`, `__underline__`, `~~strikethrough~~` and `` `code` ``. People without ModernChat see the marks as typed.
-- **Line breaks.** Shift+Enter starts a new line. The game's chat has one line per message, so a break is sent as ` // ` and a blank line as ` /// `, and ModernChat turns them back.
-- **Long messages** are cut at spaces, numbered `(1/2)`, `(2/2)` and sent 1.5 seconds apart.
-- **Name colors.** A steady random color for each name, the channel's color, or your own pick for a person.
-- **Alerts** for every direct message, certain people, words, or whole tabs, with a sound and a taskbar flash. Quiet in combat.
-- **RP mode:** a larger window for one person, with what they say, their emotes, your direct messages and party chat in one list. Add more people for a group chat.
-- **Shared group chats.** Invite the people in a group chat who have ModernChat. Whoever joins has the same chat, and everyone's messages and reactions reach all of them, as direct messages with a short code in front that ModernChat hides. People without ModernChat get ordinary direct messages, and their answers go only to the person they answer. Only the one who started the chat can change who is in it.
-- **Also:** nicknames and notes, direct messages saved in a text file per person that you can search, the last 500 messages of every channel back after a restart, pop-out windows, streamer mode, dark and light themes.
-
-`/mchat` opens it. `/mchat First Last@World` starts a conversation. `/mchat settings` opens the settings.
+<h1><img src="images/icon.png" width="48" height="48" align="center" alt=""> ModernChat</h1>
 
 ## Install
 
@@ -24,14 +8,6 @@ A Dalamud plugin for FINAL FANTASY XIV: a small, modern chat window that takes t
    https://raw.githubusercontent.com/FoxxyPlugins/ModernChat/main/repo.json
    ```
 3. Type `/xlplugins`, search for **ModernChat** and install it.
-
-**Testing versions:** to get new features early, turn on plugin testing builds in `/xlsettings` > Experimental, then right-click ModernChat in `/xlplugins` and choose **Receive plugin testing versions**. They come from the `dev` branch.
-
-## In place of the game's chat
-
-While ModernChat is open, the game's chat window is hidden and its command and reply keys (`/` and reply, or whatever you set in the game's keybinds) work in ModernChat. `/` moves to the chat line and types the slash, so a command goes on from there; something half written there is kept as it is. Enter moves there too, but only while no window, menu or prompt of the game has the keyboard; there the game gets it as usual. "Send Tell" in the game's menus opens the conversation. After sending, or on Enter in an empty box, the keyboard goes back to your character. A bare `/p` or `/fc` changes where the tab sends to.
-
-Close ModernChat, turn the option off or unload the plugin, and the game's chat is back.
 
 ## Privacy
 

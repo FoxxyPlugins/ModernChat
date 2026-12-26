@@ -29,7 +29,7 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
         if (open) ImGui.OpenPopup("##person");
         open = false;
         ImGui.SetNextWindowSize(new Vector2(Labels + Theme.Px(252), 0));
-        if (!ImGui.BeginPopup("##person")) return;
+        if (!Menus.Begin("##person")) return;
 
         var s = host.Settings;
         var color = Names.Color(s, player, Channel.Tell);

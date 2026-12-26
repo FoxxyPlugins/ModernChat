@@ -392,7 +392,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     {
         if (openMenu) ImGui.OpenPopup("##message");
         openMenu = false;
-        if (!ImGui.BeginPopup("##message")) return;
+        if (!Menus.Begin("##message")) return;
         if (menuLine is { } line)
         {
             if (ImGui.Selectable("Copy message")) ImGui.SetClipboardText(line.IsWritten ? (line.Action ? Name(line, false) + " " : "") + Markdown.Split(line.Text) : line.Text);

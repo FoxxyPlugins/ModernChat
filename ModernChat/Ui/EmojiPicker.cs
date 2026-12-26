@@ -27,7 +27,7 @@ public sealed class EmojiPicker(IChatHost host, string id)
         var cell = Theme.Px(27);
         const int columns = 9;
         ImGui.SetNextWindowSize(new Vector2(cell * columns + Theme.Px(22), Theme.Px(260)));
-        if (!ImGui.BeginPopup(id)) return;
+        if (!Menus.Begin(id)) return;
         ImGui.SetNextItemWidth(-1);
         if (open) ImGui.SetKeyboardFocusHere();
         open = false;

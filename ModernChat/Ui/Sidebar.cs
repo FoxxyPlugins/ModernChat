@@ -10,7 +10,6 @@ public sealed class Sidebar(IChatHost host, ChatView view)
     private readonly PeoplePicker people = new(host), members = new(host);
     private readonly List<PlayerId> chosen = [];
     private bool openNew, openGroup;
-    private Vector2 at, size;
 
     public void Draw(Vector2 size)
     {
@@ -43,7 +42,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         if (Theme.IconButton(host, "##settings", Icons.Gear, "Settings")) host.ShowSettings();
         ImGui.SameLine(0, 0);
         if (Theme.IconButton(host, "##add", Icons.Plus, "New Message")) ImGui.OpenPopup("##addmenu");
-        if (ImGui.BeginPopup("##addmenu"))
+        if (Menus.Begin("##addmenu"))
         {
             if (ImGui.Selectable("Message someone")) openNew = true;
             if (ImGui.Selectable("Group chat")) openGroup = true;
@@ -156,7 +155,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
     {
         if (openNew) ImGui.OpenPopup("##newdm");
         openNew = false;
-        if (!ImGui.BeginPopup("##newdm")) return;
+        if (!Menus.Begin("##newdm")) return;
         if (people.Choose("Open") is { } player) Pick(player);
         ImGui.EndPopup();
     }
@@ -167,17 +166,11 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         if (openGroup)
         {
             chosen.Clear();
-            size = default;
             ImGui.OpenPopup("##newgroup");
         }
 
         openGroup = false;
-        // It grows with everyone added, and the chat is often at the bottom of the screen.
-        var screen = ImGui.GetMainViewport();
-        var over = at.Y + size.Y - screen.WorkPos.Y - screen.WorkSize.Y;
-        if (size.Y > 0 && over > 0) ImGui.SetNextWindowPos(new Vector2(at.X, MathF.Max(screen.WorkPos.Y, at.Y - over)));
-        if (!ImGui.BeginPopup("##newgroup")) return;
-        (at, size) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
+        if (!Menus.Begin("##newgroup")) return;
         ImGui.TextDisabled(chosen.Count == 0 ? "Who is in the group chat?" : "In the group chat:");
         foreach (var player in chosen.ToList())
         {
@@ -205,7 +198,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
 
     private void RecentMenu()
     {
-        if (!ImGui.BeginPopup("##recentmenu")) return;
+        if (!Menus.Begin("##recentmenu")) return;
         var closed = host.Settings.Tabs.Where(t => t.Closed).ToList();
         if (closed.Count > 0)
         {

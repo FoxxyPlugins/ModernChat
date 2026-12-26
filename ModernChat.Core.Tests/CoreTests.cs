@@ -360,13 +360,19 @@ public class CoreTests
     public void Font_size_starts_from_the_old_setting()
     {
         var s = Settings();
-        s.FontScale = 1.2f;
-        s.SetFont(12.75f);
-        Assert.Equal((15, 18), (s.FontSize, s.RpFontSize));
+        s.SetFont();
+        Assert.Equal((11, 12), (s.FontSize, s.RpFontSize));
+        // Sizes that were picked stay.
+        (s.FontSize, s.RpFontSize) = (10, 16);
+        s.SetFont();
+        Assert.Equal((10, 16), (s.FontSize, s.RpFontSize));
+        var scaled = new ChatSettings { FontScale = 1.2f };
+        scaled.SetFont();
+        Assert.Equal((13, 14), (scaled.FontSize, scaled.RpFontSize));
 
         // 0.8.3 had pixels.
         var pixels = new ChatSettings { FontSize = 12, RpFontSize = 15, FontPx = 16, RpFontPx = 24 };
-        pixels.SetFont(12.75f);
+        pixels.SetFont();
         Assert.Equal((12, 18), (pixels.FontSize, pixels.RpFontSize));
     }
 

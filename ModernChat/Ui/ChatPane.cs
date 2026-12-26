@@ -145,7 +145,7 @@ public sealed class ChatPane
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) ImGui.OpenPopup("##name");
             }
 
-            if (ImGui.BeginPopup("##name"))
+            if (Menus.Begin("##name"))
             {
                 PersonCard.CheckItem(host, person);
                 if (ImGui.Selectable("Player options...")) card.Open(person);
@@ -168,7 +168,7 @@ public sealed class ChatPane
             }
 
             ImGui.SetNextWindowPos(new Vector2(left - Theme.Px(6), at.Y + height + Theme.Px(2)), ImGuiCond.Appearing);
-            if (ImGui.BeginPopup("##rename"))
+            if (Menus.Begin("##rename"))
             {
                 Rename(host, group);
                 ImGui.EndPopup();
@@ -214,7 +214,7 @@ public sealed class ChatPane
         }
 
         if (clicked && !has) ImGui.OpenPopup("##ask");
-        if (!ImGui.BeginPopup("##ask")) return;
+        if (!Menus.Begin("##ask")) return;
         if (has) ImGui.CloseCurrentPopup();
         PersonCard.CheckItem(host, player);
         ImGui.EndPopup();
@@ -242,7 +242,7 @@ public sealed class ChatPane
     private void PeopleMenu(Conversation conversation, TabSettings? group)
     {
         ImGui.SetNextWindowPos(new Vector2(ImGui.GetItemRectMin().X, ImGui.GetItemRectMax().Y + Theme.Px(3)), ImGuiCond.Appearing);
-        if (!ImGui.BeginPopup("##peoplemenu")) return;
+        if (!Menus.Begin("##peoplemenu")) return;
         if (group != null)
         {
             var members = group.Members().ToList();
@@ -423,7 +423,7 @@ public sealed class ChatPane
         }
 
         ImGui.SetNextWindowPos(at + new Vector2(0, Theme.Px(22)), ImGuiCond.Appearing);
-        if (ImGui.BeginPopup("##rp-sizes"))
+        if (Menus.Begin("##rp-sizes"))
         {
             // It stays open, to try a few.
             foreach (var points in Sizes.Append(host.Settings.RpFontSize).Distinct().Order())

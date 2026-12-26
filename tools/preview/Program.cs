@@ -8,7 +8,7 @@ using ModernChat.Ui;
 const int Width = 1040, Height = 1040;
 var output = args[2];
 Directory.CreateDirectory(output);
-var screen = new Screen(Width, Height, float.Parse(args.ElementAtOrDefault(5) ?? "34"), args[0], args[1], Path.Combine(AppContext.BaseDirectory, "emoji.png"), Path.Combine(AppContext.BaseDirectory, "Inter.ttf"),
+var screen = new Screen(Width, Height, float.Parse(args.ElementAtOrDefault(5) ?? "34"), args[0], args[1], Path.Combine(AppContext.BaseDirectory, "emoji.png"),
     args.ElementAtOrDefault(3), Enum.Parse<TextFont>(args.ElementAtOrDefault(4) ?? "Inter"));
 var host = new FakeHost(screen);
 var view = new ChatView(host);
@@ -403,11 +403,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public Speller Speller => field ??= new Speller(Settings, () => Book.Names(Friends, Me));
     public ImTextureID? EmojiSheet => screen.Emoji;
 
-    public IDisposable IconFont()
-    {
-        ImGui.PushFont(screen.IconFont);
-        return new Theme.Undo(ImGui.PopFont);
-    }
+    public IDisposable IconFont() => screen.Fonts.PushIcons();
 
     public void Send(string prefix, string text) => Console.WriteLine("  sent: " + string.Join(" | ", Settings.Lines(prefix, text)));
     public void SendAll(TabSettings group, string text)
@@ -423,6 +419,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
 
     public void Check(PlayerId player) => Send(Outgoing.Prefix(player), Handshake.Ask);
     public void LookUp(PlayerId player) { }
+    public bool FontFailed => screen.Fonts.Failed;
     public bool? ServerReached => false;
     public void OpenLink(Run link) => Console.WriteLine("  link: " + link.Data);
     public string Describe(Run link) => "Grade 8 Tincture of Mind\nClick to search your bags";

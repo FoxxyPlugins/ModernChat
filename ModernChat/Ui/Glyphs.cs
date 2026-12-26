@@ -38,6 +38,28 @@ public static class Glyphs
         }
     }
 
+    /// <summary>Whether a finished font shows letters: in the line, not much larger than it, and with something drawn in them.</summary>
+    public static unsafe bool Readable(ImFontPtr font, ImFontAtlasPtr atlas)
+    {
+        foreach (var sign in "Hae0")
+        {
+            var glyph = font.FindGlyphNoFallback(sign);
+            if (glyph == null) return false;
+            var line = font.FontSize;
+            if (glyph->X1 <= glyph->X0 || glyph->X1 - glyph->X0 > line * 2 || glyph->Y0 < -line * 0.3f || glyph->Y1 > line * 1.3f || glyph->AdvanceX <= 0) return false;
+            byte* pixels = null;
+            int width = 0, height = 0;
+            atlas.GetTexDataAsAlpha8((int)glyph->TextureIndex, ref pixels, ref width, ref height);
+            var strongest = 0;
+            for (var y = (int)MathF.Round(glyph->V0 * height); y < (int)MathF.Round(glyph->V1 * height); y++)
+                for (var x = (int)MathF.Round(glyph->U0 * width); x < (int)MathF.Round(glyph->U1 * width); x++)
+                    strongest = Math.Max(strongest, pixels[y * width + x]);
+            if (strongest < 100) return false;
+        }
+
+        return true;
+    }
+
     public static bool Within(ushort[] ranges, int sign)
     {
         for (var i = 0; ranges[i] != 0; i += 2)

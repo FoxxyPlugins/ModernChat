@@ -288,6 +288,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             ImGui.EndCombo();
         }
 
+        if (host.FontFailed) Help("This font could not be shown, so the text is in Inter.");
         FontSize("Font size", s.FontSize, x => s.FontSize = x);
         FontSize("Font size in RP mode", s.RpFontSize, x => s.RpFontSize = x);
 

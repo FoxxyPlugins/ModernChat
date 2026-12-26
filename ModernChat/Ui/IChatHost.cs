@@ -26,6 +26,9 @@ public interface IChatHost
     /// <summary>Whether the server that knows who has ModernChat answered last time. Null before it was asked.</summary>
     bool? ServerReached { get; }
 
+    /// <summary>The chosen font could not be used, so the text is in Inter.</summary>
+    bool FontFailed { get; }
+
     IDisposable IconFont();
 
     /// <summary>Sends text with a channel command in front. Long text goes out in several lines.</summary>

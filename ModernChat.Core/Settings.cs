@@ -43,7 +43,7 @@ public sealed class TabSettings
     /// <summary>Codes it had before it was left, to keep showing what was said then.</summary>
     public HashSet<string> OldCodes { get; set; } = [];
 
-    /// <summary>What it is found and unlocked with. See <see cref="GroupLock"/>.</summary>
+    /// <summary>What it is found and unlocked with.</summary>
     public string Secret { get; set; } = "";
     /// <summary>What this person comes in with.</summary>
     public string Door { get; set; } = "";

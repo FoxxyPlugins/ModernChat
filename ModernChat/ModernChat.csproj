@@ -17,5 +17,6 @@
     <None Include="Data/Inter-license.txt" Link="Inter-license.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Data/words-license.txt" Link="words-license.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../ModernChat.Core/ModernChat.Core.csproj" />
+    <Reference Include="ModernChat.Groups" HintPath="../lib/ModernChat.Groups.dll" />
   </ItemGroup>
 </Project>

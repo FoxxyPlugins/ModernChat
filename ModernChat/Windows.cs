@@ -44,6 +44,7 @@ public abstract class ChatWindow : Window
         drawn = DateTime.UtcNow;
         Id = ImGuiP.GetCurrentWindow().ID;
         Content();
+        if ((Flags & (ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize)) == 0) Corner.Outline();
         if (Typing || ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) Used = DateTime.UtcNow;
     }
 

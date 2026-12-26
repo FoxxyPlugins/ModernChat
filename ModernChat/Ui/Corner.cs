@@ -29,4 +29,36 @@ public sealed class Corner
         ImGui.GetIO().ConfigWindowsResizeFromEdges = before;
         if (shown) (at, size) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
     }
+
+    /// <summary>
+    /// Shows that the window can be resized: a line around its lower right corner, thicker while the mouse can grab it.
+    /// Call last, inside the window. It has a layer of its own, above the contents, that takes no room and no clicks.
+    /// </summary>
+    public static void Outline()
+    {
+        var window = ImGuiP.GetCurrentWindow();
+        var grip = ImGuiP.GetWindowResizeCornerID(window, 0);
+        var held = ImGuiP.GetActiveID() == grip;
+        var bold = held || ImGuiP.GetHoveredID() == grip;
+        var end = ImGui.GetWindowPos() + ImGui.GetWindowSize();
+        var side = new Vector2(Theme.Px(14));
+        var round = ImGui.GetStyle().WindowRounding;
+
+        ImGui.SetCursorScreenPos(end - side);
+        if (ImGui.BeginChild("##corner", side, false, ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings))
+        {
+            var draw = ImGui.GetWindowDrawList();
+            var thick = Theme.Px(bold ? 3 : 1.5f);
+            var at = end - new Vector2(thick / 2);
+            var bend = MathF.Max(1, round - thick / 2);
+            draw.PushClipRect(end - side, end, false);
+            draw.PathLineTo(new Vector2(at.X, end.Y - side.Y));
+            draw.PathArcTo(at - new Vector2(bend), bend, 0, MathF.PI / 2);
+            draw.PathLineTo(new Vector2(end.X - side.X, at.Y));
+            draw.PathStroke(Theme.Col(Theme.Accent, bold ? 1 : 0.75f), ImDrawFlags.None, thick);
+            draw.PopClipRect();
+        }
+
+        ImGui.EndChild();
+    }
 }

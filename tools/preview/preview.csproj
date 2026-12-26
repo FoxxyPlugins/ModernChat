@@ -14,6 +14,7 @@
     <Reference Include="$(DALAMUD_HOME)/Dalamud.Bindings.ImGui.dll" />
     <Reference Include="$(DALAMUD_HOME)/HexaGen.Runtime.dll" />
     <None Include="../../ModernChat/Data/emoji.png" CopyToOutputDirectory="PreserveNewest" Link="emoji.png" />
+    <None Include="../../ModernChat/Data/Inter.ttf" CopyToOutputDirectory="PreserveNewest" Link="Inter.ttf" />
     <None Include="cimgui.so" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

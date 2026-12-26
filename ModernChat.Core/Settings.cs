@@ -58,6 +58,20 @@ public sealed class TabSettings
         : !(IsShared && line.Channel == Channel.Tell && (line.Own || line.With is { } with && Joined.Contains(with.Key))) && RpStory.IsAbout(line, Members())));
 }
 
+/// <summary>The fonts to choose from. Saved by number, so new ones go last.</summary>
+public enum TextFont
+{
+    /// <summary>Comes with ModernChat.</summary>
+    Inter,
+    /// <summary>The game's usual font, also in its chat.</summary>
+    Axis,
+    Jupiter,
+    Miedinger,
+    TrumpGothic,
+    /// <summary>What is set in Dalamud for all plugins.</summary>
+    Dalamud,
+}
+
 /// <summary>The kinds of lines in an RP window.</summary>
 [Flags]
 public enum RpLines
@@ -156,6 +170,7 @@ public class ChatSettings
     public bool IsLight => Background is { } back ? Contrast.IsLight(back) : LightTheme;
     public uint Accent { get; set; } = DefaultAccent;
     public float Opacity { get; set; } = 0.96f;
+    public TextFont Font { get; set; }
     /// <summary>Before 0.8, instead of <see cref="FontSize"/>.</summary>
     public float FontScale { get; set; } = 1f;
     /// <summary>Only in 0.8.3, in pixels.</summary>

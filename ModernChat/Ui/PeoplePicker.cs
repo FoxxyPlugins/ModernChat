@@ -50,7 +50,8 @@ public sealed class PeoplePicker(IChatHost host)
         if (Choice("Recent messages", showRecent)) showRecent = true;
         if (!showRecent)
         {
-            ImGui.SameLine(Theme.Px(238));
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(MathF.Max(ImGui.GetCursorPosX(), Theme.Px(238)));
             var updated = host.Friends.Updated is { } at ? $"Refresh. Last updated at {at.ToLocalTime().ToString(host.Settings.Clock24 ? "HH:mm:ss" : "h:mm:ss tt", System.Globalization.CultureInfo.InvariantCulture)}" : "Refresh";
             if (Theme.IconButton(host, "##refresh", Icons.Refresh, updated, host.Friends.Status == FriendStatus.Loading)) host.Friends.Want(DateTime.UtcNow, true);
         }

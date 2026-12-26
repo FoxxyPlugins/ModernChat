@@ -26,6 +26,14 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         foreach (var name in Sections)
         {
             var on = Section == name;
+            // A second row where the font is too wide for one.
+            var wide = ImGui.CalcTextSize(name).X + ImGui.GetStyle().FramePadding.X * 2;
+            if (ImGui.GetContentRegionAvail().X < wide)
+            {
+                ImGui.NewLine();
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Theme.Px(6));
+            }
+
             ImGui.PushStyleColor(ImGuiCol.Button, on ? Theme.Vec(Theme.Accent, 0.18f) : Vector4.Zero);
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(on ? Theme.Accent : Theme.Muted));
             if (ImGui.Button(name)) Section = name;
@@ -230,6 +238,16 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             Set(() => set(Math.Clamp(size, ChatSettings.SmallestFont, ChatSettings.LargestFont)));
     }
 
+    private static string FontName(TextFont font) => font switch
+    {
+        TextFont.Inter => "Inter (clean)",
+        TextFont.Axis => "Axis (the game's chat)",
+        TextFont.Jupiter => "Jupiter (job names)",
+        TextFont.Miedinger => "Miedinger (gauges, wide)",
+        TextFont.TrumpGothic => "Trump Gothic (titles, narrow)",
+        _ => "Same as Dalamud",
+    };
+
     private void Look()
     {
         var s = host.Settings;
@@ -261,6 +279,14 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         var opacity = s.Opacity * 100;
         if (ImGui.SliderFloat("Background opacity", ref opacity, 30, 100, "%.0f%%")) s.Opacity = opacity / 100;
         if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        ImGui.SetNextItemWidth(Theme.Px(220));
+        if (ImGui.BeginCombo("Font", FontName(s.Font), ImGuiComboFlags.HeightLargest))
+        {
+            foreach (var font in Enum.GetValues<TextFont>())
+                if (ImGui.Selectable(FontName(font), font == s.Font)) Set(() => s.Font = font);
+            ImGui.EndCombo();
+        }
+
         FontSize("Font size", s.FontSize, x => s.FontSize = x);
         FontSize("Font size in RP mode", s.RpFontSize, x => s.RpFontSize = x);
 
@@ -270,7 +296,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
         Toggle("Show Markdown", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
         Toggle("Show messages that are only emoji larger", s.BigEmoji, x => s.BigEmoji = x);
-        Help("Emoji pictures: Twemoji, CC BY 4.0.");
+        Help("Emoji pictures: Twemoji, CC BY 4.0. Inter font: SIL Open Font License 1.1.");
     }
 
     private void Sending()

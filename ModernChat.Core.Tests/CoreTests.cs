@@ -995,6 +995,14 @@ public class CoreTests
     }
 
     [Fact]
+    public void Everyone_gets_the_clean_font_until_they_pick_another()
+    {
+        Assert.Equal(TextFont.Inter, new ChatSettings().Font);
+        // Saved by number: these must never change, or people get another font than they picked.
+        Assert.Equal([0, 1, 2, 3, 4, 5], new[] { TextFont.Inter, TextFont.Axis, TextFont.Jupiter, TextFont.Miedinger, TextFont.TrumpGothic, TextFont.Dalamud }.Select(f => (int)f));
+    }
+
+    [Fact]
     public void Corner_popups_are_off_until_someone_turns_them_on()
     {
         var fresh = new ChatSettings();

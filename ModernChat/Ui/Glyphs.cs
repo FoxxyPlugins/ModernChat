@@ -17,4 +17,29 @@ public static class Glyphs
         tilde->Y1 += down;
         return down;
     }
+
+    /// <summary>Puts signs from another font on this one's line.</summary>
+    /// <param name="line">Where the letters stand in the font they came from.</param>
+    public static unsafe void Lower(ImFontPtr font, IEnumerable<int> signs, float line, float scale)
+    {
+        var letter = font.FindGlyphNoFallback('H');
+        if (letter == null) return;
+        // Whole pixels, or they get blurry.
+        var down = MathF.Round((letter->Y1 - line) * scale) / scale;
+        if (down == 0) return;
+        foreach (var sign in signs)
+        {
+            var glyph = font.FindGlyphNoFallback((ushort)sign);
+            if (glyph == null) continue;
+            glyph->Y0 += down;
+            glyph->Y1 += down;
+        }
+    }
+
+    public static bool Within(ushort[] ranges, int sign)
+    {
+        for (var i = 0; ranges[i] != 0; i += 2)
+            if (sign >= ranges[i] && sign <= ranges[i + 1]) return true;
+        return false;
+    }
 }

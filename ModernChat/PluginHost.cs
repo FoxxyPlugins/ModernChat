@@ -77,8 +77,8 @@ public sealed class PluginHost : IChatHost, IDisposable
         });
         config.SetFont(Plugin.PluginInterface.UiBuilder.FontDefaultSizePt);
         drawing = fonts;
-        fonts.Use(config.FontSize);
-        rpFonts.Use(config.RpFontSize);
+        fonts.Use(config.FontSize, config.Font);
+        rpFonts.Use(config.RpFontSize, config.Font);
         main = new MainWindow(this);
         settings = new SettingsWindow(this, main.View);
         rp = new RpWindow(this);
@@ -321,8 +321,8 @@ public sealed class PluginHost : IChatHost, IDisposable
         // While the slider is still moving the size stays, so the window doesn't change under the mouse.
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
         {
-            fonts.Use(config.FontSize);
-            rpFonts.Use(config.RpFontSize);
+            fonts.Use(config.FontSize, config.Font);
+            rpFonts.Use(config.RpFontSize, config.Font);
         }
 
         windows.Draw();

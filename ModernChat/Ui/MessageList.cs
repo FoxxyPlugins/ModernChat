@@ -35,8 +35,10 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         var width = ImGui.GetWindowWidth() - Theme.Px(7);
         var font = MathF.Round(ImGui.GetFontSize() * 0.94f);
 
+        times = s.ShowTimestamps ? TimeColumn.For(font, s.Clock24) : default;
+
         // Anything that changes how a message is laid out empties the cache.
-        var now = $"{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}";
+        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}";
         if (shown != conversation || look != now)
         {
             placed.Clear();
@@ -100,9 +102,9 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         var before = i > 0 ? lines[i - 1] : null;
         var date = line.Time.LocalDateTime.Date;
         var day = before == null ? date != DateTime.Today : before.Time.LocalDateTime.Date != date;
-        var lead = Theme.TextWidth(Lead(line, combined), font);
+        var said = IsSaid(line) ? Theme.TextWidth(Tag(line, combined) + Name(line, combined) + Colon(line), font) + Theme.Px(5) : 0;
         var room = width - Gutter * 2;
-        var layout = new MessageLayout(line, room, lead > 0 ? lead + Theme.Px(5) : 0, font, host.Settings.Faces, host.Settings.BigEmoji, host.Settings.Markdown);
+        var layout = new MessageLayout(line, room, times.Width + said, font, host.Settings.Faces, host.Settings.BigEmoji, host.Settings.Markdown);
         var textTop = day ? Theme.Px(18) : 0;
         // Reactions stand behind the text; they only take a line of their own when there is no room left.
         var below = line.Reactions.Count > 0 && layout.End + Theme.Px(6) + PillsWidth(line) > room;
@@ -112,18 +114,47 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     /// <summary>Someone's words, as opposed to a line the game wrote.</summary>
     private static bool IsSaid(ChatLine line) => (line.Player != null || line.Speaker.Length > 0) && (line.IsWritten || line.Channel is Channel.Npc or Channel.GameMaster);
 
-    /// <summary>What stands in front of the text on the same line: time, channel and name.</summary>
-    private string Lead(ChatLine line, bool combined)
-    {
-        var time = Time(line);
-        if (!IsSaid(line)) return time.TrimEnd();
-        return time + Tag(line, combined) + Name(line, combined) + Colon(line);
-    }
-
     /// <summary>"Nell waves", but "Nell: hello".</summary>
     private static string Colon(ChatLine line) => line.Action ? "" : ":";
 
-    private string Time(ChatLine line) => host.Settings.ShowTimestamps ? Clock(line.Time) + " " : "";
+    private TimeColumn times;
+
+    /// <summary>
+    /// The room for the time in front of every line. In most fonts a 1 is narrower than a 4, and A narrower than P, so each
+    /// gets the room of the widest. That way whatever follows the time starts at the same place on every line.
+    /// </summary>
+    private readonly record struct TimeColumn(float Digit, float Colon, float Half, float Gap)
+    {
+        public float Width => Digit * 4 + Colon + Half + Gap;
+
+        public static TimeColumn For(float font, bool clock24)
+        {
+            var space = MathF.Round(font * 0.28f);
+            return new(
+                MathF.Round(Enumerable.Range(0, 10).Max(d => Each((char)('0' + d), font))),
+                MathF.Round(Each(':', font)),
+                clock24 ? 0 : space + MathF.Ceiling(MathF.Max(Theme.TextWidth("AM", font), Theme.TextWidth("PM", font))),
+                space);
+        }
+
+        /// <summary>The width of one letter. Measured ten at a time, because ImGui rounds each text up to a whole pixel.</summary>
+        public static float Each(char letter, float font) => Theme.TextWidth(new string(letter, 10), font) / 10;
+
+        public void Draw(ImDrawListPtr draw, Vector2 at, float font, uint color, DateTime time, bool clock24)
+        {
+            var clock = time.ToString(clock24 ? "HH:mm" : "h:mm", System.Globalization.CultureInfo.InvariantCulture);
+            // An hour of one digit stands on the right, next to the colon.
+            if (clock.Length < 5) at.X += Digit;
+            foreach (var letter in clock)
+            {
+                var cell = letter == ':' ? Colon : Digit;
+                Theme.DrawText(draw, at + new Vector2((cell - Each(letter, font)) / 2, 0), font, color, letter.ToString());
+                at.X += cell;
+            }
+
+            if (!clock24) Theme.DrawText(draw, at + new Vector2(MathF.Round(font * 0.28f), 0), font, color, time.Hour < 12 ? "AM" : "PM");
+        }
+    }
 
     /// <summary>The channel, where several are mixed. The usual one goes without: Say, or what a small tab is for.</summary>
     private string Tag(ChatLine line, bool combined) => combined && !line.Action && line.Channel != plain ? $"[{(line.Group != null && line.Channel == Channel.Tell ? "Group" : line.Channel.Info().Short)}] " : "";
@@ -139,8 +170,6 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         if (got == null) return $"{name} to {Names.Display(host.Settings, to)}";
         return shown!.Members.All(got.Contains) ? $"{name} to all" : $"{name} to {string.Join(", ", got.Select(p => Names.Display(host.Settings, p)))}";
     }
-
-    private string Clock(DateTimeOffset time) => time.LocalDateTime.ToString(host.Settings.Clock24 ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
 
     private uint NameColor(ChatLine line) => line.Player is { } player ? Names.Color(host.Settings, player, line.Channel) : Tint(line.Channel);
 
@@ -176,7 +205,8 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             x.X += Theme.TextWidth(text, font);
         }
 
-        Lead(Time(line), Theme.Col(Theme.Faint));
+        if (host.Settings.ShowTimestamps) times.Draw(draw, x, font, Theme.Col(Theme.Faint), line.Time.LocalDateTime, host.Settings.Clock24);
+        x.X += times.Width;
         if (IsSaid(line))
         {
             var color = NameColor(line);

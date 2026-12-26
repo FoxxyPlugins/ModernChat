@@ -282,7 +282,7 @@ public sealed class ChatPane
             if (group != null) host.ChangeGroup(group, who, true);
             else
             {
-                host.StartGroup([conversation.With!.Value, who]);
+                host.StartGroup([conversation.With!.Value, who], true);
                 ImGui.CloseCurrentPopup();
             }
         }
@@ -340,7 +340,7 @@ public sealed class ChatPane
 
     private const string Italics = "*/em*";
 
-    private float RpWidth() => (Large ? Theme.TextWidth(SizeLabel, Theme.Px(13)) + Theme.Px(13) : 0) + Options.Sum(o => Theme.TextWidth(o.Name, Theme.Px(13)) + Theme.Px(13)) + Theme.TextWidth(Italics, Theme.Px(13)) + Theme.Px(13) + Theme.Px(12);
+    private float RpWidth() => (Large ? Theme.TextWidth(SizeLabel, Theme.Px(13)) + Theme.Px(13) : 0) + Options.Sum(o => Theme.TextWidth(o.Name, Theme.Px(13)) + Theme.Px(13)) + Theme.TextWidth(Italics, Theme.Px(13)) + Theme.Px(13) + Theme.Px(4);
 
     /// <summary>What is shown of the people here: each can be turned off.</summary>
     private void RpOptions(Conversation conversation, TabSettings? group)
@@ -360,11 +360,8 @@ public sealed class ChatPane
 
                 host.Save();
             }
-
         }
 
-        // This one is about what is sent, so it stands a little apart.
-        ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(Theme.Px(4), 0));
         var real = group?.RealEmotes ?? host.Settings.Person(conversation.With!.Value)?.RealEmotes == true;
         if (Chip(Italics, !real, Theme.Accent, real
             ? "/em is a real emote here: everyone nearby sees it. Click to send it as *italics* instead."
@@ -375,7 +372,6 @@ public sealed class ChatPane
             host.Save();
         }
 
-        ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(Theme.Px(4), 0));
         if (Large) TextSize();
         ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(Theme.Px(4), 0));
     }

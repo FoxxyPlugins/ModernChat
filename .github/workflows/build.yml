@@ -20,7 +20,7 @@ jobs:
       - name: Download Dalamud reference assemblies
         run: |
           mkdir -p "$DALAMUD_HOME"
-          curl -sSfL -o dalamud.zip https://raw.githubusercontent.com/goatcorp/dalamud-distrib/main/latest.zip
+          curl -sSfL --retry 8 --retry-all-errors -o dalamud.zip https://raw.githubusercontent.com/goatcorp/dalamud-distrib/main/latest.zip
           unzip -q dalamud.zip -d "$DALAMUD_HOME"
 
       - name: Test core library

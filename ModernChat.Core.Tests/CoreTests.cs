@@ -980,4 +980,17 @@ public class CoreTests
     {
         Assert.Equal("*waves*", Outgoing.Italics("/em *waves*"));
     }
+
+    [Fact]
+    public void Game_windows_are_cut_out_of_the_chat()
+    {
+        var chat = new Box(0, 0, 10, 10);
+        Box[] holes = [new(5, -5, 20, 5), new(2, 3, 7, 8), new(50, 50, 60, 60)];
+        var left = Cutout.Without(chat, holes);
+        for (var x = -2; x < 14; x++)
+            for (var y = -2; y < 14; y++)
+                Assert.Equal(chat.Contains(x, y) && !holes.Any(h => h.Contains(x, y)) ? 1 : 0, left.Count(b => b.Contains(x, y)));
+        Assert.Equal([chat], Cutout.Without(chat, [holes[2]]));
+        Assert.Empty(Cutout.Without(chat, [new(-1, -1, 11, 11)]));
+    }
 }

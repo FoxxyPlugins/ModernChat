@@ -96,6 +96,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("Typing");
         Toggle("Keep typing after sending", s.KeepTyping, x => s.KeepTyping = x, "Otherwise the keyboard goes back to your character. Enter in an empty box does the same.");
         Title("Window");
+        Toggle("Stay behind the game's windows", s.BehindGame, x => s.BehindGame = x, "The game's windows and menus cover the chat where they overlap.");
         Toggle("Lock its place and size", s.LockWindow, x => s.LockWindow = x);
     }
 

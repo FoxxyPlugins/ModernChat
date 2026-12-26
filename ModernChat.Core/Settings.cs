@@ -171,6 +171,8 @@ public class ChatSettings
     /// <summary>Stay up in cutscenes and group pose, as the game's own chat can. Loading screens never hide it.</summary>
     public bool ShowInCutscenes { get; set; } = true;
     public bool LockWindow { get; set; }
+    /// <summary>The game's own windows cover the chat, not the other way around.</summary>
+    public bool BehindGame { get; set; } = true;
 
     /// <summary>Which round of starting tabs was handed out already.</summary>
     public int TabsGiven { get; set; }

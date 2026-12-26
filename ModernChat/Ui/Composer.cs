@@ -95,9 +95,11 @@ public sealed class Composer
         var italics = tab != null ? tab is { Group: true, RealEmotes: false } : host.Settings.Person(conversation.With!.Value) is var partner && (conversation.Rp || partner?.RpMode == true) && partner?.RealEmotes != true;
         // Emote is not on the list then. Tell is the one that nobody else can see.
         if (italics && tab is { SendTo: Channel.Emote }) tab.SendTo = Channel.Tell;
+        // First, because it can change where the tab sends to.
+        if (tab != null) x += ChannelChip(tab, italics, new Vector2(x, min.Y + 1));
+        if (tab is { Group: true, SendTo: Channel.Tell } && !tab.Members().Any()) tab.SendTo = Channel.Party;
         var members = tab is { Group: true, SendTo: Channel.Tell } ? tab.Members().ToList() : null;
         var prefix = conversation.With is { } with ? Outgoing.Prefix(with) : members != null ? Outgoing.Prefix(members[0]) : Outgoing.Prefix(tab!.SendTo);
-        if (tab != null) x += ChannelChip(tab, italics, new Vector2(x, min.Y + 1));
 
         // On this side, because the other corner is where the window is resized.
         ImGui.SetCursorScreenPos(new Vector2(x, min.Y + 1));

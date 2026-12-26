@@ -42,9 +42,13 @@ public abstract class ChatWindow : Window
         corner.After(true);
         padded = false;
         drawn = DateTime.UtcNow;
+        Id = ImGuiP.GetCurrentWindow().ID;
         Content();
         if (Typing || ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) Used = DateTime.UtcNow;
     }
+
+    /// <summary>ImGui's own id for it, once drawn.</summary>
+    public uint Id { get; private set; }
 
     /// <summary>When it was last clicked or typed in.</summary>
     public DateTime Used { get; private set; }
@@ -147,6 +151,7 @@ public sealed class RpWindow(PluginHost host) : ChatWindow("RP###ModernChatRp", 
     {
         View.Update();
         if (View.IsEmpty) IsOpen = false;
+        WindowName = $"ModernChat - RP Mode - {View.Title}###ModernChatRp";
         if (Position != null || ImGui.GetMainViewport().Size is not { Y: > 400 } screen) return;
         Position = screen * new Vector2(0.3f, 0.25f);
         PositionCondition = ImGuiCond.FirstUseEver;

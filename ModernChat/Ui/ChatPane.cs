@@ -69,7 +69,7 @@ public sealed class ChatPane
         var canPopOut = !popout && group == null;
         var buttons = Theme.Px(20) * (2 + (canPopOut ? 1 : 0) + (conversation.With != null || group != null ? 1 : 0) + (conversation.Rp ? 1 : 0));
         // The options stand next to the buttons, or below the name where there is no room for them.
-        var ownRow = conversation.Rp && width - buttons - RpWidth() < Theme.Px(130);
+        var ownRow = conversation.Rp && width - buttons - RpWidth() < Theme.Px(130) + (Large ? Theme.TextWidth(Lead, Theme.Px(15)) : 0);
         if (conversation.Rp && !ownRow) buttons += RpWidth();
         var room = width - Theme.Px(12) - buttons;
 
@@ -89,6 +89,14 @@ public sealed class ChatPane
 
         var left = at.X + Theme.Px(6);
         var size = Theme.Px(15);
+        if (Large)
+        {
+            var lead = Theme.Fit(Lead, room - MathF.Min(Theme.TextWidth(title, size), room / 2), size);
+            Theme.DrawText(draw, new Vector2(left, at.Y + Theme.Px(1.5f)), size, Theme.Col(Theme.Muted), lead);
+            left += Theme.TextWidth(lead, size);
+            room -= Theme.TextWidth(lead, size);
+        }
+
         title = Theme.Fit(title, room, size);
         var titleWidth = Theme.TextWidth(title, size);
         Theme.DrawText(draw, new Vector2(left, at.Y + Theme.Px(1.5f)), size, Theme.Col(titleColor), title);
@@ -124,7 +132,7 @@ public sealed class ChatPane
             if (Theme.IconButton(host, "##rp", Icons.Masks, rp ? "RP mode is on. Click to close it." : "RP mode: a larger window with their Say, emotes and party messages too", rp)) host.SetRpMode(person, !rp);
 
             // A click on the name opens the player's options.
-            if (Theme.Hit(at, new Vector2(left + titleWidth, at.Y + height)) && ImGui.IsWindowHovered())
+            if (Theme.Hit(new Vector2(left, at.Y), new Vector2(left + titleWidth, at.Y + height)) && ImGui.IsWindowHovered())
             {
                 Theme.Hand();
                 Theme.Tip("Player options");
@@ -147,6 +155,20 @@ public sealed class ChatPane
 
         if (group != null)
         {
+            if (Theme.Hit(new Vector2(left, at.Y), new Vector2(left + titleWidth, at.Y + height)) && ImGui.IsWindowHovered())
+            {
+                Theme.Hand();
+                Theme.Tip("Rename");
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) ImGui.OpenPopup("##rename");
+            }
+
+            ImGui.SetNextWindowPos(new Vector2(left - Theme.Px(6), at.Y + height + Theme.Px(2)), ImGuiCond.Appearing);
+            if (ImGui.BeginPopup("##rename"))
+            {
+                Rename(host, group);
+                ImGui.EndPopup();
+            }
+
             ImGui.SameLine(0, 0);
             if (Theme.IconButton(host, "##rp", Icons.Masks, group.RpMode ? "RP mode is on. Click to close it." : "RP mode: this group chat in a larger window", group.RpMode)) host.SetRpMode(group, !group.RpMode);
         }
@@ -166,6 +188,24 @@ public sealed class ChatPane
         RpOptions(conversation, group);
         draw.AddLine(at + new Vector2(0, height * 2 - 1), at + new Vector2(width, height * 2 - 1), Theme.Col(Theme.Line));
         ImGui.SetCursorScreenPos(at + new Vector2(0, height * 2));
+    }
+
+    private const string Lead = "ModernChat - RP Mode - ";
+
+    /// <summary>A box in a menu for the name of a group chat. Enter closes the menu.</summary>
+    public static void Rename(IChatHost host, TabSettings group)
+    {
+        if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
+        ImGui.SetNextItemWidth(Theme.Px(170));
+        var name = group.Name;
+        var done = ImGui.InputTextWithHint("##name", "Name of the group chat", ref name, 30, ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
+        // With that flag the text comes back with every edit all the same.
+        if (name != group.Name && name.Trim().Length > 0) group.Name = name;
+        if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        if (!done) return;
+        group.Name = group.Name.Trim();
+        host.Save();
+        ImGui.CloseCurrentPopup();
     }
 
     /// <summary>Who is in a group chat, and a list to add someone from.</summary>

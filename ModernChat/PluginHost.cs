@@ -230,6 +230,7 @@ public sealed class PluginHost : IChatHost, IDisposable
         }
 
         windows.Draw();
+        if (config.BehindGame) Behind.Cut(windows.Windows.OfType<ChatWindow>().Where(w => w.IsOpen && w is not AskWindow).Select(w => w.Id).ToHashSet(), GameWindows.Read(ImGui.GetMainViewport().Pos));
         foreach (var closed in popouts.Where(p => !p.IsOpen).ToList())
         {
             popouts.Remove(closed);

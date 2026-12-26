@@ -109,6 +109,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         ImGui.EndDisabled();
         ImGui.Separator();
         if (tab.Group && ImGui.Selectable("RP mode", tab.RpMode)) host.SetRpMode(tab, !tab.RpMode);
+        if (tab.Group) ChatPane.Rename(host, tab);
         if (ImGui.Selectable("Edit tab")) host.ShowSettings(tab);
         if (ImGui.Selectable("Mark as read")) ChatBook.Read(conversation);
         if (ImGui.Selectable("Open in its own window")) host.PopOut(conversation);

@@ -28,6 +28,8 @@ public sealed class RpView
     }
 
     public Composer Composer => pane.Composer;
+    /// <summary>Whose tab is open.</summary>
+    public string Title => current?.Player is { } player ? Names.Display(host.Settings, player) : current?.Group?.Name ?? "";
     public bool IsEmpty => tabs.Count == 0;
     public bool Has(PlayerId player) => tabs.Any(t => t.Player == player);
 
@@ -116,6 +118,7 @@ public sealed class RpView
         if (Sidebar.Row(conversation.Id, name, color, tab == current, conversation.Unread, true)) Go(tab);
         if (ImGui.IsItemClicked(ImGuiMouseButton.Middle)) End(tab);
         if (!ImGui.BeginPopupContextItem("##menu" + conversation.Id)) return;
+        if (tab.Group is { } group) ChatPane.Rename(host, group);
         if (ImGui.Selectable("Close")) End(tab);
         if (ImGui.Selectable("Mark as read")) ChatBook.Read(conversation);
         ImGui.EndPopup();

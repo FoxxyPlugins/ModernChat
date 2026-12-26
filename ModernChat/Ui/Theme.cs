@@ -59,7 +59,7 @@ public static class Theme
             (ImGuiCol.Header, Accent, 0.22f), (ImGuiCol.HeaderHovered, Accent, 0.18f), (ImGuiCol.HeaderActive, Accent, 0.3f),
             (ImGuiCol.CheckMark, Accent, 1), (ImGuiCol.SliderGrab, Accent, 1), (ImGuiCol.SliderGrabActive, Accent, 1),
             (ImGuiCol.ScrollbarBg, 0, 0), (ImGuiCol.ScrollbarGrab, Raised, 1), (ImGuiCol.ScrollbarGrabHovered, Faint, 1), (ImGuiCol.ScrollbarGrabActive, Muted, 1),
-            (ImGuiCol.Separator, Line, 1), (ImGuiCol.ResizeGrip, 0, 0), (ImGuiCol.ResizeGripHovered, Accent, 0.4f), (ImGuiCol.ResizeGripActive, Accent, 0.6f),
+            (ImGuiCol.Separator, Line, 1), (ImGuiCol.ResizeGrip, 0, 0), (ImGuiCol.ResizeGripHovered, 0, 0), (ImGuiCol.ResizeGripActive, 0, 0),
             (ImGuiCol.TextSelectedBg, Accent, 0.35f), (ImGuiCol.TitleBg, Rail, 1), (ImGuiCol.TitleBgActive, Rail, 1),
         ];
         foreach (var (id, rgb, alpha) in colors) ImGui.PushStyleColor(id, Vec(rgb, alpha));

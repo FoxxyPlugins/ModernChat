@@ -47,6 +47,7 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             if (settingsOpen) settings.Draw();
             else if (rp != null) rp.Draw();
             else view.Draw();
+            Corner.Outline();
             var id = ImGuiP.GetCurrentWindow().ID;
             ImGui.End();
             if (holes.Length > 0) Behind.Cut([id], holes);
@@ -90,6 +91,8 @@ view.Show(host.Settings.Tabs[0]);
 Shot("general");
 Shot("gear", new Vector2(62, 558), click: true);
 Shot("hover", new Vector2(600, 400));
+// Ready to resize: the corner line is bold.
+Shot("corner", new Vector2(994, 574));
 // Right click, then the first entry: closes the tab.
 Shot("tab-menu", new Vector2(90, 135), click: true, button: 1);
 Shot("tab-closed", new Vector2(130, 160), click: true);

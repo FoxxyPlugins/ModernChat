@@ -14,6 +14,7 @@ public sealed class SpellMarks(IChatHost host)
     private List<Misspelling> wrong = [];
     private List<(Vector2 Min, Vector2 Max, Misspelling What)> shown = [];
     private Misspelling chosen;
+    private (Vector2 Min, Vector2 Max) place;
     private Task<List<string>>? offered;
     private uint box;
     private int length, cursor;
@@ -67,7 +68,7 @@ public sealed class SpellMarks(IChatHost host)
             foreach (var (from, to, what) in shown)
             {
                 if (mouse.X < from.X || mouse.X > to.X || mouse.Y < from.Y || mouse.Y > to.Y) continue;
-                chosen = what;
+                (chosen, place) = (what, (from, to));
                 offered = Task.Run(() => Speller.Suggest(what.Word));
                 ImGui.OpenPopup(popup);
             }
@@ -78,7 +79,8 @@ public sealed class SpellMarks(IChatHost host)
 
     private (string Text, int Cursor)? Menu(string text)
     {
-        if (!ImGui.BeginPopup(popup)) return null;
+        // It opens before the suggestions are there: room for all of them, the line and the dictionary.
+        if (!Menus.BeginAt(popup, place.Min, place.Max, ImGui.GetTextLineHeightWithSpacing() * 7 + ImGui.GetStyle().WindowPadding.Y * 2)) return null;
         string? better = null;
         if (offered is not { IsCompletedSuccessfully: true }) ImGui.TextDisabled(offered is { IsFaulted: true } ? "No suggestions" : "Looking...");
         else if (offered.Result.Count == 0) ImGui.TextDisabled("No suggestions");

@@ -77,7 +77,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
                 Plugin.Log.Warning(e, "Could not read the game's words for the spelling checker");
             }
         });
-        config.SetFont(Plugin.PluginInterface.UiBuilder.FontDefaultSizePt);
+        config.SetFont();
         drawing = fonts;
         fonts.Use(config.FontSize, config.Font);
         rpFonts.Use(config.RpFontSize, config.Font);

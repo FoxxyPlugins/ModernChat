@@ -212,15 +212,18 @@ public class ChatSettings
 
     public const int SmallestFont = 8, LargestFont = 40;
 
-    /// <param name="usual">Dalamud's own size, in points.</param>
-    public void SetFont(float usual)
+    /// <summary>What a new install starts with.</summary>
+    public const int UsualFont = 11, UsualRpFont = 12;
+
+    /// <summary>Works out sizes that were never set, and carries over the ones from older versions.</summary>
+    public void SetFont()
     {
         static int Points(int px) => (int)MathF.Round(px * 3 / 4f);
         if (FontPx > 0) FontSize = Points(FontPx);
         if (RpFontPx > 0) RpFontSize = Points(RpFontPx);
         FontPx = RpFontPx = 0;
-        if (FontSize == 0) FontSize = (int)MathF.Round(usual * FontScale);
-        if (RpFontSize == 0) RpFontSize = FontSize + 3;
+        if (FontSize == 0) FontSize = (int)MathF.Round(UsualFont * FontScale);
+        if (RpFontSize == 0) RpFontSize = (int)MathF.Round(UsualRpFont * FontScale);
         FontSize = Math.Clamp(FontSize, SmallestFont, LargestFont);
         RpFontSize = Math.Clamp(RpFontSize, SmallestFont, LargestFont);
     }

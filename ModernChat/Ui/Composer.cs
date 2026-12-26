@@ -229,7 +229,7 @@ public sealed class Composer
         var color = host.Settings.IsLight ? Theme.Text : Names.Fit(host.Settings, info.Color);
         Theme.DrawText(draw, at + new Vector2(Theme.Px(5), (box.Y - size) / 2 - Theme.Px(1.5f)), size, Theme.Col(color), info.Short);
 
-        if (ImGui.BeginPopup("##channels"))
+        if (Menus.Begin("##channels"))
         {
             // The tab's own channels first; the rest stay in reach.
             Channel[] near = [Channel.Party, Channel.Tell, Channel.Say, Channel.Emote];

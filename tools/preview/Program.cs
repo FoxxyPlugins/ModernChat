@@ -8,12 +8,14 @@ using ModernChat.Ui;
 const int Width = 1040, Height = 1040;
 var output = args[2];
 Directory.CreateDirectory(output);
-var screen = new Screen(Width, Height, 34, args[0], args[1], Path.Combine(AppContext.BaseDirectory, "emoji.png"));
+var screen = new Screen(Width, Height, float.Parse(args.ElementAtOrDefault(5) ?? "34"), args[0], args[1], Path.Combine(AppContext.BaseDirectory, "emoji.png"), Path.Combine(AppContext.BaseDirectory, "Inter.ttf"),
+    args.ElementAtOrDefault(3), Enum.Parse<TextFont>(args.ElementAtOrDefault(4) ?? "Inter"));
 var host = new FakeHost(screen);
 var view = new ChatView(host);
 var settings = new SettingsPage(host, view, () => { });
 var settingsOpen = false;
 var asking = false;
+var invited = false;
 RpView? rp = null;
 Box[] holes = [];
 TabSettings? rpGroup = null;
@@ -21,6 +23,7 @@ var corner = new Corner();
 var size = new Vector2(960, 540);
 host.Book.IsReading = c => rp != null ? rp.IsReading(c) : view.IsReading(c);
 host.RpClosed = (player, group) => rp?.Close(player, group);
+host.Settings.SignIn(Story.Me);
 Story.Tell(host);
 
 void Shot(string name, Vector2? mouse = null, Action? before = null, bool click = false, int button = 0)
@@ -52,7 +55,7 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             ImGui.SetNextWindowPos(new Vector2(300, 150));
             ImGui.Begin("Ask", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize);
             ImGui.PopStyleVar();
-            if (AskPanel.Draw(host, Story.Aria) is { } yes) Console.WriteLine("  answered: " + yes);
+            if ((invited ? AskPanel.Draw(host, new GroupInvite(Story.Aria, "K7QF2", "Harbor Nights", [Story.Nell, Story.Bram])) : AskPanel.Draw(host, Story.Aria)) is { } yes) Console.WriteLine("  answered: " + yes);
             ImGui.End();
         });
     }
@@ -100,7 +103,7 @@ view.Show(Story.Aria);
 Shot("dm");
 view.Show(host.Settings.Tabs[1]);
 Shot("party");
-foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History"])
+foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"])
 {
     settingsOpen = true;
     settings.Section = section;
@@ -206,6 +209,9 @@ Shot("emote");
 asking = true;
 Shot("ask", new Vector2(375, 288), click: true);
 asking = false;
+(asking, invited) = (true, true);
+Shot("ask-group");
+(asking, invited) = (false, false);
 Shot("tab-check", new Vector2(90, 222), click: true, button: 1);
 Shot("tab-check-2", new Vector2(237, 320), click: true);
 view.Show(Story.Aria);
@@ -278,6 +284,35 @@ rp.Close(Story.Bram, null);
 Shot("group");
 Shot("group-people", new Vector2(850, 58), click: true);
 Shot("group-people", new Vector2(700, 330));
+Shot("group-close", new Vector2(100, 300), click: true);
+var plainGroup = System.Text.Json.JsonSerializer.Serialize(rpGroup);
+foreach (var who in (PlayerId[])[Story.Aria, Story.Bram]) host.Settings.SetListed(who, true);
+Shot("share-menu", new Vector2(850, 58), click: true);
+Shot("share-menu", new Vector2(700, 600));
+host.ShareGroup(rpGroup);
+rpGroup.Joined.Add(Story.Aria.Key);
+host.Book.ResetTab(rpGroup);
+Shot("share-shared", new Vector2(700, 600));
+Shot("group-close", new Vector2(100, 300), click: true);
+host.Settings.SignIn(Story.Me);
+foreach (var (who, text) in ((PlayerId, string)[])[(Story.Aria, "made it, where is **everyone**?"), (Story.Me, "On the pier :wave:")])
+    host.Book.Add(rpGroup, new ChatLine { Channel = Channel.Tell, Player = who, With = Story.Aria, Own = who == Story.Me, Group = rpGroup.Code, Runs = [new(text)] }, out _);
+host.Book.Add(new ChatLine { Channel = Channel.Tell, Player = Story.Bram, With = Story.Bram, Runs = [new("I can come later")] });
+Shot("share-chat", new Vector2(100, 300));
+rpGroup.Owner = Story.Aria.Key;
+Shot("share-member", new Vector2(850, 58), click: true);
+Shot("share-member", new Vector2(700, 600));
+Shot("group-close", new Vector2(100, 300), click: true);
+rp = null;
+view.Show(host.Settings.Tabs[0]);
+Shot("share-general");
+rp = new RpView(host, _ => { });
+rp.Open(null, rpGroup, true);
+var again = System.Text.Json.JsonSerializer.Deserialize<TabSettings>(plainGroup)!;
+(rpGroup.Code, rpGroup.As, rpGroup.Owner, rpGroup.SendTo) = ("", "", "", again.SendTo);
+rpGroup.Joined.Clear();
+host.Book.ResetTab(rpGroup);
+Shot("group-people", new Vector2(850, 58), click: true);
 Shot("group-add", new Vector2(700, 330), click: true);
 Shot("group-close", new Vector2(100, 300), click: true);
 rpGroup.SendTo = Channel.Say;
@@ -377,7 +412,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public void Send(string prefix, string text) => Console.WriteLine("  sent: " + string.Join(" | ", Settings.Lines(prefix, text)));
     public void SendAll(TabSettings group, string text)
     {
-        foreach (var (to, line) in Settings.Copies(group.Members().ToList(), text))
+        foreach (var (to, line) in Settings.Copies(group, text))
         {
             Console.WriteLine("  sent: " + line);
             if (to != Story.Nell) Book.Add(new ChatLine { Channel = Channel.Tell, Player = Me, With = to, Own = true, Runs = [new(Outgoing.Body(line))] });
@@ -387,6 +422,8 @@ public sealed class FakeHost(Screen screen) : IChatHost
     }
 
     public void Check(PlayerId player) => Send(Outgoing.Prefix(player), Handshake.Ask);
+    public void LookUp(PlayerId player) { }
+    public bool? ServerReached => false;
     public void OpenLink(Run link) => Console.WriteLine("  link: " + link.Data);
     public string Describe(Run link) => "Grade 8 Tincture of Mind\nClick to search your bags";
     public void Invite(PlayerId player) { }
@@ -418,6 +455,14 @@ public sealed class FakeHost(Screen screen) : IChatHost
         Console.WriteLine("  group now: " + string.Join(", ", group.People));
     }
 
+    public void ShareGroup(TabSettings group)
+    {
+        foreach (var line in new SharedGroups(Settings).Invite(group, Story.Me, group.Members().Where(Settings.HasModernChat))) Console.WriteLine("  sent: " + line.Line);
+        Book.ResetTab(group);
+    }
+
+    public void LeaveGroup(TabSettings group) => Console.WriteLine("  left: " + group.Name);
+    public void GroupRenamed(TabSettings group) { }
     public void PlaySound(int sound) { }
     public void Save() { }
     public void PopOut(Conversation conversation) { }

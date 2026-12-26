@@ -46,6 +46,8 @@ public sealed class ChatPane
             shown = conversation;
         }
 
+        if (conversation.With is { } partner) host.LookUp(partner);
+        foreach (var member in conversation.Members) host.LookUp(member);
         Header(conversation, tab, popout);
         var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetContentRegionAvail().Y - Composer.Height);
         var min = ImGui.GetCursorScreenPos();
@@ -84,7 +86,7 @@ public sealed class ChatPane
         else
         {
             title = tab!.Name;
-            below = group == null ? "" : string.Join(", ", group.Members().Select(p => Names.Display(s, p)));
+            below = group == null ? "" : (group.IsShared ? "Shared: " : "") + string.Join(", ", group.Members().Select(p => Names.Display(s, p)));
         }
 
         var left = at.X + Theme.Px(6);
@@ -201,10 +203,10 @@ public sealed class ChatPane
         var done = ImGui.InputTextWithHint("##name", "Name of the group chat", ref name, 30, ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
         // With that flag the text comes back with every edit all the same.
         if (name != group.Name && name.Trim().Length > 0) group.Name = name;
-        if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        if (ImGui.IsItemDeactivatedAfterEdit()) host.GroupRenamed(group);
         if (!done) return;
         group.Name = group.Name.Trim();
-        host.Save();
+        host.GroupRenamed(group);
         ImGui.CloseCurrentPopup();
     }
 
@@ -216,19 +218,33 @@ public sealed class ChatPane
         if (group != null)
         {
             var members = group.Members().ToList();
+            // Only the one who started a shared chat says who is in it.
+            var mine = !group.IsShared || group.Owner == host.Me?.Key;
             foreach (var player in members)
             {
                 ImGui.PushID(player.Key);
                 // The last one stays: a group chat with nobody would be empty.
-                ImGui.BeginDisabled(members.Count == 1);
+                ImGui.BeginDisabled(members.Count == 1 || !mine);
                 if (Theme.IconButton(host, "##remove", Icons.Close, "Take out of this group chat")) host.ChangeGroup(group, player, false);
                 ImGui.EndDisabled();
                 ImGui.SameLine(0, Theme.Px(2));
                 ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Display(host.Settings, player));
+                if (group.IsShared)
+                {
+                    ImGui.SameLine(0, Theme.Px(6));
+                    ImGui.TextDisabled(group.Owner == player.Key ? "started it" : group.Joined.Contains(player.Key) ? "joined" : group.Invited.Contains(player.Key) ? "invited" : "gets direct messages");
+                }
+
                 ImGui.PopID();
             }
 
             ImGui.Separator();
+            Sharing(group, members, mine);
+            if (!mine)
+            {
+                ImGui.EndPopup();
+                return;
+            }
         }
         else ImGui.TextDisabled($"Start a group chat with {Names.Display(host.Settings, conversation.With!.Value)} and...");
 
@@ -244,6 +260,31 @@ public sealed class ChatPane
         }
 
         ImGui.EndPopup();
+    }
+
+    /// <summary>The part of the people menu that makes a group chat the same for everyone in it.</summary>
+    private void Sharing(TabSettings group, List<PlayerId> members, bool mine)
+    {
+        var s = host.Settings;
+        var waiting = members.Where(p => s.HasModernChat(p) && !group.Joined.Contains(p.Key)).ToList();
+        if (mine && waiting.Count > 0)
+        {
+            var again = waiting.All(p => group.Invited.Contains(p.Key));
+            if (Theme.PrimaryButton(again ? "Invite again" : waiting.Count == 1 ? $"Invite {Names.Display(s, waiting[0])}" : $"Invite the {waiting.Count} with ModernChat")) host.ShareGroup(group);
+            if (ImGui.IsItemHovered()) Theme.Tip("Shares this group chat: whoever joins has it too, and sees every message.\nThe others keep getting ordinary direct messages.");
+            if (group.IsShared) ImGui.SameLine();
+        }
+        else if (mine && !group.IsShared) ImGui.TextDisabled("Can be shared once someone here has ModernChat.");
+        else if (!mine) ImGui.TextDisabled(group.Has(PlayerId.Parse(group.Owner) ?? default) ? $"Only {Names.Display(s, PlayerId.Parse(group.Owner)!.Value)} can change who is here." : "The one who started it left.");
+
+        if (group.IsShared && ImGui.Button("Leave"))
+        {
+            host.LeaveGroup(group);
+            ImGui.CloseCurrentPopup();
+        }
+
+        if (group.IsShared && ImGui.IsItemHovered()) Theme.Tip("Tells the others. The tab stays, only for you.");
+        ImGui.Separator();
     }
 
     private static readonly (Channel Channel, string Name)[] Options = [(Channel.Say, "Say"), (Channel.Emote, "Emote"), (Channel.Tell, "Tell"), (Channel.Party, "Party")];

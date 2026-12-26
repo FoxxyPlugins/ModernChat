@@ -32,6 +32,9 @@ public sealed class PluginHost : IChatHost, IDisposable
     private readonly SettingsWindow settings;
     private readonly RpWindow rp;
     private readonly GameChat gameChat;
+    private readonly LookupServer server = new();
+    private readonly Presence presence;
+    private readonly SharedGroups shared;
     private readonly History history;
     private readonly ChannelLog channels;
     private DateTime nextSave;
@@ -57,6 +60,8 @@ public sealed class PluginHost : IChatHost, IDisposable
         channels = new ChannelLog(historyFolder);
         Book = new ChatBook(config) { IsReading = IsReading };
         Book.Started += LoadHistory;
+        shared = new SharedGroups(config);
+        presence = new Presence(config, server.Post, Save);
         Speller = new Speller(config, () => Book.Names(Friends, Me));
         Task.Run(() =>
         {
@@ -72,8 +77,8 @@ public sealed class PluginHost : IChatHost, IDisposable
         });
         config.SetFont(Plugin.PluginInterface.UiBuilder.FontDefaultSizePt);
         drawing = fonts;
-        fonts.Use(config.FontSize);
-        rpFonts.Use(config.RpFontSize);
+        fonts.Use(config.FontSize, config.Font);
+        rpFonts.Use(config.RpFontSize, config.Font);
         main = new MainWindow(this);
         settings = new SettingsWindow(this, main.View);
         rp = new RpWindow(this);
@@ -112,6 +117,7 @@ public sealed class PluginHost : IChatHost, IDisposable
         Plugin.PluginInterface.UiBuilder.OpenConfigUi -= OpenSettings;
         gameChat.Dispose();
         friends.Dispose();
+        server.Dispose();
         windows.RemoveAllWindows();
         fonts.Dispose();
         rpFonts.Dispose();
@@ -192,21 +198,111 @@ public sealed class PluginHost : IChatHost, IDisposable
         foreach (var player in people) LoadHistory(player);
         KeepRp();
         SetRpMode(group, true);
+        var ready = people.Where(config.HasModernChat).Select(p => Names.Display(config, p)).ToList();
+        if (ready.Count > 0) Book.Note(group, $"{string.Join(" and ", ready)} {(ready.Count == 1 ? "has" : "have")} ModernChat. Click the people button at the top to share this group chat: then everyone who joins sees every message.");
     }
 
     public void ChangeGroup(TabSettings group, PlayerId player, bool add)
     {
+        if (Me is not { } me) return;
+        var owned = group.IsShared && group.Owner == me.Key && group.As == me.Key;
         if (add)
         {
+            if (group.Has(player)) return;
+            if (owned && !shared.HasRoom(group, player))
+            {
+                Book.Note(group, $"This group chat is full: {Names.Display(config, player)} was not added.");
+                return;
+            }
+
             config.AddTo(group, player);
             LoadHistory(player);
             KeepRp();
+            if (owned) Say(group, [.. shared.Roster(group, me), .. config.HasModernChat(player) ? shared.Invite(group, me, [player]) : []]);
         }
+        else if (owned) Say(group, shared.Remove(group, me, player));
         else group.People.Remove(player.Key);
 
         Book.ResetTab(group);
         Save();
     }
+
+    /// <summary>Asks everyone in a group chat who has ModernChat to join it. Clicking again asks those who didn't answer again.</summary>
+    public void ShareGroup(TabSettings group)
+    {
+        if (Me is not { } me) return;
+        var asked = group.Members().Where(p => config.HasModernChat(p) && !group.Joined.Contains(p.Key)).ToList();
+        Say(group, shared.Invite(group, me, asked));
+        Book.ResetTab(group);
+        if (asked.Count > 0) Book.Note(group, $"Invited {string.Join(", ", asked.Select(p => Names.Display(config, p)))}. Until they join, they get your messages as ordinary direct messages.");
+        Save();
+    }
+
+    public void LeaveGroup(TabSettings group)
+    {
+        if (Me is not { } me || !group.IsShared || group.As != me.Key) return;
+        Say(group, shared.Leave(group));
+        Book.ResetTab(group);
+        Save();
+    }
+
+    public void GroupRenamed(TabSettings group)
+    {
+        if (Me is { } me && group.IsShared && group.As == me.Key && GroupLink.Clean(group.Name) != group.SharedName) Say(group, shared.Roster(group, me));
+        Save();
+    }
+
+    private void Say(TabSettings group, IReadOnlyList<GroupLine> lines)
+    {
+        foreach (var (to, line, told) in lines)
+        {
+            var message = ++groupMessages;
+            sender.Send(line, () => tells.Sent(group.Id, message, to, DateTime.UtcNow, told));
+        }
+    }
+
+    /// <summary>One ModernChat told another about a shared group chat.</summary>
+    private void Heard(PlayerId from, string code, GroupWord word, PlayerId me)
+    {
+        if (shared.Hear(from, code, word, me) is not { } news) return;
+        if (news.Invited is { } invite)
+        {
+            if (config.Person(from)?.Alert == AlertRule.Never || asks.Any(a => a.Player == from)) return;
+            var ask = new AskWindow(this, from, invite);
+            asks.Add(ask);
+            windows.AddWindow(ask);
+            if (config.AlertSound) PlaySound(config.Sound);
+            return;
+        }
+
+        if (news.Group is not { } group) return;
+        Say(group, news.Send ?? []);
+        foreach (var player in group.Members()) LoadHistory(player);
+        KeepRp();
+        Book.ResetTab(group);
+        foreach (var note in news.Notes ?? []) Book.Note(group, note);
+        Save();
+    }
+
+    public void Join(GroupInvite invite)
+    {
+        if (Me is not { } me) return;
+        var (group, send) = shared.Accept(invite, me);
+        Say(group, send);
+        foreach (var player in group.Members()) LoadHistory(player);
+        KeepRp();
+        Book.ResetTab(group);
+        SetRpMode(group, true);
+    }
+
+    private void LoadGroup(PlayerId me, TabSettings group, string code) => OnDisk(() =>
+    {
+        var lines = history.Load(me, code);
+        if (lines.Count > 0) Plugin.Framework.RunOnFrameworkThread(() =>
+        {
+            if (Me == me) Book.Restore(group, code, lines);
+        });
+    });
 
     public void ShowPerson(PlayerId player)
     {
@@ -225,8 +321,8 @@ public sealed class PluginHost : IChatHost, IDisposable
         // While the slider is still moving the size stays, so the window doesn't change under the mouse.
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
         {
-            fonts.Use(config.FontSize);
-            rpFonts.Use(config.RpFontSize);
+            fonts.Use(config.FontSize, config.Font);
+            rpFonts.Use(config.RpFontSize, config.Font);
         }
 
         windows.Draw();
@@ -266,6 +362,7 @@ public sealed class PluginHost : IChatHost, IDisposable
         if (now != Me && (now != null || !Plugin.ClientState.IsLoggedIn))
         {
             Me = now;
+            config.SignIn(now);
             sender.Clear();
             tells.Clear();
             Book.Clear();
@@ -278,6 +375,8 @@ public sealed class PluginHost : IChatHost, IDisposable
                 LoadRecent(me);
                 // Once at login, so that the list is there before it is first opened.
                 Friends.Want(DateTime.UtcNow, during: TimeSpan.FromSeconds(14));
+                foreach (var group in config.Tabs.Where(t => t.Group && (!t.IsShared || t.As == me.Key)))
+                    foreach (var code in group.OldCodes.Append(group.Code).Where(c => c.Length > 0)) LoadGroup(me, group, code);
                 if (config.ReplaceGameChat) main.IsOpen = true;
             }
 
@@ -296,6 +395,12 @@ public sealed class PluginHost : IChatHost, IDisposable
             if (!Loading) sender.Update();
             foreach (var lost in tells.Check(DateTime.UtcNow)) Failed(lost);
             friends.Update();
+        }
+
+        if (LookupServer.Address.Length > 0)
+        {
+            if (Me != null && config is { FindOthers: true, ToldAboutServer: false }) TellAboutServer();
+            presence.Update(Me, DateTime.UtcNow);
         }
 
         if (unsaved && DateTime.UtcNow > nextSave)
@@ -356,9 +461,22 @@ public sealed class PluginHost : IChatHost, IDisposable
             if (line is { Channel: Channel.Tell, Own: true } && DateTime.UtcNow - sender.Marked < TimeSpan.FromSeconds(3)) CheckMark(line.Marked == true);
 
             if (line.Runs.Count == 0) return;
-            var shown = Book.Add(line);
             // A copy for a group chat doesn't open that person's tab.
-            var copy = line is { Channel: Channel.Tell, Own: true, With: { } got } && tells.Shown(got);
+            var from = line is { Channel: Channel.Tell, Own: true, With: { } got } ? tells.Shown(got) : null;
+            var copy = from != null;
+            if (shared.Sort(ref line, from) is { } word)
+            {
+                if (line is { Own: false, With: { } partner, Group: { } code }) Heard(partner, code, word, me);
+                return;
+            }
+
+            if (line.Group is { } own && config.Shared(own) is { } group)
+            {
+                InGroup(group, line, me);
+                return;
+            }
+
+            var shown = Book.Add(line);
             if (line.Channel == Channel.Error && tells.Error(line.Text, DateTime.UtcNow) is { } failed) Failed(failed);
             if (line.With != null && config.SaveHistory) OnDisk(() => history.Append(me, line));
             if (line.With == null && config.SaveChannels)
@@ -379,12 +497,23 @@ public sealed class PluginHost : IChatHost, IDisposable
             }
 
             if (Alerts.For(line, config, new AlertContext(reading && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(line, alert);
-            if (line is { Channel: Channel.Tell, Own: false } && config.OpenOnDirectMessage && !main.IsOpen && line.With is { } from) ShowPerson(from);
+            if (line is { Channel: Channel.Tell, Own: false } && config.OpenOnDirectMessage && !main.IsOpen && line.With is { } writer) ShowPerson(writer);
         }
         catch (Exception e)
         {
             Plugin.Log.Error(e, "Could not read a chat message");
         }
+    }
+
+    private void InGroup(TabSettings group, ChatLine line, PlayerId me)
+    {
+        var news = Book.Add(group, line, out var shown);
+        if (news && config.SaveHistory) OnDisk(() => history.Append(me, line.Group!, line));
+        if (!news || !shown || line.Own) return;
+        if (Alerts.For(line, config, new AlertContext(IsReading(Book.Tab(group)) && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(line, alert, group);
+        if (!config.OpenOnDirectMessage || main.IsOpen) return;
+        main.View.Show(group);
+        OpenMain();
     }
 
     /// <summary>The game shows an own message the way it went out. A mark that is missing there is given up for the next kind.</summary>
@@ -402,6 +531,28 @@ public sealed class PluginHost : IChatHost, IDisposable
         config.Asked.Add(player.Key);
         Save();
         sender.Send([Outgoing.Prefix(player) + Handshake.Ask]);
+    }
+
+    public bool? ServerReached => presence.Reached;
+
+    public void LookUp(PlayerId player)
+    {
+        if (LookupServer.Address.Length > 0) presence.Want(player, DateTime.UtcNow);
+    }
+
+    /// <summary>Said once, because until now nothing left the game.</summary>
+    private void TellAboutServer()
+    {
+        config.ToldAboutServer = true;
+        Save();
+        Plugin.Notifications.AddNotification(new Notification
+        {
+            Title = "ModernChat finds other users by itself now",
+            Content = "A small server knows which characters have it, under scrambled IDs. Messages stay in the game. You can turn it off in the settings, under Sending.",
+            Type = NotificationType.Info,
+            Minimized = false,
+            InitialDuration = TimeSpan.FromSeconds(20),
+        });
     }
 
     private void Asked(PlayerId player)
@@ -441,7 +592,7 @@ public sealed class PluginHost : IChatHost, IDisposable
 
     private static unsafe bool GameInBackground() => FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance()->WindowInactive;
 
-    private void Notify(ChatLine line, Alert alert)
+    private void Notify(ChatLine line, Alert alert, TabSettings? group = null)
     {
         if (alert.Sound > 0) PlaySound(alert.Sound);
         if (alert.Flash) Util.FlashWindow();
@@ -449,14 +600,23 @@ public sealed class PluginHost : IChatHost, IDisposable
         var name = line.Player is { } player ? Names.Display(config, player) : line.Speaker;
         var popup = Plugin.Notifications.AddNotification(new Notification
         {
-            Title = line.Channel == Channel.Tell ? name : $"{name} ({line.Channel.Info().Name})",
+            Title = group != null ? $"{name} ({group.Name})" : line.Channel == Channel.Tell ? name : $"{name} ({line.Channel.Info().Name})",
             Content = Markdown.Plain(line),
             Type = NotificationType.Info,
             Minimized = false,
         });
         popup.Click += _ =>
         {
-            if (line.With is { } with) ShowPerson(with);
+            if (group != null)
+            {
+                if (rp.IsOpen && group.RpMode) OpenRp(null, group);
+                else
+                {
+                    main.View.Show(group);
+                    OpenMain();
+                }
+            }
+            else if (line.With is { } with) ShowPerson(with);
             else
             {
                 if (config.Tabs.FirstOrDefault(t => t is { Alert: true, Closed: false } && t.Includes(line)) is { } tab
@@ -562,7 +722,7 @@ public sealed class PluginHost : IChatHost, IDisposable
     public void SendAll(TabSettings group, string text)
     {
         var message = ++groupMessages;
-        foreach (var (to, line) in config.Copies(group.Members().ToList(), text)) sender.Send(line, () => tells.Sent(group.Id, message, to, DateTime.UtcNow));
+        foreach (var (to, line) in config.Copies(group, text)) sender.Send(line, () => tells.Sent(group.Id, message, to, DateTime.UtcNow));
     }
 
     /// <summary>Says in a group chat who didn't get a message.</summary>
@@ -570,7 +730,8 @@ public sealed class PluginHost : IChatHost, IDisposable
     {
         if (config.Tabs.FirstOrDefault(t => t.Id == failed.Group) is not { } group) return;
         var name = Names.Display(config, failed.To);
-        Book.Note(group, failed.Reason.Length > 0 ? $"{name} didn't get your message. The game says: {failed.Reason}" : $"{name} may not have your message: the game didn't show it as sent.");
+        var what = failed.Told ?? "your message";
+        Book.Note(group, failed.Reason.Length > 0 ? $"{name} didn't get {what}. The game says: {failed.Reason}" : $"{name} may not have {what}: the game didn't show it as sent.");
     }
     public void Close() => main.IsOpen = false;
     public void PlaySound(int sound) => UIGlobals.PlayChatSoundEffect((uint)Math.Clamp(sound, 1, 16));

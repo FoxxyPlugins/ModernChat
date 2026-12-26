@@ -28,7 +28,7 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
     {
         if (open) ImGui.OpenPopup("##person");
         open = false;
-        ImGui.SetNextWindowSize(new Vector2(Theme.Px(320), 0));
+        ImGui.SetNextWindowSize(new Vector2(Labels + Theme.Px(252), 0));
         if (!ImGui.BeginPopup("##person")) return;
 
         var s = host.Settings;
@@ -63,9 +63,13 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
     {
         if (player == host.Me) return;
         if (host.Settings.Confirmed.Contains(player.Key)) ImGui.TextDisabled("ModernChat is enabled");
+        else if (host.Settings.IsListed(player)) ImGui.TextDisabled("Has ModernChat");
         else if (ImGui.Selectable("Check for ModernChat")) host.Check(player);
         else if (ImGui.IsItemHovered()) Theme.Tip($"Sends them \"{Handshake.Ask}\"\nWith ModernChat, they are asked to enable it with you.");
     }
+
+    /// <summary>Room for the longest name of a setting, which is wider in some fonts.</summary>
+    private static float Labels => MathF.Max(Theme.Px(68), ImGui.CalcTextSize("Nickname").X + Theme.Px(6));
 
     /// <summary>The settings for one player, also shown on the People page.</summary>
     public static void DrawOptions(IChatHost host, PlayerId player)
@@ -78,7 +82,7 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
             host.Save();
         }
 
-        var label = Theme.Px(68);
+        var label = Labels;
         void Row(string text)
         {
             ImGui.AlignTextToFramePadding();

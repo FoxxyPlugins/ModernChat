@@ -6,7 +6,7 @@ namespace ModernChat.Ui;
 
 public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
 {
-    private static readonly string[] Sections = ["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History"];
+    private static readonly string[] Sections = ["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"];
     private TabSettings? editing;
     private string newKeyword = "";
     private string newPerson = "";
@@ -26,6 +26,14 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         foreach (var name in Sections)
         {
             var on = Section == name;
+            // A second row where the font is too wide for one.
+            var wide = ImGui.CalcTextSize(name).X + ImGui.GetStyle().FramePadding.X * 2;
+            if (ImGui.GetContentRegionAvail().X < wide)
+            {
+                ImGui.NewLine();
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Theme.Px(6));
+            }
+
             ImGui.PushStyleColor(ImGuiCol.Button, on ? Theme.Vec(Theme.Accent, 0.18f) : Vector4.Zero);
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(on ? Theme.Accent : Theme.Muted));
             if (ImGui.Button(name)) Section = name;
@@ -48,6 +56,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             case "Alerts": AlertsSection(); break;
             case "People": People(); break;
             case "History": HistorySection(); break;
+            case "About": About(); break;
         }
 
         ImGui.PopStyleVar();
@@ -150,7 +159,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Alert me for every message here", edit.Alert, v => edit.Alert = v);
         Toggle("Count unread messages", edit.ShowUnread, v => edit.ShowUnread = v);
 
-        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Display(s, p)))} and your own. Change who is in it at the top of the chat.");
+        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Display(s, p)))} and your own." + (edit.IsShared ? " It is shared: deleting it tells the others that you left." : "") + " Change who is in it at the top of the chat.");
 
         var index = s.Tabs.IndexOf(edit);
         ImGui.BeginDisabled(index == 0);
@@ -164,6 +173,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         ImGui.BeginDisabled(s.Tabs.Count == 1);
         if (ImGui.Button("Delete tab"))
         {
+            host.LeaveGroup(edit);
             s.Tabs.Remove(edit);
             host.Book.ResetTab(edit);
             host.Save();
@@ -229,6 +239,16 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             Set(() => set(Math.Clamp(size, ChatSettings.SmallestFont, ChatSettings.LargestFont)));
     }
 
+    private static string FontName(TextFont font) => font switch
+    {
+        TextFont.Inter => "Inter (clean)",
+        TextFont.Axis => "Axis (the game's chat)",
+        TextFont.Jupiter => "Jupiter (job names, capitals)",
+        TextFont.Miedinger => "Miedinger (gauges, capitals)",
+        TextFont.TrumpGothic => "Trump Gothic (titles, narrow)",
+        _ => "Same as Dalamud",
+    };
+
     private void Look()
     {
         var s = host.Settings;
@@ -260,6 +280,14 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         var opacity = s.Opacity * 100;
         if (ImGui.SliderFloat("Background opacity", ref opacity, 30, 100, "%.0f%%")) s.Opacity = opacity / 100;
         if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        ImGui.SetNextItemWidth(Theme.Px(220));
+        if (ImGui.BeginCombo("Font", FontName(s.Font), ImGuiComboFlags.HeightLargest))
+        {
+            foreach (var font in Enum.GetValues<TextFont>())
+                if (ImGui.Selectable(FontName(font), font == s.Font)) Set(() => s.Font = font);
+            ImGui.EndCombo();
+        }
+
         FontSize("Font size", s.FontSize, x => s.FontSize = x);
         FontSize("Font size in RP mode", s.RpFontSize, x => s.RpFontSize = x);
 
@@ -269,16 +297,18 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
         Toggle("Show Markdown", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
         Toggle("Show messages that are only emoji larger", s.BigEmoji, x => s.BigEmoji = x);
-        Help("Emoji pictures: Twemoji, CC BY 4.0.");
     }
 
     private void Sending()
     {
         var s = host.Settings;
         Title("People without ModernChat");
-        Help("They get plain text: no Markdown, no line breaks, and only emoji the game can show. Direct messages switch to full formatting once the other person writes back from ModernChat.");
+        Help("They get plain text: no Markdown, no line breaks, and only emoji the game can show. Direct messages switch to full formatting for people who have ModernChat.");
+        Toggle("Find other ModernChat users automatically", s.FindOthers, x => s.FindOthers = x,
+            "A small server keeps only whether a character has ModernChat, under a scrambled ID instead of the name. When you open a direct message or a group chat, it is asked about the people in it. Messages never go there. Turn this off and your characters are taken out, and nothing is sent to it any more."
+            + (s.FindOthers && host.ServerReached == false ? "\nIt can't be reached right now, so people are recognized once they write to you." : ""));
         Toggle("Let other ModernChat users recognize me", s.SendMark, x => s.SendMark = x,
-            "Makes one gap between two words in your direct messages a little wider. Without it, others keep sending you plain text."
+            "Makes one gap between two words in your direct messages a little wider, which works without the server. Without it, others go back to plain text once you write to them."
             + host.MarkKept switch { true => "\nThe game kept it in your last message.", false => "\nThe game took it out of your last message. Right-click a name and use Check for ModernChat instead.", null => "" });
         Toggle("Full formatting in party and other shared channels", s.FormatInGroups, x => s.FormatInGroups = x, "For groups where everyone has ModernChat. Say, yell and shout always stay plain.");
 
@@ -294,7 +324,6 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         }
 
         ImGui.NewLine();
-        Help("Word list: SCOWL, © Kevin Atkinson and others. Its license is in words-license.txt.");
     }
 
     private void Set(Action change)
@@ -364,7 +393,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             if (PersonCard.SoundCombo(host, "##sound", s.Sound, false) is { } sound) Set(() => s.Sound = sound);
         }
 
-        Toggle("Show a pop-up", s.AlertPopup, x => s.AlertPopup = x);
+        Toggle("Show a pop-up in the corner", s.AlertPopup, x => s.AlertPopup = x);
         Toggle("Flash the taskbar when the game is in the background", s.AlertFlash, x => s.AlertFlash = x);
         Toggle("Open ModernChat when a direct message arrives", s.OpenOnDirectMessage, x => s.OpenOnDirectMessage = x);
         Toggle("Stay quiet in combat", s.QuietInCombat, x => s.QuietInCombat = x, "People set to \"Always alert me\" still come through.");
@@ -457,5 +486,33 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             ImGui.TextUnformatted(Names.Display(s, player));
             ImGui.PopID();
         }
+    }
+
+    private void About()
+    {
+        Title("ModernChat");
+        ImGui.TextUnformatted($"Version {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}, by Robbie");
+        Title("Made with");
+        Credit("Emoji pictures", "Twemoji, © Twitter, Inc and other contributors", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");
+        Credit("Font", "Inter, © The Inter Project Authors", "SIL Open Font License 1.1", "https://scripts.sil.org/OFL");
+        Credit("Spelling words", "SCOWL, © Kevin Atkinson and others. License in words-license.txt.", "wordlist.aspell.net", "http://wordlist.aspell.net/");
+    }
+
+    /// <summary>What it is, who made it, and its license, which opens in the browser.</summary>
+    private void Credit(string what, string from, string license, string address)
+    {
+        ImGui.TextUnformatted(what);
+        Help(from);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Theme.Accent));
+        ImGui.TextUnformatted(license);
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+        {
+            Theme.Hand();
+            ImGui.SetTooltip(address);
+        }
+
+        if (ImGui.IsItemClicked()) host.OpenLink(new Run(license, LinkKind.Url, address));
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
     }
 }

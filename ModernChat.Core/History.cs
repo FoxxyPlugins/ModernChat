@@ -32,6 +32,31 @@ public sealed class History(string root)
         }
     }
 
+    /// <summary>A shared group chat has a file of its own, with the code it goes by.</summary>
+    public void Append(PlayerId me, string code, ChatLine line)
+    {
+        lock (gate)
+        {
+            var file = PathFor(me, code);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.AppendAllText(file, TextLog.Write(line) + Environment.NewLine, Encoding.UTF8);
+        }
+    }
+
+    public List<ChatLine> Load(PlayerId me, string code, int count = 500)
+    {
+        lock (gate)
+        {
+            var file = PathFor(me, code);
+            return File.Exists(file) ? File.ReadLines(file).TakeLast(count).Select(l => TextLog.Read(l, Channel.Tell, me)?.In(code)).OfType<ChatLine>().ToList() : [];
+        }
+    }
+
+    public void Delete(PlayerId me, string code)
+    {
+        lock (gate) File.Delete(PathFor(me, code));
+    }
+
     /// <summary>The last messages with someone, oldest first.</summary>
     public List<ChatLine> Load(PlayerId me, PlayerId with, int count = 500)
     {
@@ -116,6 +141,8 @@ public sealed class History(string root)
     internal static string Folder(string root, PlayerId me) => Path.Combine(root, Safe(me.Key));
     private string Folder(PlayerId me) => Path.Combine(Folder(root, me), "Direct messages");
     private string PathFor(PlayerId me, PlayerId with) => Path.Combine(Folder(me), Safe(with.Key) + ".txt");
+
+    private string PathFor(PlayerId me, string code) => Path.Combine(Folder(root, me), "Group chats", Safe(code) + ".txt");
 
     internal static string Safe(string name) => string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '\'' or '-' or '@' ? c : '_'));
 }

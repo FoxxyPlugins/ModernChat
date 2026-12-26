@@ -116,6 +116,7 @@ public sealed class Composer
             Channel.Say => "Say, to everyone nearby",
             Channel.Emote => "Emote, to everyone nearby",
             Channel.Party => "Message your party",
+            Channel.Tell when tab.IsShared => $"Message {tab.Name}",
             Channel.Tell => $"Tell all {members!.Count}, one by one",
             _ => "Message " + tab.SendTo.Info().Name,
         };
@@ -153,13 +154,13 @@ public sealed class Composer
         var ready = written.Trim().Length > 0;
 
         // A command goes out once, wherever it is typed.
-        var copies = members != null && ready && written.TrimStart()[0] != '/' ? host.Settings.Copies(members, written) : null;
+        var copies = members != null && ready && written.TrimStart()[0] != '/' ? host.Settings.Copies(tab!, written) : null;
         var lines = copies != null ? copies.Where(c => c.To == members![0]).Select(c => c.Line).ToList() : ready ? host.Settings.Lines(prefix, written) : [];
         var notes = new List<string>();
         if (emote != null) notes.Add("sends as *italics*");
         if (copies != null)
         {
-            var formatted = Outgoing.Copies(members!, written, _ => true, host.Settings.SendMark ? host.Settings.Mark : null);
+            var formatted = host.Settings.Copies(tab!, written, true);
             var plain = formatted.Zip(copies).Where(c => c.First.Line != c.Second.Line).Select(c => c.First.To).Distinct().Count();
             if (plain > 0) notes.Add(plain == members!.Count ? "sends as plain text" : $"plain text for {plain} of {members.Count}");
         }
@@ -225,7 +226,7 @@ public sealed class Composer
             foreach (var own in tab.Group ? (bool[])[true] : [true, false])
             {
                 foreach (var channel in tab.Group ? near.Where(c => !italics || c != Channel.Emote).Select(c => c.Info()) : Channels.Sendable.Where(c => tab.Channels.Contains(c.Channel) == own))
-                    if (ImGui.Selectable(channel.Channel == Channel.Tell ? "Tell, to each of them" : channel.Name, channel.Channel == tab.SendTo))
+                    if (ImGui.Selectable(channel.Channel == Channel.Tell ? tab.IsShared ? "This group chat" : "Tell, to each of them" : channel.Name, channel.Channel == tab.SendTo))
                     {
                         tab.SendTo = channel.Channel;
                         host.Save();

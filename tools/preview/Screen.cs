@@ -1,5 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using ModernChat.Core;
+using ModernChat.Ui;
 
 namespace ModernChat.Preview;
 
@@ -12,7 +14,7 @@ public sealed unsafe class Screen
     public ImFontPtr IconFont { get; }
     public ImTextureID Emoji { get; } = new(100ul);
 
-    public Screen(int width, int height, float fontSize, string textFont, string iconFont, string emoji)
+    public Screen(int width, int height, float fontSize, string textFont, string iconFont, string emoji, string inter, string? game, TextFont font)
     {
         (this.width, this.height) = (width, height);
         ImGui.CreateContext();
@@ -21,16 +23,13 @@ public sealed unsafe class Screen
         io.DisplaySize = new Vector2(width, height);
         io.DeltaTime = 1 / 60f;
         io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset;
-        ushort[] text = [0x20, 0x24F, 0x2010, 0x2060, 0x3000, 0x30FF, 0], icons = [0xF000, 0xF8FF, 0];
+        ushort[] text = [0x20, 0xFFFE, 0], icons = [0xF000, 0xF8FF, 0];
         fixed (ushort* textRange = text, iconRange = icons)
         {
-            io.Fonts.AddFontFromFileTTF(textFont, fontSize, null, textRange);
+            var letters = Letters(io, inter, fontSize, textFont, textRange, game, font);
             IconFont = io.Fonts.AddFontFromFileTTF(iconFont, fontSize, null, iconRange);
             io.Fonts.Build();
-            // Put up high first, as in the game's font.
-            var tilde = io.Fonts.Fonts[0].FindGlyph('~');
-            tilde->Y0 -= 8;
-            tilde->Y1 -= 8;
+            letters?.Write(io.Fonts);
             Console.WriteLine($"  ~ moved down by {ModernChat.Ui.Glyphs.CenterTilde(io.Fonts.Fonts[0])}");
         }
 
@@ -46,6 +45,30 @@ public sealed unsafe class Screen
 
         textures[Emoji.Handle] = Png.Read(emoji);
     }
+
+    /// <summary>As Fonts.cs does it in the game, with the other font in place of the game's.</summary>
+    private static GameLetters? Letters(ImGuiIOPtr io, string inter, float size, string other, ushort* range, string? game, TextFont font)
+    {
+        GameFont Read(string name) => new(File.ReadAllBytes($"{game}/{name}.fdt"), i => File.ReadAllBytes($"{game}/font{i + 1}.tex"), sign => Glyphs.Within(Ui.Inter.Letters, sign));
+        GameLetters? drawn = null;
+        fixed (ushort* nothing = Ui.Inter.Nothing, letters = Ui.Inter.Letters)
+        {
+            var made = io.Fonts.AddFontFromFileTTF(inter, size, null, nothing);
+            var merge = ImGui.ImFontConfig();
+            merge.MergeMode = true;
+            merge.GlyphOffset = new Vector2(0, Ui.Inter.Down(size));
+            if (font == TextFont.Inter) io.Fonts.AddFontFromFileTTF(inter, size * Ui.Inter.LineToLetters, merge, letters);
+            else drawn = new GameLetters(io.Fonts, made, Read(font switch { TextFont.Jupiter => "Jupiter_46", TextFont.Miedinger => "MiedingerMid_36", TextFont.TrumpGothic => "TrumpGothic_68", _ => "AXIS_36" }), Read("AXIS_36"), size, GameLetters.Caps(font));
+            if (drawn != null) range = Keep(GameLetters.Others(drawn.Signs));
+            merge.GlyphOffset = Vector2.Zero;
+            io.Fonts.AddFontFromFileTTF(other, size, merge, range);
+        }
+
+        return drawn;
+    }
+
+    /// <summary>ImGui reads the ranges later, so they have to stay where they are.</summary>
+    private static ushort* Keep(ushort[] ranges) => (ushort*)System.Runtime.InteropServices.GCHandle.Alloc(ranges, System.Runtime.InteropServices.GCHandleType.Pinned).AddrOfPinnedObject();
 
     /// <summary>The longest a screen took to build since this was last reset, in milliseconds.</summary>
     public double Slowest { get; set; }

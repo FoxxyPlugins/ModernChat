@@ -14,6 +14,8 @@ public sealed class Conversation(string id, PlayerId? with)
 
     /// <summary>For a group chat, who is in it.</summary>
     public IReadOnlyList<PlayerId> Members { get; init; } = [];
+    /// <summary>A group chat that others have too.</summary>
+    public bool Shared { get; init; }
 
     /// <summary>Own messages that went to several people, which stand here once, with everyone who got a copy.</summary>
     public Dictionary<ChatLine, List<PlayerId>> Copies { get; } = [];
@@ -46,14 +48,15 @@ public sealed class Conversation(string id, PlayerId? with)
     public ChatLine? FirstUnread { get; internal set; }
     public DateTimeOffset LastActivity { get; internal set; }
 
-    internal void Add(ChatLine line, int limit)
+    /// <summary>False when it was one more copy of a line that is here.</summary>
+    internal bool Add(ChatLine line, int limit)
     {
-        if (IsCopy(line)) return;
+        if (IsCopy(line)) return false;
         Lines.Add(line);
         if (line.Time > LastActivity) LastActivity = line.Time;
-        if (Lines.Count <= limit) return;
         // In steps, because removing from the front moves the whole list.
-        Lines.RemoveRange(0, Lines.Count - limit + limit / 10);
+        if (Lines.Count > limit) Lines.RemoveRange(0, Lines.Count - limit + limit / 10);
+        return true;
     }
 }
 
@@ -89,13 +92,15 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
     public Conversation Tab(TabSettings tab)
     {
         if (tabs.TryGetValue(tab.Id, out var found)) return found;
-        var conversation = tabs[tab.Id] = new Conversation(tab.Id, null) { Rp = tab.Group, Members = tab.Group ? tab.Members().ToList() : [] };
+        var conversation = tabs[tab.Id] = new Conversation(tab.Id, null) { Rp = tab.Group, Shared = tab.IsShared, Members = tab.Group ? tab.Members().ToList() : [] };
         IEnumerable<ChatLine> lines = recent.Where(l => tab.Channels.Contains(l.Channel));
         if (tab.Group)
         {
             var people = conversation.Members;
             var tells = people.SelectMany(p => direct.GetValueOrDefault(p)?.Lines ?? []);
-            lines = RpStory.Tell(people, recent, tells, tab.Channels.Contains, DateTimeOffset.Now).Concat(notes.GetValueOrDefault(tab.Id) ?? []).OrderBy(l => l.Time);
+            // What was said in a shared one is kept apart from what each of them says to you alone.
+            var shared = tab.OldCodes.Append(tab.Code).SelectMany(c => groups.GetValueOrDefault(c) ?? []).ToList();
+            lines = RpStory.Tell(people, recent, tells.Where(tab.Includes).Concat(shared), tab.Channels.Contains, DateTimeOffset.Now).Concat(notes.GetValueOrDefault(tab.Id) ?? []).OrderBy(l => l.Time);
         }
 
         foreach (var line in lines) conversation.Add(line, limit);
@@ -116,6 +121,7 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
     }
 
     private readonly Dictionary<string, List<ChatLine>> notes = [];
+    private readonly Dictionary<string, List<ChatLine>> groups = [];
 
     /// <summary>Puts a line of ModernChat's own in a group chat. It isn't saved.</summary>
     public void Note(TabSettings tab, string text)
@@ -153,6 +159,40 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
     {
         foreach (var (player, last) in people)
             if (!lastTalk.TryGetValue(player, out var known) || known < last) lastTalk[player] = last;
+    }
+
+    /// <summary>
+    /// Adds a line of a shared group chat, which goes to its tab and to those with all direct messages, but not to anyone's
+    /// own. False when it is nothing new: one more copy of an own message.
+    /// </summary>
+    /// <param name="shown">False when it was a reaction.</param>
+    public bool Add(TabSettings tab, ChatLine line, out bool shown)
+    {
+        shown = false;
+        var conversation = Tab(tab);
+        if (!groups.TryGetValue(line.Group!, out var said)) groups[line.Group!] = said = [];
+        // For an own reaction that went to several, only the first copy finds something to change.
+        if (Reactions.Read(line.Text) is { } reaction) return Reactions.Apply(said, line, reaction);
+        var others = settings.Tabs.Where(t => !t.Group && t.Includes(line)).Select(t => (Settings: t, Conversation: Tab(t))).ToList();
+        if (!Put(conversation, line, tab.ShowUnread)) return false;
+        said.Add(line);
+        recent.Add(line);
+        if (recent.Count > full) Trim();
+        foreach (var (other, all) in others) Put(all, line, other.ShowUnread);
+        tab.Closed = false;
+        return shown = true;
+    }
+
+    /// <summary>Puts what was saved of a shared group chat in front of its new lines.</summary>
+    public void Restore(TabSettings tab, string code, IEnumerable<ChatLine> saved)
+    {
+        var live = groups.GetValueOrDefault(code) ?? [];
+        var said = groups[code] = [];
+        foreach (var line in saved)
+            if (Reactions.Read(line.Text) is not { } reaction) said.Add(line);
+            else Reactions.Apply(said, line, reaction);
+        said.AddRange(live);
+        Refill(tab);
     }
 
     /// <summary>Adds a new line. False when it was a reaction, which changed an older line instead.</summary>
@@ -250,6 +290,7 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         direct.Clear();
         stories.Clear();
         notes.Clear();
+        groups.Clear();
         lastTalk.Clear();
     }
 
@@ -262,9 +303,9 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         conversation.Unread = 0;
     }
 
-    private void Put(Conversation conversation, ChatLine line, bool counts)
+    private bool Put(Conversation conversation, ChatLine line, bool counts)
     {
-        conversation.Add(line, limit);
+        if (!conversation.Add(line, limit)) return false;
         if (line.Own)
         {
             conversation.Unread = 0;
@@ -274,5 +315,7 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         {
             if (conversation.Unread++ == 0) conversation.FirstUnread = line;
         }
+
+        return true;
     }
 }

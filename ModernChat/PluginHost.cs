@@ -195,14 +195,30 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         else rp.View.Close(null, group);
     }
 
-    public void StartGroup(IReadOnlyList<PlayerId> people)
+    public void StartGroup(IReadOnlyList<PlayerId> people, bool rp)
     {
         var group = config.NewGroup(people);
         // Whoever has ModernChat gets the same chat, without a click more.
         group.InviteAll = true;
+        // Picked for a talk among themselves, wherever they are, so not to the party.
+        if (!rp) group.SendTo = Channel.Tell;
         foreach (var player in people) LoadHistory(player);
         KeepRp();
-        SetRpMode(group, true);
+        OpenGroup(group, rp);
+        if (!rp) main.View.Composer.Focus();
+    }
+
+    private void OpenGroup(TabSettings group, bool rp)
+    {
+        if (rp)
+        {
+            SetRpMode(group, true);
+            return;
+        }
+
+        Save();
+        main.View.Show(group);
+        OpenMain();
     }
 
     public void ChangeGroup(TabSettings group, PlayerId player, bool add)
@@ -295,7 +311,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         foreach (var player in group.Members()) LoadHistory(player);
         KeepRp();
         Book.ResetTab(group);
-        SetRpMode(group, true);
+        OpenGroup(group, invite.Rp);
     }
 
     void IGroupEars.Heard(TabSettings group, PlayerId from, string text, DateTimeOffset at)

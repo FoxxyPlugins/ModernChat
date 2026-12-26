@@ -7,8 +7,10 @@ namespace ModernChat.Ui;
 /// <summary>The left side: combined tabs on top, people below a line, buttons at the bottom. One short row each.</summary>
 public sealed class Sidebar(IChatHost host, ChatView view)
 {
-    private readonly PeoplePicker people = new(host);
-    private bool openNew;
+    private readonly PeoplePicker people = new(host), members = new(host);
+    private readonly List<PlayerId> chosen = [];
+    private bool openNew, openGroup;
+    private Vector2 at, size;
 
     public void Draw(Vector2 size)
     {
@@ -40,15 +42,17 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         ImGui.SetCursorPos(new Vector2(Theme.Px(2), size.Y - height + 1));
         if (Theme.IconButton(host, "##settings", Icons.Gear, "Settings")) host.ShowSettings();
         ImGui.SameLine(0, 0);
-        if (Theme.IconButton(host, "##add", Icons.Plus, "Message someone, or add a tab")) ImGui.OpenPopup("##addmenu");
+        if (Theme.IconButton(host, "##add", Icons.Plus, "Message someone, start a group chat, or add a tab")) ImGui.OpenPopup("##addmenu");
         if (ImGui.BeginPopup("##addmenu"))
         {
             if (ImGui.Selectable("Message someone")) openNew = true;
+            if (ImGui.Selectable("Group chat")) openGroup = true;
             if (ImGui.Selectable("New tab")) host.ShowSettings(NewTab());
             ImGui.EndPopup();
         }
 
         NewMessage();
+        NewGroup();
         if (room < 3) return;
         ImGui.SetCursorPos(new Vector2(Theme.Px(42), size.Y - height + 1));
         if (Theme.IconButton(host, "##recent", Icons.Recent, "Recent messages: open someone's tab again")) ImGui.OpenPopup("##recentmenu");
@@ -154,6 +158,48 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         openNew = false;
         if (!ImGui.BeginPopup("##newdm")) return;
         if (people.Choose("Open") is { } player) Pick(player);
+        ImGui.EndPopup();
+    }
+
+    /// <summary>Picks the people for a group chat. It starts as an ordinary tab; RP mode is a button there.</summary>
+    private void NewGroup()
+    {
+        if (openGroup)
+        {
+            chosen.Clear();
+            size = default;
+            ImGui.OpenPopup("##newgroup");
+        }
+
+        openGroup = false;
+        // It grows with everyone added, and the chat is often at the bottom of the screen.
+        var screen = ImGui.GetMainViewport();
+        var over = at.Y + size.Y - screen.WorkPos.Y - screen.WorkSize.Y;
+        if (size.Y > 0 && over > 0) ImGui.SetNextWindowPos(new Vector2(at.X, MathF.Max(screen.WorkPos.Y, at.Y - over)));
+        if (!ImGui.BeginPopup("##newgroup")) return;
+        (at, size) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
+        ImGui.TextDisabled(chosen.Count == 0 ? "Who is in the group chat?" : "In the group chat:");
+        foreach (var player in chosen.ToList())
+        {
+            ImGui.PushID(player.Key);
+            if (Theme.IconButton(host, "##remove", Icons.Close, "Leave out")) chosen.Remove(player);
+            ImGui.PopID();
+            ImGui.SameLine(0, Theme.Px(2));
+            ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Display(host.Settings, player));
+        }
+
+        ImGui.BeginDisabled(chosen.Count == 0);
+        if (Theme.PrimaryButton("Start group chat"))
+        {
+            host.StartGroup(chosen.ToList(), false);
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndDisabled();
+
+        ImGui.Separator();
+        if (chosen.Count >= SharedGroups.Most) ImGui.TextDisabled("That is as many as fit.");
+        else if (members.Choose("Add", p => p == host.Me || chosen.Contains(p)) is { } who && who != host.Me && !chosen.Contains(who)) chosen.Add(who);
         ImGui.EndPopup();
     }
 

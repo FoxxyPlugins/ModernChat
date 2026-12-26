@@ -100,10 +100,52 @@ Shot("recent", new Vector2(142, 558), click: true);
 Shot("recent-tab", new Vector2(200, 620), click: true);
 Shot("add", new Vector2(104, 558), click: true);
 Shot("add-2", new Vector2(160, 590), click: true);
+// A group chat without RP mode, from the same menu.
+Shot("start-close", new Vector2(700, 300), click: true);
+Shot("start-menu", new Vector2(104, 558), click: true);
+Shot("start-empty", new Vector2(160, 624), click: true);
+Shot("start-one", new Vector2(270, 793), click: true);
+Shot("start-two", new Vector2(270, 793), click: true);
+Shot("start-three", new Vector2(270, 793), click: true);
+TabSettings? started = null;
+host.GroupStarted = g =>
+{
+    started = g;
+    view.Show(g);
+    view.Composer.Focus();
+};
+Shot("start-done", new Vector2(319, 662), click: true);
+foreach (var c in "hi you two") ImGui.GetIO().AddInputCharacter(c);
+Shot("start-typed", new Vector2(700, 300));
+Shot("start-people", new Vector2(856, 58), click: true);
+view.Composer.Text = "";
+Shot("start-people-closed", new Vector2(700, 300), click: true);
+if (started != null) host.Settings.DeleteTab(started);
+host.GroupStarted = _ => { };
+view.Show(host.Settings.Tabs[0]);
 Shot("group-hover", new Vector2(193, 718));
 Shot("friend-picked", new Vector2(270, 793), click: true);
 view.Show(Story.Aria);
 Shot("dm");
+// The 12-hour clock: hours of one and two digits, AM and PM. What follows the time starts in one column.
+host.Settings.Clock24 = false;
+Shot("clock-dm");
+var aria = host.Book.With(Story.Aria).Lines;
+var ariaLines = aria.ToList();
+aria.Clear();
+foreach (var (hour, minute) in new[] { (0, 44), (1, 11), (9, 59), (10, 0), (11, 11), (16, 0), (16, 1), (20, 48) })
+    aria.Add(new ChatLine { Time = new DateTimeOffset(DateTime.Today.AddHours(hour).AddMinutes(minute)), Channel = Channel.Tell, Player = hour % 2 == 0 ? Story.Aria : Story.Me, With = Story.Aria, Own = hour % 2 != 0, Runs = [new Run("in line")] });
+Shot("clock-digits");
+host.Settings.Clock24 = true;
+Shot("clock-digits-24");
+aria.Clear();
+aria.AddRange(ariaLines);
+Shot("has-not", new Vector2(810, 58));
+Shot("has-menu", new Vector2(810, 58), click: true);
+Shot("keys", new Vector2(500, 300), click: true);
+host.Settings.Confirmed.Add(Story.Aria.Key);
+Shot("has", new Vector2(810, 58));
+host.Settings.Confirmed.Remove(Story.Aria.Key);
 view.Show(host.Settings.Tabs[1]);
 Shot("party");
 foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"])
@@ -112,6 +154,29 @@ foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names",
     settings.Section = section;
     Shot("settings-" + section.ToLowerInvariant());
 }
+
+// Deleting a tab, from its menu and by the button: nothing goes without Shift.
+var shift = (bool held) => ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, held);
+settings.EditTab(host.Settings.Tabs[^1]);
+var kept = host.Settings.Tabs.ToList();
+string TabNames() => string.Join(", ", host.Settings.Tabs.Select(t => t.Name));
+Shot("delete-menu", new Vector2(400, 300), click: true, button: 1);
+Shot("delete-tip", new Vector2(450, 325));
+Shot("delete-tip", new Vector2(450, 325), click: true);
+Console.WriteLine("  without Shift: " + TabNames());
+shift(true);
+Shot("delete-shift", new Vector2(450, 325), click: true);
+Console.WriteLine("  from the menu: " + TabNames());
+shift(false);
+Shot("delete-button", new Vector2(556, 608), click: true);
+Console.WriteLine("  button without Shift: " + TabNames());
+shift(true);
+Shot("delete-gone", new Vector2(556, 608), click: true);
+Console.WriteLine("  button: " + TabNames());
+shift(false);
+host.Settings.Tabs.Clear();
+host.Settings.Tabs.AddRange(kept);
+Shot("keys");
 
 settingsOpen = false;
 
@@ -457,10 +522,14 @@ public sealed class FakeHost(Screen screen) : IChatHost
     }
 
     public Action<PlayerId?, TabSettings?> RpClosed { get; set; } = (_, _) => { };
-    public void StartGroup(IReadOnlyList<PlayerId> people)
+    public Action<TabSettings> GroupStarted { get; set; } = _ => { };
+
+    public void StartGroup(IReadOnlyList<PlayerId> people, bool rp)
     {
         var group = Settings.NewGroup(people);
-        group.RpMode = true;
+        group.RpMode = rp;
+        if (!rp) (group.InviteAll, group.SendTo) = (true, Channel.Tell);
+        GroupStarted(group);
         Console.WriteLine("  group: " + string.Join(", ", group.People));
     }
 

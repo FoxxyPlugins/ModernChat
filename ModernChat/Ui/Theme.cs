@@ -7,7 +7,7 @@ namespace ModernChat.Ui;
 /// <summary>Colors (0xRRGGBB) and the small drawing helpers every screen shares.</summary>
 public static class Theme
 {
-    public static uint Rail, Back, Surface, Raised, Line, Text, Muted, Faint, Accent, OnAccent, Danger, Border, Frame;
+    public static uint Rail, Back, Surface, Raised, Line, Text, Muted, Faint, Accent, OnAccent, Danger, Green, Border, Frame;
     public static float Scale = 1;
 
     public static float Px(float value) => MathF.Round(value * Scale);
@@ -17,6 +17,7 @@ public static class Theme
         (Rail, Back, Surface, Raised, Line, Text, Muted, Faint, Danger, Border, Frame) = s.IsLight
             ? (0xE9ECEFu, 0xF8F9FAu, 0xECEFF2u, 0xDDE2E7u, 0xD5DAE0u, 0x1C2127u, 0x59636Eu, 0x8A939Du, 0xC93C44u, 0xC3CAD2u, 0xFFFFFFu)
             : (0x101317u, 0x161A1Fu, 0x20252Cu, 0x2C333Cu, 0x272D35u, 0xE4E8ECu, 0x929CA8u, 0x626C78u, 0xE5646Bu, 0x39424Du, 0x20252Cu);
+        Green = Contrast.Ensure(0x4CC97Au, Back);
         if (s.Background is { } back) Around(back, s.IsLight);
         // Light colors are deepened on a light background until they can be read as text.
         Accent = Names.Fit(s, s.Accent);
@@ -36,6 +37,7 @@ public static class Theme
         Muted = Contrast.Ensure(Contrast.Mix(back, Text, 0.6f), back);
         Faint = Contrast.Mix(back, Text, 0.55f);
         Danger = Contrast.Ensure(Danger, back);
+        Green = Contrast.Ensure(Green, back);
     }
 
     private static float Luminance(uint c) => ((c >> 16 & 255) * 0.299f + (c >> 8 & 255) * 0.587f + (c & 255) * 0.114f) / 255f;
@@ -143,6 +145,19 @@ public static class Theme
         draw.AddText(ImGui.GetFont(), size, new Vector2(MathF.Round(center.X - box.X / 2), MathF.Round(center.Y - box.Y / 2)), color, icon);
     }
 
+    /// <summary>ModernChat's icon in one color: a speech bubble with tabs on the left.</summary>
+    public static void DrawLogo(ImDrawListPtr draw, Vector2 center, float size, uint color)
+    {
+        var line = MathF.Max(1, size * 0.1f);
+        var min = new Vector2(MathF.Round(center.X - size * 0.5f), MathF.Round(center.Y - size * 0.5f)) + new Vector2(line / 2);
+        var max = min + new Vector2(MathF.Round(size) - line, MathF.Round(size * 0.84f) - line);
+        var split = MathF.Round(min.X + size * 0.3f) + line / 2;
+        draw.AddRect(min, max, color, size * 0.2f, ImDrawFlags.None, line);
+        draw.AddLine(new Vector2(split, min.Y), new Vector2(split, max.Y), color, line);
+        draw.AddLine(new Vector2(min.X, (min.Y + max.Y) / 2), new Vector2(split, (min.Y + max.Y) / 2), color, line);
+        draw.AddTriangleFilled(new Vector2(min.X + size * 0.17f, max.Y), new Vector2(min.X + size * 0.17f, max.Y + size * 0.22f), new Vector2(min.X + size * 0.46f, max.Y), color);
+    }
+
     public static bool IconButton(IChatHost host, string id, string icon, string tip, bool on = false, float side = 20, uint? color = null)
     {
         var size = new Vector2(Px(side));
@@ -168,6 +183,18 @@ public static class Theme
         ImGui.PushStyleColor(ImGuiCol.Text, Vec(OnAccent));
         var clicked = ImGui.Button(label);
         ImGui.PopStyleColor(3);
+        return clicked;
+    }
+
+    /// <summary>Red, for what can't be undone.</summary>
+    public static bool DangerButton(string label)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, Vec(Danger));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Vec(Danger, 0.85f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Vec(Danger, 0.7f));
+        ImGui.PushStyleColor(ImGuiCol.Text, Vec(Contrast.IsLight(Danger) ? 0x0D1114u : 0xFFFFFFu));
+        var clicked = ImGui.Button(label);
+        ImGui.PopStyleColor(4);
         return clicked;
     }
 

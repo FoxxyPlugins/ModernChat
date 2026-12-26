@@ -52,8 +52,9 @@ public interface IChatHost
     /// <summary>Opens or closes the larger window for the direct messages with someone.</summary>
     void SetRpMode(PlayerId player, bool on);
     void SetRpMode(TabSettings group, bool on);
-    /// <summary>Makes a group chat tab and opens its larger window.</summary>
-    void StartGroup(IReadOnlyList<PlayerId> people);
+    /// <summary>Makes a group chat tab and opens it.</summary>
+    /// <param name="rp">In the larger window, sending to the party. Otherwise in the main one, sending to the people in it.</param>
+    void StartGroup(IReadOnlyList<PlayerId> people, bool rp);
     /// <summary>Adds someone to a group chat, or takes them out.</summary>
     void ChangeGroup(TabSettings group, PlayerId player, bool add);
     /// <summary>Invites everyone in a group chat who has ModernChat, so that it is the same for all of them.</summary>

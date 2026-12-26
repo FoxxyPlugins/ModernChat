@@ -26,6 +26,16 @@ public class CoreTests
     public void A_bare_command_names_a_channel(string text, Channel? expected) => Assert.Equal(expected, Channels.FromCommand(text));
 
     [Fact]
+    public void Deleting_tabs_leaves_one_in_the_sidebar()
+    {
+        var s = new ChatSettings { Tabs = [new TabSettings { Name = "a" }, new TabSettings { Name = "b", Closed = true }] };
+        s.DeleteTab(s.Tabs[0]);
+        Assert.False(Assert.Single(s.Tabs).Closed);
+        s.DeleteTab(s.Tabs[0]);
+        Assert.Equal("b", Assert.Single(s.Tabs).Name);
+    }
+
+    [Fact]
     public void The_battle_tab_is_added_once()
     {
         var old = new ChatSettings { Tabs = [new TabSettings { Name = "Mine", Channels = [Channel.Say] }] };

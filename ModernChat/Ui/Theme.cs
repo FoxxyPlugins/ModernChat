@@ -1,0 +1,261 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using ModernChat.Core;
+
+namespace ModernChat.Ui;
+
+/// <summary>Colors (0xRRGGBB) and the small drawing helpers every screen shares.</summary>
+public static class Theme
+{
+    public static uint Rail, Back, Surface, Raised, Line, Text, Muted, Faint, Accent, OnAccent, Danger, Border, Frame;
+    public static float Scale = 1;
+
+    public static float Px(float value) => MathF.Round(value * Scale);
+
+    public static void Use(ChatSettings s)
+    {
+        (Rail, Back, Surface, Raised, Line, Text, Muted, Faint, Danger, Border, Frame) = s.IsLight
+            ? (0xE9ECEFu, 0xF8F9FAu, 0xECEFF2u, 0xDDE2E7u, 0xD5DAE0u, 0x1C2127u, 0x59636Eu, 0x8A939Du, 0xC93C44u, 0xC3CAD2u, 0xFFFFFFu)
+            : (0x101317u, 0x161A1Fu, 0x20252Cu, 0x2C333Cu, 0x272D35u, 0xE4E8ECu, 0x929CA8u, 0x626C78u, 0xE5646Bu, 0x39424Du, 0x20252Cu);
+        if (s.Background is { } back) Around(back, s.IsLight);
+        // Light colors are deepened on a light background until they can be read as text.
+        Accent = Names.Fit(s, s.Accent);
+        OnAccent = Luminance(Accent) > 0.45f ? 0x0D1114u : 0xFFFFFFu;
+        Scale = ImGui.GetFontSize() / 17f;
+    }
+
+    /// <summary>The theme's shades again, made from another background: the same steps lighter or darker than it.</summary>
+    private static void Around(uint back, bool light)
+    {
+        uint Shade(float by) => Contrast.Mix(back, light ? 0 : 0xFFFFFFu, by);
+        Back = back;
+        Rail = Contrast.Mix(back, 0, light ? 0.06f : 0.28f);
+        (Surface, Raised, Line, Border) = (Shade(0.05f), Shade(0.11f), Shade(0.09f), Shade(0.2f));
+        Frame = light ? Contrast.Mix(back, 0xFFFFFF, 0.6f) : Surface;
+        Text = Contrast.Ensure(Text, back);
+        Muted = Contrast.Ensure(Contrast.Mix(back, Text, 0.6f), back);
+        Faint = Contrast.Mix(back, Text, 0.55f);
+        Danger = Contrast.Ensure(Danger, back);
+    }
+
+    private static float Luminance(uint c) => ((c >> 16 & 255) * 0.299f + (c >> 8 & 255) * 0.587f + (c & 255) * 0.114f) / 255f;
+
+    public static uint Col(uint rgb, float alpha = 1) =>
+        (uint)(Math.Clamp(alpha, 0, 1) * 255) << 24 | (rgb & 255) << 16 | (rgb & 0xFF00) | rgb >> 16 & 255;
+
+    public static Vector4 Vec(uint rgb, float alpha = 1) => new((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, alpha);
+    public static uint FromVec(Vector3 v) => (uint)MathF.Round(v.X * 255) << 16 | (uint)MathF.Round(v.Y * 255) << 8 | (uint)MathF.Round(v.Z * 255);
+
+    /// <summary>Makes ImGui's own controls match. Dispose to undo.</summary>
+    public static IDisposable Push(ChatSettings s)
+    {
+        Use(s);
+        (ImGuiCol, uint, float)[] colors =
+        [
+            (ImGuiCol.WindowBg, Back, s.Opacity), (ImGuiCol.ChildBg, 0, 0), (ImGuiCol.PopupBg, Surface, 1), (ImGuiCol.Border, Border, 1),
+            (ImGuiCol.Text, Text, 1), (ImGuiCol.TextDisabled, Muted, 1),
+            (ImGuiCol.FrameBg, Frame, 1), (ImGuiCol.FrameBgHovered, Raised, 1), (ImGuiCol.FrameBgActive, Raised, 1),
+            (ImGuiCol.Button, Raised, 1), (ImGuiCol.ButtonHovered, Accent, 0.35f), (ImGuiCol.ButtonActive, Accent, 0.5f),
+            (ImGuiCol.Header, Accent, 0.22f), (ImGuiCol.HeaderHovered, Accent, 0.18f), (ImGuiCol.HeaderActive, Accent, 0.3f),
+            (ImGuiCol.CheckMark, Accent, 1), (ImGuiCol.SliderGrab, Accent, 1), (ImGuiCol.SliderGrabActive, Accent, 1),
+            (ImGuiCol.ScrollbarBg, 0, 0), (ImGuiCol.ScrollbarGrab, Raised, 1), (ImGuiCol.ScrollbarGrabHovered, Faint, 1), (ImGuiCol.ScrollbarGrabActive, Muted, 1),
+            (ImGuiCol.Separator, Line, 1), (ImGuiCol.ResizeGrip, 0, 0), (ImGuiCol.ResizeGripHovered, Accent, 0.4f), (ImGuiCol.ResizeGripActive, Accent, 0.6f),
+            (ImGuiCol.TextSelectedBg, Accent, 0.35f), (ImGuiCol.TitleBg, Rail, 1), (ImGuiCol.TitleBgActive, Rail, 1),
+        ];
+        foreach (var (id, rgb, alpha) in colors) ImGui.PushStyleColor(id, Vec(rgb, alpha));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Px(5));
+        ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 0);
+        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, Px(5));
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, Px(4));
+        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, Px(6));
+        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, Px(6));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 1);
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(Px(6), Px(2)));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(Px(6), Px(4)));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Px(7), Px(6)));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemInnerSpacing, new Vector2(Px(6), Px(3)));
+        return new Undo(() =>
+        {
+            ImGui.PopStyleVar(11);
+            ImGui.PopStyleColor(colors.Length);
+        });
+    }
+
+    public sealed class Undo(Action action) : IDisposable
+    {
+        public void Dispose() => action();
+    }
+
+    public static bool Hit(Vector2 min, Vector2 max)
+    {
+        var mouse = ImGui.GetMousePos();
+        return mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y;
+    }
+
+    public static void Hand() => ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+    public static float TextWidth(string text, float size) => ImGui.CalcTextSize(text).X * size / ImGui.GetFontSize();
+
+    public static void DrawText(ImDrawListPtr draw, Vector2 at, float size, uint color, string text) =>
+        draw.AddText(ImGui.GetFont(), size, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), color, text);
+
+    /// <summary>
+    /// Formatted text. The game's plugin fonts have no bold or italic, so bold is drawn twice a little apart and
+    /// italic is the same letters leaned over.
+    /// </summary>
+    public static void DrawStyled(ImDrawListPtr draw, Vector2 at, float size, uint color, string text, float width, TextStyle style)
+    {
+        if (style.HasFlag(TextStyle.Code)) draw.AddRectFilled(at - new Vector2(1, 0), at + new Vector2(width + 1, size * 1.2f), Col(Raised), Px(2));
+        var first = draw.VtxBuffer.Size;
+        DrawText(draw, at, size, color, text);
+        if (style.HasFlag(TextStyle.Bold)) DrawText(draw, at + new Vector2(1, 0), size, color, text);
+        if (style.HasFlag(TextStyle.Italic))
+        {
+            var foot = at.Y + size;
+            for (var i = first; i < draw.VtxBuffer.Size; i++) draw.VtxBuffer.Ref(i).Pos.X += (foot - draw.VtxBuffer[i].Pos.Y) * 0.2f;
+        }
+
+        var thick = MathF.Max(1, MathF.Round(size / 16));
+        if (style.HasFlag(TextStyle.Underline)) draw.AddLine(at + new Vector2(0, size * 1.12f), at + new Vector2(width, size * 1.12f), color, thick);
+        if (style.HasFlag(TextStyle.Strike)) draw.AddLine(at + new Vector2(0, size * 0.66f), at + new Vector2(width, size * 0.66f), color, thick);
+    }
+
+    /// <summary>Text on one line, ended with "..." where it would pass the width.</summary>
+    public static string Fit(string text, float width, float size)
+    {
+        if (TextWidth(text, size) <= width) return text;
+        var low = 0;
+        var high = text.Length;
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (TextWidth(text[..middle] + "...", size) <= width) low = middle;
+            else high = middle - 1;
+        }
+
+        return text[..low].TrimEnd() + "...";
+    }
+
+    public static void DrawIcon(IChatHost host, ImDrawListPtr draw, string icon, Vector2 center, float size, uint color)
+    {
+        using var _ = host.IconFont();
+        var box = ImGui.CalcTextSize(icon) * size / ImGui.GetFontSize();
+        draw.AddText(ImGui.GetFont(), size, new Vector2(MathF.Round(center.X - box.X / 2), MathF.Round(center.Y - box.Y / 2)), color, icon);
+    }
+
+    public static bool IconButton(IChatHost host, string id, string icon, string tip, bool on = false, float side = 20, uint? color = null)
+    {
+        var size = new Vector2(Px(side));
+        var at = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(id, size);
+        var hovered = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        if (hovered || on) draw.AddRectFilled(at, at + size, hovered ? Col(Raised) : Col(Accent, 0.16f), Px(4));
+        DrawIcon(host, draw, icon, at + size / 2, Px(side * 0.6f), Col(on ? Accent : color ?? (hovered ? Text : Muted)));
+        if (hovered)
+        {
+            Hand();
+            Tip(tip);
+        }
+
+        return clicked;
+    }
+
+    public static bool PrimaryButton(string label)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, Vec(Accent));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Vec(Accent, 0.85f));
+        ImGui.PushStyleColor(ImGuiCol.Text, Vec(OnAccent));
+        var clicked = ImGui.Button(label);
+        ImGui.PopStyleColor(3);
+        return clicked;
+    }
+
+    public static void Tip(string text)
+    {
+        if (text.Length == 0) return;
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Px(6), Px(3)));
+        ImGui.BeginTooltip();
+        ImGui.PushTextWrapPos(Px(320));
+        ImGui.TextUnformatted(text);
+        ImGui.PopTextWrapPos();
+        ImGui.EndTooltip();
+        ImGui.PopStyleVar();
+    }
+
+    public static void DrawEmoji(IChatHost host, ImDrawListPtr draw, EmojiInfo emoji, Vector2 at, float size)
+    {
+        if (host.EmojiSheet is not { } sheet)
+        {
+            DrawText(draw, at, size * 0.6f, Col(Muted), emoji.Code);
+            return;
+        }
+
+        // 62 by 62 cells of 34 pixels: a 32 pixel picture with a clear edge around it.
+        const float side = 2108f;
+        var from = new Vector2(emoji.X * 34 + 1, emoji.Y * 34 + 1) / side;
+        draw.AddImage(sheet, at, at + new Vector2(size), from, from + new Vector2(32 / side));
+    }
+
+    /// <summary>The symbol of a friend group, 1 to 7. Drawn as a shape because not every font has them.</summary>
+    public static void DrawGroup(ImDrawListPtr draw, int group, Vector2 center, float size, uint color)
+    {
+        var r = size / 2;
+        Vector2 At(float x, float y) => center + new Vector2(x, y) * r;
+        void Dot(float x, float y, float radius) => draw.AddCircleFilled(At(x, y), radius * r, color, 16);
+        void Triangle(Vector2 a, Vector2 b, Vector2 c) => draw.AddTriangleFilled(a, b, c, color);
+        switch (group)
+        {
+            case 1:
+                // Five points around a pentagon.
+                Vector2 Spoke(int i, float radius) => At(MathF.Sin(i * MathF.PI / 5) * radius, -MathF.Cos(i * MathF.PI / 5) * radius);
+                for (var i = 0; i < 10; i += 2) Triangle(Spoke(i, 1.1f), Spoke(i + 1, 0.46f), Spoke(i + 9, 0.46f));
+                for (var i = 1; i < 10; i += 2) Triangle(center, Spoke(i, 0.48f), Spoke(i + 2, 0.48f));
+                break;
+            case 2:
+                Dot(0, 0, 0.85f);
+                break;
+            case 3:
+                Triangle(At(0, -0.9f), At(1, 0.8f), At(-1, 0.8f));
+                break;
+            case 4:
+                draw.AddQuadFilled(At(0, -1.05f), At(0.8f, 0), At(0, 1.05f), At(-0.8f, 0), color);
+                break;
+            case 5:
+                Dot(-0.45f, -0.35f, 0.52f);
+                Dot(0.45f, -0.35f, 0.52f);
+                Triangle(At(-0.92f, -0.1f), At(0.92f, -0.1f), At(0, 1));
+                break;
+            case 6:
+                Dot(-0.45f, 0.2f, 0.5f);
+                Dot(0.45f, 0.2f, 0.5f);
+                Triangle(At(0, -1.05f), At(0.9f, 0), At(-0.9f, 0));
+                Triangle(At(0, 0.1f), At(0.4f, 1), At(-0.4f, 1));
+                break;
+            case 7:
+                Dot(0, -0.5f, 0.47f);
+                Dot(-0.5f, 0.2f, 0.47f);
+                Dot(0.5f, 0.2f, 0.47f);
+                Triangle(At(0, -0.4f), At(0.4f, 1), At(-0.4f, 1));
+                break;
+        }
+    }
+
+    public static void DrawBadge(ImDrawListPtr draw, Vector2 rightCenter, int count, bool strong)
+    {
+        var text = count > 99 ? "99+" : count.ToString();
+        var size = Px(12);
+        var width = MathF.Max(TextWidth(text, size) + Px(8), Px(15));
+        var min = rightCenter - new Vector2(width, Px(7.5f));
+        draw.AddRectFilled(min, min + new Vector2(width, Px(15)), strong ? Col(Accent) : Col(Raised), Px(7.5f));
+        DrawText(draw, new Vector2(min.X + (width - TextWidth(text, size)) / 2, rightCenter.Y - size * 0.56f), size, strong ? Col(OnAccent) : Col(Muted), text);
+    }
+}
+
+/// <summary>Font Awesome glyphs, as the icon font has them.</summary>
+public static class Icons
+{
+    public const string General = "\uf086", Party = "\uf0c0", Hash = "\uf292", Gear = "\uf013", Search = "\uf002", Plus = "\uf067", Close = "\uf00d",
+        Smile = "\uf118", Send = "\uf1d8", Bell = "\uf0f3", BellOff = "\uf1f6", PopOut = "\uf35d", Pin = "\uf08d", Copy = "\uf0c5", Down = "\uf078",
+        More = "\uf141", Trash = "\uf1f8", Hidden = "\uf070", Shuffle = "\uf074", User = "\uf007", Back = "\uf060", Up = "\uf077", Note = "\uf249", Play = "\uf04b", Recent = "\uf1da", Refresh = "\uf021", Masks = "\uf630";
+}

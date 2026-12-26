@@ -1,0 +1,35 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DALAMUD_HOME: ${{ github.workspace }}/.dalamud
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Download Dalamud reference assemblies
+        run: |
+          mkdir -p "$DALAMUD_HOME"
+          curl -sSfL -o dalamud.zip https://raw.githubusercontent.com/goatcorp/dalamud-distrib/main/latest.zip
+          unzip -q dalamud.zip -d "$DALAMUD_HOME"
+
+      - name: Test core library
+        run: dotnet test --project ModernChat.Core.Tests/ModernChat.Core.Tests.csproj -c Release
+
+      - name: Build plugin
+        run: dotnet build ModernChat/ModernChat.csproj -c Release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ModernChat
+          path: ModernChat/bin/Release/ModernChat/latest.zip

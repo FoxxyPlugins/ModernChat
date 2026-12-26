@@ -1,0 +1,116 @@
+namespace ModernChat.Core;
+
+/// <summary>The kinds of chat a tab can show. Several of the game's log types share one kind.</summary>
+public enum Channel
+{
+    Say, Yell, Shout, Tell, Party, Alliance, FreeCompany, PvpTeam, NoviceNetwork,
+    Linkshell1, Linkshell2, Linkshell3, Linkshell4, Linkshell5, Linkshell6, Linkshell7, Linkshell8,
+    CrossLinkshell1, CrossLinkshell2, CrossLinkshell3, CrossLinkshell4, CrossLinkshell5, CrossLinkshell6, CrossLinkshell7, CrossLinkshell8,
+    Emote, GameMaster, Echo, System, Error, Announcement, Npc, Loot, Roll, Progress, Crafting, Battle,
+}
+
+public enum ChannelGroup { Chat, Linkshells, CrossLinkshells, Game }
+
+/// <param name="Command">What to put in front of a message to send it there, or null when nobody can type in it.</param>
+public sealed record ChannelInfo(Channel Channel, string Name, string Short, ChannelGroup Group, string? Command, uint Color);
+
+public static class Channels
+{
+    public static readonly IReadOnlyList<ChannelInfo> All = Build();
+
+    private static readonly Dictionary<Channel, ChannelInfo> ByChannel = All.ToDictionary(c => c.Channel);
+
+    public static ChannelInfo Info(this Channel channel) => ByChannel[channel];
+
+    /// <summary>Whether people talk here, as opposed to the game reporting something.</summary>
+    public static bool IsConversation(this Channel channel) => channel.Info().Group != ChannelGroup.Game && channel != Channel.Emote;
+
+    /// <summary>Channels a message can be sent to from a combined tab. Tells go to a person instead.</summary>
+    public static IEnumerable<ChannelInfo> Sendable => All.Where(c => c.Command != null);
+
+    /// <summary>The channel a bare command such as "/p" switches to, or null for any other text.</summary>
+    public static Channel? FromCommand(string text)
+    {
+        var command = text.Trim().ToLowerInvariant();
+        if (Sendable.FirstOrDefault(c => c.Command == command) is { } full) return full.Channel;
+        return command switch
+        {
+            "/s" => Channel.Say,
+            "/y" => Channel.Yell,
+            "/sh" => Channel.Shout,
+            "/p" => Channel.Party,
+            "/a" => Channel.Alliance,
+            "/fc" => Channel.FreeCompany,
+            "/n" => Channel.NoviceNetwork,
+            "/e" => Channel.Echo,
+            ['/', 'l', >= '1' and <= '8'] => Channel.Linkshell1 + (command[2] - '1'),
+            ['/', 'c', 'w', 'l', >= '1' and <= '8'] => Channel.CrossLinkshell1 + (command[4] - '1'),
+            _ => null,
+        };
+    }
+
+    /// <summary>Which kind a game log type belongs to. Numbers are the game's own (Dalamud's XivChatType).</summary>
+    public static Channel FromGame(int type) => type switch
+    {
+        10 => Channel.Say,
+        11 => Channel.Shout,
+        12 or 13 => Channel.Tell,
+        14 or 32 => Channel.Party,
+        15 => Channel.Alliance,
+        >= 16 and <= 23 => Channel.Linkshell1 + (type - 16),
+        24 => Channel.FreeCompany,
+        27 => Channel.NoviceNetwork,
+        28 or 29 => Channel.Emote,
+        30 => Channel.Yell,
+        36 => Channel.PvpTeam,
+        37 => Channel.CrossLinkshell1,
+        >= 101 and <= 107 => Channel.CrossLinkshell2 + (type - 101),
+        >= 41 and <= 49 => Channel.Battle,
+        56 => Channel.Echo,
+        58 or 60 => Channel.Error,
+        61 or 68 => Channel.Npc,
+        62 => Channel.Loot,
+        65 or 74 => Channel.Roll,
+        64 => Channel.Progress,
+        59 or 66 or 67 => Channel.Crafting,
+        3 or 69 or 70 or 77 or 78 => Channel.Announcement,
+        >= 80 and <= 94 => Channel.GameMaster,
+        _ => Channel.System,
+    };
+
+    private static List<ChannelInfo> Build()
+    {
+        var list = new List<ChannelInfo>
+        {
+            new(Channel.Say, "Say", "Say", ChannelGroup.Chat, "/say", 0xE6E8EC),
+            new(Channel.Yell, "Yell", "Yell", ChannelGroup.Chat, "/yell", 0xF2DC6B),
+            new(Channel.Shout, "Shout", "Shout", ChannelGroup.Chat, "/shout", 0xF5A66B),
+            new(Channel.Tell, "Direct messages", "DM", ChannelGroup.Chat, null, 0xF29BC4),
+            new(Channel.Party, "Party", "Party", ChannelGroup.Chat, "/party", 0x6FC3F2),
+            new(Channel.Alliance, "Alliance", "Alliance", ChannelGroup.Chat, "/alliance", 0xF2935C),
+            new(Channel.FreeCompany, "Free Company", "FC", ChannelGroup.Chat, "/freecompany", 0x8CD6C4),
+            new(Channel.PvpTeam, "PvP Team", "PvP", ChannelGroup.Chat, "/pvpteam", 0x9CC8F0),
+            new(Channel.NoviceNetwork, "Novice Network", "Novice", ChannelGroup.Chat, "/novice", 0xB5D977),
+            new(Channel.Emote, "Emotes", "Emote", ChannelGroup.Chat, null, 0x9FD9BE),
+        };
+        for (var i = 0; i < 8; i++)
+            list.Add(new(Channel.Linkshell1 + i, $"Linkshell {i + 1}", $"LS{i + 1}", ChannelGroup.Linkshells, $"/linkshell{i + 1}", 0xBFDc7A));
+        for (var i = 0; i < 8; i++)
+            list.Add(new(Channel.CrossLinkshell1 + i, $"Cross-world Linkshell {i + 1}", $"CWLS{i + 1}", ChannelGroup.CrossLinkshells, $"/cwlinkshell{i + 1}", 0xA6D98A));
+        list.AddRange(
+        [
+            new(Channel.GameMaster, "Game Masters", "GM", ChannelGroup.Game, null, 0xFF7A7A),
+            new(Channel.Echo, "Echo", "Echo", ChannelGroup.Game, "/echo", 0xB3B8C2),
+            new(Channel.System, "System messages", "System", ChannelGroup.Game, null, 0xB3B8C2),
+            new(Channel.Error, "Errors", "Error", ChannelGroup.Game, null, 0xF07F7F),
+            new(Channel.Announcement, "Announcements and logins", "Notice", ChannelGroup.Game, null, 0x8CD6C4),
+            new(Channel.Npc, "NPC dialogue", "NPC", ChannelGroup.Game, null, 0xB9D68B),
+            new(Channel.Loot, "Loot", "Loot", ChannelGroup.Game, null, 0xE8D58A),
+            new(Channel.Roll, "Rolls", "Roll", ChannelGroup.Game, null, 0xE8D58A),
+            new(Channel.Progress, "Experience and progress", "Progress", ChannelGroup.Game, null, 0xE0C97A),
+            new(Channel.Crafting, "Crafting and gathering", "Craft", ChannelGroup.Game, null, 0xC9BEDB),
+            new(Channel.Battle, "Battle log", "Battle", ChannelGroup.Game, null, 0xC79A9A),
+        ]);
+        return list;
+    }
+}

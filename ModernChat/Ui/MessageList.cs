@@ -1,0 +1,365 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using ModernChat.Core;
+
+namespace ModernChat.Ui;
+
+/// <summary>The scrolling messages of one conversation. Only what is in view is drawn.</summary>
+public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard card)
+{
+    private sealed record Placed(MessageLayout Layout, int Revision, bool Day, bool PillsBelow, float TextTop, float Height);
+
+    private readonly Dictionary<ChatLine, Placed> placed = [];
+    private Conversation? shown;
+    private string look = "";
+    private Channel plain;
+    private bool stick = true;
+    private bool jump;
+    private ChatLine? menuLine;
+    private bool openMenu;
+    private ChatLine? pinnedHover;
+    private bool rp;
+
+    /// <summary>Goes to the newest message.</summary>
+    public void ToBottom() => jump = true;
+
+    public void Draw(Conversation conversation, TabSettings? tab, Vector2 size)
+    {
+        var combined = tab != null || conversation.Rp;
+        rp = conversation is { Rp: true, With: not null };
+        plain = tab is { Channels.Count: <= 2 } ? tab.SendTo : Channel.Say;
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.BeginChild("##messages", size, false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoMove);
+        ImGui.PopStyleVar();
+        var s = host.Settings;
+        var width = ImGui.GetWindowWidth() - Theme.Px(7);
+        var font = MathF.Round(ImGui.GetFontSize() * 0.94f);
+
+        // Anything that changes how a message is laid out empties the cache.
+        var now = $"{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}";
+        if (shown != conversation || look != now)
+        {
+            placed.Clear();
+            if (shown != conversation) stick = jump = true;
+            (shown, look) = (conversation, now);
+        }
+        else if (placed.Count > conversation.Lines.Count + 500) placed.Clear();
+
+        var lines = conversation.Lines;
+        var heights = new float[lines.Count];
+        var total = Theme.Px(2);
+        for (var i = 0; i < lines.Count; i++) total += heights[i] = Place(lines, i, combined, conversation, width, font).Height;
+
+        // Few messages sit at the bottom, next to where the answer is typed.
+        var view = ImGui.GetWindowHeight();
+        var origin = ImGui.GetCursorScreenPos();
+        var y = origin.Y + MathF.Max(Theme.Px(2), view - total);
+        ImGui.Dummy(new Vector2(1, MathF.Max(total + Theme.Px(2), view - 1)));
+        var top = ImGui.GetWindowPos().Y;
+        var hovering = ImGui.IsWindowHovered();
+        if (!hovering) pinnedHover = null;
+
+        ChatLine? toolbarLine = null;
+        float toolbarY = 0;
+        for (var i = 0; i < lines.Count; y += heights[i], i++)
+        {
+            if (y + heights[i] < top || y > top + view) continue;
+            var over = hovering && (pinnedHover == lines[i] || pinnedHover == null && Theme.Hit(new Vector2(origin.X, y), new Vector2(origin.X + width, y + heights[i])));
+            DrawLine(conversation, lines, i, combined, new Vector2(origin.X, y), width, font, over);
+            if (over) (toolbarLine, toolbarY) = (lines[i], y + (placed[lines[i]].Day ? Theme.Px(18) : 0));
+        }
+
+        pinnedHover = null;
+        if (toolbarLine != null && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup)) Toolbar(toolbarLine, new Vector2(origin.X + width, MathF.Max(toolbarY, top + Theme.Px(12))));
+
+        if (lines.Count == 0) Empty(conversation, top, view);
+        // Moving up lets go of the newest message; coming back to the end holds on to it again. Checked before
+        // following, or the first turn of the wheel would be undone.
+        var io = ImGui.GetIO();
+        var bar = ImGui.IsMouseDown(ImGuiMouseButton.Left) && io.MouseClickedPos[0].X >= origin.X + width && io.MouseClickedPos[0].X <= ImGui.GetWindowPos().X + ImGui.GetWindowWidth()
+            && io.MouseClickedPos[0].Y >= top && io.MouseClickedPos[0].Y <= top + view;
+        var fromBottom = ImGui.GetScrollMaxY() - ImGui.GetScrollY();
+        if (jump) stick = true;
+        else if (ImGui.GetScrollMaxY() > 0 && (hovering && io.MouseWheel > 0 || bar && fromBottom > 2)) stick = false;
+        else if (fromBottom < 2 && !(hovering && io.MouseWheel > 0)) stick = true;
+        if (stick) ImGui.SetScrollY(ImGui.GetScrollMaxY() + total);
+        jump = false;
+        AtBottom = stick;
+        ImGui.EndChild();
+        Menu();
+    }
+
+    public bool AtBottom { get; private set; } = true;
+
+    private static float Gutter => Theme.Px(6);
+
+    private Placed Place(List<ChatLine> lines, int i, bool combined, Conversation conversation, float width, float font)
+    {
+        var line = lines[i];
+        if (placed.TryGetValue(line, out var found) && found.Revision == line.Revision) return found;
+        var before = i > 0 ? lines[i - 1] : null;
+        var date = line.Time.LocalDateTime.Date;
+        var day = before == null ? date != DateTime.Today : before.Time.LocalDateTime.Date != date;
+        var lead = Theme.TextWidth(Lead(line, combined), font);
+        var room = width - Gutter * 2;
+        var layout = new MessageLayout(line, room, lead > 0 ? lead + Theme.Px(5) : 0, font, host.Settings.Faces, host.Settings.BigEmoji, host.Settings.Markdown);
+        var textTop = day ? Theme.Px(18) : 0;
+        // Reactions stand behind the text; they only take a line of their own when there is no room left.
+        var below = line.Reactions.Count > 0 && layout.End + Theme.Px(6) + PillsWidth(line) > room;
+        return placed[line] = new(layout, line.Revision, day, below, textTop, textTop + layout.Height + (below ? Theme.Px(19) : 0) + Theme.Px(1));
+    }
+
+    /// <summary>Someone's words, as opposed to a line the game wrote.</summary>
+    private static bool IsSaid(ChatLine line) => (line.Player != null || line.Speaker.Length > 0) && (line.IsWritten || line.Channel is Channel.Npc or Channel.GameMaster);
+
+    /// <summary>What stands in front of the text on the same line: time, channel and name.</summary>
+    private string Lead(ChatLine line, bool combined)
+    {
+        var time = Time(line);
+        if (!IsSaid(line)) return time.TrimEnd();
+        return time + Tag(line, combined) + Name(line, combined) + Colon(line);
+    }
+
+    /// <summary>"Nell waves", but "Nell: hello".</summary>
+    private static string Colon(ChatLine line) => line.Action ? "" : ":";
+
+    private string Time(ChatLine line) => host.Settings.ShowTimestamps ? Clock(line.Time) + " " : "";
+
+    /// <summary>The channel, where several are mixed. The usual one goes without: Say, or what a small tab is for.</summary>
+    private string Tag(ChatLine line, bool combined) => combined && !line.Action && line.Channel != plain ? $"[{line.Channel.Info().Short}] " : "";
+
+    private string Name(ChatLine line, bool combined)
+    {
+        var name = line.Player is { } player ? Names.Display(host.Settings, player) : line.Speaker;
+        if (!combined || rp || line is not { Channel: Channel.Tell, Own: true, With: { } to }) return name;
+        var got = shown?.Copies.GetValueOrDefault(line);
+        if (got == null) return $"{name} to {Names.Display(host.Settings, to)}";
+        return shown!.Members.All(got.Contains) ? $"{name} to all" : $"{name} to {string.Join(", ", got.Select(p => Names.Display(host.Settings, p)))}";
+    }
+
+    private string Clock(DateTimeOffset time) => time.LocalDateTime.ToString(host.Settings.Clock24 ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+
+    private uint NameColor(ChatLine line) => line.Player is { } player ? Names.Color(host.Settings, player, line.Channel) : Tint(line.Channel);
+
+    private uint Tint(Channel channel) => Names.Fit(host.Settings, channel.Info().Color);
+
+    private void DrawLine(Conversation conversation, List<ChatLine> lines, int i, bool combined, Vector2 at, float width, float font, bool over)
+    {
+        var line = lines[i];
+        var p = placed[line];
+        var draw = ImGui.GetWindowDrawList();
+        var small = font * 0.85f;
+        if (p.Day)
+        {
+            var date = line.Time.LocalDateTime.Date;
+            var label = date == DateTime.Today ? "Today" : date == DateTime.Today.AddDays(-1) ? "Yesterday" : date.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            Divider(draw, at.X, at.Y + Theme.Px(9), width, label, small, Theme.Line, Theme.Muted);
+        }
+
+        var body = new Vector2(at.X + Gutter, at.Y + p.TextTop);
+        if (line == conversation.FirstUnread && i > 0) draw.AddLine(new Vector2(at.X, body.Y), new Vector2(at.X + width, body.Y), Theme.Col(Theme.Accent));
+        if (over) draw.AddRectFilled(new Vector2(at.X, body.Y), new Vector2(at.X + width, at.Y + p.Height), Theme.Col(Theme.Text, 0.05f));
+        if (line.IsWritten && !line.Own && Alerts.HasKeyword(line.Text, host.Settings.Keywords))
+        {
+            draw.AddRectFilled(new Vector2(at.X, body.Y), new Vector2(at.X + width, body.Y + p.Layout.Height), Theme.Col(Theme.Accent, 0.1f));
+            draw.AddRectFilled(new Vector2(at.X, body.Y), new Vector2(at.X + Theme.Px(2), body.Y + p.Layout.Height), Theme.Col(Theme.Accent));
+        }
+
+        var baseline = MathF.Round((p.Layout.LineHeight - font * 1.2f) / 2);
+        var x = body + new Vector2(0, baseline);
+        void Lead(string text, uint color)
+        {
+            if (text.Length > 0) Theme.DrawText(draw, x, font, color, text);
+            x.X += Theme.TextWidth(text, font);
+        }
+
+        Lead(Time(line), Theme.Col(Theme.Faint));
+        if (IsSaid(line))
+        {
+            var color = NameColor(line);
+            Lead(Tag(line, combined), Theme.Col(Tint(line.Channel)));
+            var from = x;
+            var name = Name(line, combined);
+            Lead(name + Colon(line), Theme.Col(color));
+            NameClick(line, over, from, x + new Vector2(0, font * 1.2f), from, font, color, name);
+        }
+
+        // Mixed tabs color the words by channel, as the game does. Where everything is one channel, plain text reads best.
+        var textColor = Theme.Col(combined || !IsSaid(line) ? Tint(line.Channel) : Theme.Text);
+        Run? link = null;
+        if (over)
+            foreach (var atom in p.Layout.Atoms)
+                if (atom.Link != null && Theme.Hit(body + atom.At, body + atom.At + new Vector2(atom.Width, p.Layout.LineHeight))) link = atom.Link;
+        foreach (var atom in p.Layout.Atoms)
+        {
+            var spot = body + atom.At;
+            if (atom.Emoji != null)
+            {
+                Theme.DrawEmoji(host, draw, atom.Emoji, spot + new Vector2(0, (p.Layout.LineHeight - p.Layout.EmojiSize) / 2), p.Layout.EmojiSize);
+                if (over && Theme.Hit(spot, spot + new Vector2(p.Layout.EmojiSize))) Theme.Tip(atom.Emoji.Code);
+                continue;
+            }
+
+            spot.Y += baseline;
+            Theme.DrawStyled(draw, spot, font, atom.Color is { } own ? Theme.Col(Names.FitTo(own, Theme.Back)) : atom.Link != null ? Theme.Col(Theme.Accent) : textColor, atom.Text, atom.Width, atom.Style);
+            if (link != null && atom.Link == link) draw.AddLine(spot + new Vector2(0, font * 1.16f), spot + new Vector2(atom.Width, font * 1.16f), Theme.Col(Theme.Accent));
+        }
+
+        if (link != null)
+        {
+            Theme.Hand();
+            Theme.Tip(link.Link switch { LinkKind.Url => link.Data ?? "", _ => host.Describe(link) });
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) host.OpenLink(link);
+        }
+
+        if (line.Reactions.Count > 0) Pills(line, body + (p.PillsBelow ? new Vector2(0, p.Layout.Height + Theme.Px(1)) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - (p.Layout.LineHeight + Theme.Px(17)) / 2)), over);
+        if (over && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) (menuLine, openMenu) = (line, true);
+    }
+
+    private void NameClick(ChatLine line, bool over, Vector2 min, Vector2 max, Vector2 textAt, float font, uint color, string name)
+    {
+        if (!over || line.Player is not { } player || !Theme.Hit(min, max)) return;
+        Theme.Hand();
+        ImGui.GetWindowDrawList().AddLine(textAt + new Vector2(0, font * 1.2f), textAt + new Vector2(Theme.TextWidth(name, font), font * 1.2f), Theme.Col(color));
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) card.Open(line is { Own: true, With: { } with } ? with : player);
+    }
+
+    private static void Divider(ImDrawListPtr draw, float x, float y, float width, string label, float size, uint line, uint text)
+    {
+        var textWidth = Theme.TextWidth(label, size);
+        var middle = x + (width - textWidth) / 2;
+        draw.AddLine(new Vector2(x + Theme.Px(6), y), new Vector2(middle - Theme.Px(8), y), Theme.Col(line));
+        draw.AddLine(new Vector2(middle + textWidth + Theme.Px(8), y), new Vector2(x + width - Theme.Px(6), y), Theme.Col(line));
+        Theme.DrawText(draw, new Vector2(middle, y - size * 0.62f), size, Theme.Col(text), label);
+    }
+
+    private static float PillWidth(string count) => Theme.Px(26) + Theme.TextWidth(count, Theme.Px(12));
+    private static float PillsWidth(ChatLine line) => line.Reactions.Sum(r => PillWidth(r.Value.Count.ToString()) + Theme.Px(3));
+
+    private void Pills(ChatLine line, Vector2 at, bool over)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        foreach (var (name, people) in line.Reactions.ToList())
+        {
+            if (Emoji.Find(name) is not { } emoji) continue;
+            var mine = host.Me is { } me && people.Contains(me);
+            var count = people.Count.ToString();
+            var box = new Vector2(PillWidth(count), Theme.Px(17));
+            var hovered = over && Theme.Hit(at, at + box);
+            draw.AddRectFilled(at, at + box, mine ? Theme.Col(Theme.Accent, 0.18f) : Theme.Col(hovered ? Theme.Raised : Theme.Surface), Theme.Px(8));
+            draw.AddRect(at, at + box, mine ? Theme.Col(Theme.Accent, 0.7f) : Theme.Col(Theme.Line), Theme.Px(8));
+            Theme.DrawEmoji(host, draw, emoji, at + new Vector2(Theme.Px(5), Theme.Px(2)), Theme.Px(13));
+            Theme.DrawText(draw, at + new Vector2(Theme.Px(21), Theme.Px(1)), Theme.Px(12), Theme.Col(mine ? Theme.Accent : Theme.Muted), count);
+            if (hovered)
+            {
+                Theme.Hand();
+                Theme.Tip($"{string.Join(", ", people.Select(p => Names.Display(host.Settings, p)))} reacted with {emoji.Code}");
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) React(line, emoji);
+            }
+
+            at.X += box.X + Theme.Px(3);
+        }
+    }
+
+    /// <summary>
+    /// Whether a reaction can be sent back to where the line came from. Not in the open channels: a reaction is a
+    /// chat message, and strangers nearby would only see odd lines.
+    /// </summary>
+    private static bool CanReact(ChatLine line) => line.Player != null && line.Channel.IsConversation()
+        && line.Channel is not (Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork)
+        && (line.With != null || line.Channel.Info().Command != null) && Reactions.Quote(line.Text).Length > 0;
+
+    private void React(ChatLine line, EmojiInfo emoji)
+    {
+        if (!CanReact(line)) return;
+        var mine = host.Me is { } me && line.Reactions.GetValueOrDefault(emoji.Name)?.Contains(me) == true;
+        host.Send(line.With is { } with ? Outgoing.Prefix(with) : Outgoing.Prefix(line.Channel), Reactions.Write(emoji.Name, line.Text, mine));
+    }
+
+    private void Toolbar(ChatLine line, Vector2 corner)
+    {
+        var react = CanReact(line);
+        var side = Theme.Px(20);
+        var quick = react ? host.Settings.RecentEmoji.Concat(EmojiPicker.Quick).Distinct().Select(Emoji.Find).OfType<EmojiInfo>().Take(3).ToList() : [];
+        var count = quick.Count + (react ? 2 : 1);
+        var min = corner - new Vector2(count * side + Theme.Px(8), Theme.Px(12));
+        var max = min + new Vector2(count * side + Theme.Px(4), side + Theme.Px(2));
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Px(4));
+        draw.AddRect(min, max, Theme.Col(Theme.Line), Theme.Px(4));
+        // The bar reaches over the line above; while the mouse is on it, it keeps belonging to this line.
+        if (Theme.Hit(min, max)) pinnedHover = line;
+
+        var at = min + new Vector2(Theme.Px(2), Theme.Px(1));
+        bool Button(string tip)
+        {
+            var on = Theme.Hit(at, at + new Vector2(side));
+            if (!on) return false;
+            draw.AddRectFilled(at, at + new Vector2(side), Theme.Col(Theme.Raised), Theme.Px(4));
+            Theme.Hand();
+            Theme.Tip(tip);
+            return ImGui.IsMouseClicked(ImGuiMouseButton.Left);
+        }
+
+        foreach (var emoji in quick)
+        {
+            if (Button($"React with {emoji.Code}")) React(line, emoji);
+            Theme.DrawEmoji(host, draw, emoji, at + new Vector2(Theme.Px(2)), Theme.Px(16));
+            at.X += side;
+        }
+
+        if (react)
+        {
+            if (Button("More reactions")) picker.Open(e => React(line, e));
+            Theme.DrawIcon(host, draw, Icons.Smile, at + new Vector2(side / 2), Theme.Px(14), Theme.Col(Theme.Muted));
+            at.X += side;
+        }
+
+        if (Button("More")) (menuLine, openMenu) = (line, true);
+        Theme.DrawIcon(host, draw, Icons.More, at + new Vector2(side / 2), Theme.Px(14), Theme.Col(Theme.Muted));
+    }
+
+    private void Menu()
+    {
+        if (openMenu) ImGui.OpenPopup("##message");
+        openMenu = false;
+        if (!ImGui.BeginPopup("##message")) return;
+        if (menuLine is { } line)
+        {
+            if (ImGui.Selectable("Copy message")) ImGui.SetClipboardText(line.IsWritten ? (line.Action ? Name(line, false) + " " : "") + Markdown.Split(line.Text) : line.Text);
+            if ((line.With ?? line.Player) is { } player)
+            {
+                if (ImGui.Selectable($"Copy {Names.Display(host.Settings, player)}'s full name")) ImGui.SetClipboardText(player.Key);
+                PersonCard.CheckItem(host, player);
+                if (ImGui.Selectable("Player options...")) card.Open(player);
+            }
+
+            if (CanReact(line))
+            {
+                ImGui.Separator();
+                foreach (var name in EmojiPicker.Quick)
+                {
+                    var at = ImGui.GetCursorScreenPos();
+                    if (ImGui.InvisibleButton(name, new Vector2(Theme.Px(24))))
+                    {
+                        React(line, Emoji.Find(name)!);
+                        ImGui.CloseCurrentPopup();
+                    }
+
+                    if (ImGui.IsItemHovered()) ImGui.GetWindowDrawList().AddRectFilled(at, at + new Vector2(Theme.Px(24)), Theme.Col(Theme.Raised), Theme.Px(4));
+                    Theme.DrawEmoji(host, ImGui.GetWindowDrawList(), Emoji.Find(name)!, at + new Vector2(Theme.Px(3)), Theme.Px(18));
+                    ImGui.SameLine(0, 1);
+                }
+            }
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private void Empty(Conversation conversation, float top, float view)
+    {
+        var text = conversation.Rp ? "Nothing here yet from what is turned on at the top." : conversation.With is { } with ? $"No messages with {Names.Display(host.Settings, with)} yet." : "Nothing here yet.";
+        var size = ImGui.CalcTextSize(text);
+        ImGui.GetWindowDrawList().AddText(new Vector2(ImGui.GetWindowPos().X + (ImGui.GetWindowWidth() - size.X) / 2, top + view / 2), Theme.Col(Theme.Muted), text);
+    }
+}

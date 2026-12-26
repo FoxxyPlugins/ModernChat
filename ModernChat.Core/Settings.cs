@@ -1,0 +1,281 @@
+namespace ModernChat.Core;
+
+public enum AlertRule { Default, Always, Never }
+public enum FormatRule { Automatic, Always, Never }
+public enum NameColorMode { Random, Channel }
+public enum NameStyle { Full, First, Initials }
+
+/// <summary>A tab the person made: any mix of channels.</summary>
+public sealed class TabSettings
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "New tab";
+    public HashSet<Channel> Channels { get; set; } = [];
+
+    /// <summary>Where typing in this tab goes.</summary>
+    public Channel SendTo { get; set; } = Channel.Say;
+
+    /// <summary>Alert for every message in this tab.</summary>
+    public bool Alert { get; set; }
+    public bool ShowUnread { get; set; } = true;
+
+    /// <summary>Not in the sidebar until it is opened again.</summary>
+    public bool Closed { get; set; }
+
+    /// <summary>A group chat: only what <see cref="People"/> say in these channels, and your own lines with them.</summary>
+    public bool Group { get; set; }
+    public List<string> People { get; set; } = [];
+    /// <summary>"/em waves" is a real emote here. Otherwise it goes out as "*waves*", so that it doesn't reach everyone nearby.</summary>
+    public bool RealEmotes { get; set; }
+    /// <summary>A group chat's larger window is open.</summary>
+    public bool RpMode { get; set; }
+
+    public IEnumerable<PlayerId> Members() => People.Select(PlayerId.Parse).OfType<PlayerId>();
+    public bool Has(PlayerId player) => People.Contains(player.Key);
+
+    /// <summary>Whether direct messages with someone show up here, being a group chat with them.</summary>
+    public bool ShowsTells(PlayerId player) => Group && Channels.Contains(Channel.Tell) && Has(player);
+
+    /// <summary>Whether someone else's line belongs here.</summary>
+    public bool Includes(ChatLine line) => Channels.Contains(line.Channel) && (!Group || RpStory.IsAbout(line, Members()));
+}
+
+/// <summary>The kinds of lines in an RP window.</summary>
+[Flags]
+public enum RpLines
+{
+    None = 0,
+    Say = 1,
+    Emote = 2,
+    Tell = 4,
+    Party = 8,
+}
+
+/// <summary>What was chosen for one player.</summary>
+public sealed class PersonSettings
+{
+    /// <summary>0xRRGGBB, or null to use the automatic color.</summary>
+    public uint? Color { get; set; }
+    public AlertRule Alert { get; set; }
+    /// <summary>The game's chat sound for them, 1 to 16. 0 uses the general one.</summary>
+    public int Sound { get; set; }
+    /// <summary>Whether messages to them keep Markdown, line breaks and emoji. Automatic: once they are known to have ModernChat.</summary>
+    public FormatRule Format { get; set; }
+    public string Nickname { get; set; } = "";
+    public string Note { get; set; } = "";
+    public bool Pinned { get; set; }
+
+    /// <summary>They have a larger window of their own, with what they say and do nearby as well as direct messages.</summary>
+    public bool RpMode { get; set; }
+    /// <summary>What that window leaves out.</summary>
+    public RpLines RpHidden { get; set; }
+    /// <summary>RP mode was used with them, so what they say is saved without a limit from then on.</summary>
+    public bool RpKept { get; set; }
+    /// <summary>The same as in <see cref="TabSettings.RealEmotes"/>, for RP mode with one person.</summary>
+    public bool RealEmotes { get; set; }
+
+    /// <summary>Closed in the sidebar; a new message opens it again.</summary>
+    public bool Closed { get; set; }
+
+    public bool IsDefault => Color == null && Alert == AlertRule.Default && Sound == 0 && Format == FormatRule.Automatic && Nickname.Length == 0 && Note.Length == 0 && !Pinned && !RpMode && RpHidden == RpLines.None && !RpKept && !RealEmotes && !Closed;
+}
+
+public class ChatSettings
+{
+    // Lists start empty: the config loader adds to what is already there. EnsureDefaults fills them in.
+    public List<TabSettings> Tabs { get; set; } = [];
+    public Dictionary<string, PersonSettings> People { get; set; } = [];
+    public List<string> Keywords { get; set; } = [];
+    public List<string> RecentEmoji { get; set; } = [];
+
+    /// <summary>The names of the friend groups, by number, for each character.</summary>
+    public Dictionary<string, Dictionary<int, string>> FriendGroups { get; set; } = [];
+
+    /// <summary>People whose last direct message came with ModernChat's mark.</summary>
+    public HashSet<string> HaveModernChat { get; set; } = [];
+    /// <summary>Put the mark on direct messages, so that others with ModernChat know.</summary>
+    public bool SendMark { get; set; } = true;
+    /// <summary>The mark in use: the first one the game is known to keep.</summary>
+    public MarkKind Mark { get; set; }
+    /// <summary>People it was turned on with through a <see cref="Handshake"/>. Both agreed, so unlike the mark this stays.</summary>
+    public HashSet<string> Confirmed { get; set; } = [];
+    /// <summary>People who were asked and have not answered yet.</summary>
+    public HashSet<string> Asked { get; set; } = [];
+    /// <summary>Send formatting to party, Free Company and other shared channels too, where not everyone may have ModernChat.</summary>
+    public bool FormatInGroups { get; set; }
+
+    public bool AlertOnDirectMessages { get; set; } = true;
+    public bool AlertPopup { get; set; } = true;
+    public bool AlertSound { get; set; } = true;
+    public int Sound { get; set; } = 1;
+    public bool AlertFlash { get; set; } = true;
+    public bool QuietInCombat { get; set; } = true;
+    public bool OpenOnDirectMessage { get; set; }
+
+    public NameColorMode NameColors { get; set; } = NameColorMode.Random;
+    /// <summary>Changes which random color each name gets.</summary>
+    public int ColorSeed { get; set; }
+    public NameStyle NameStyle { get; set; } = NameStyle.Full;
+    public bool ShowWorld { get; set; }
+    public bool StreamerMode { get; set; }
+
+    public bool Faces { get; set; } = true;
+    /// <summary>Show **bold**, *italic* and so on formatted instead of with their marks.</summary>
+    public bool Markdown { get; set; } = true;
+    public bool BigEmoji { get; set; } = true;
+    public bool ShowTimestamps { get; set; } = true;
+    public bool Clock24 { get; set; } = true;
+    public bool LightTheme { get; set; }
+    /// <summary>A background color of one's own, instead of the theme's. The other colors follow it.</summary>
+    public uint? Background { get; set; }
+    public bool IsLight => Background is { } back ? Contrast.IsLight(back) : LightTheme;
+    public uint Accent { get; set; } = DefaultAccent;
+    public float Opacity { get; set; } = 0.96f;
+    /// <summary>Before 0.8, instead of <see cref="FontSize"/>.</summary>
+    public float FontScale { get; set; } = 1f;
+    /// <summary>Only in 0.8.3, in pixels.</summary>
+    public int FontPx { get; set; }
+    public int RpFontPx { get; set; }
+    /// <summary>In points, as in a word processor. 0 until it is first worked out.</summary>
+    public int FontSize { get; set; }
+    public int RpFontSize { get; set; }
+
+    public const int SmallestFont = 8, LargestFont = 40;
+
+    /// <param name="usual">Dalamud's own size, in points.</param>
+    public void SetFont(float usual)
+    {
+        static int Points(int px) => (int)MathF.Round(px * 3 / 4f);
+        if (FontPx > 0) FontSize = Points(FontPx);
+        if (RpFontPx > 0) RpFontSize = Points(RpFontPx);
+        FontPx = RpFontPx = 0;
+        if (FontSize == 0) FontSize = (int)MathF.Round(usual * FontScale);
+        if (RpFontSize == 0) RpFontSize = FontSize + 3;
+        FontSize = Math.Clamp(FontSize, SmallestFont, LargestFont);
+        RpFontSize = Math.Clamp(RpFontSize, SmallestFont, LargestFont);
+    }
+    public float TabsWidth { get; set; } = 124f;
+    /// <summary>The same, in the RP window.</summary>
+    public float RpTabsWidth { get; set; } = 110f;
+    public bool SaveHistory { get; set; } = true;
+    public bool SaveChannels { get; set; } = true;
+
+    /// <summary>Hides the game's own chat while ModernChat is open, and types here instead.</summary>
+    public bool ReplaceGameChat { get; set; } = true;
+    /// <summary>Stay in the box after sending, instead of giving the keyboard back to the game.</summary>
+    public bool KeepTyping { get; set; }
+    public bool SpellCheck { get; set; } = true;
+    /// <summary>Words someone added to their own dictionary.</summary>
+    public List<string> Words { get; set; } = [];
+
+    /// <summary>Stay up in cutscenes and group pose, as the game's own chat can. Loading screens never hide it.</summary>
+    public bool ShowInCutscenes { get; set; } = true;
+    public bool LockWindow { get; set; }
+
+    /// <summary>Which round of starting tabs was handed out already.</summary>
+    public int TabsGiven { get; set; }
+
+    public const uint DefaultAccent = 0x4FC3D9;
+
+    public void EnsureDefaults()
+    {
+        var given = TabsGiven;
+        TabsGiven = 3;
+        // Room for one more button under the tabs.
+        if (given < 3 && TabsWidth == 110) TabsWidth = 124;
+        if (Tabs.Count == 0) FirstTabs();
+        // With the game's window gone, its battle log needs a place too. Handed out once, so it can be deleted.
+        if (given < 2 && !Tabs.Any(t => t.Channels.Contains(Channel.Battle)))
+            Tabs.Add(new TabSettings { Id = "battle", Name = "Battle", Channels = [Channel.Battle, Channel.Crafting, Channel.Progress], ShowUnread = false });
+    }
+
+    private void FirstTabs()
+    {
+        Tabs.Add(new TabSettings
+        {
+            Id = "general",
+            Name = "General",
+            Channels = Channels.All.Select(c => c.Channel).Where(c => c is not (Channel.Battle or Channel.Crafting or Channel.Progress)).ToHashSet(),
+        });
+        Tabs.Add(new TabSettings { Id = "party", Name = "Party", Channels = [Channel.Party, Channel.Alliance], SendTo = Channel.Party });
+    }
+
+    /// <summary>Starts a group chat. It sends to the party at first: Say would be heard by everyone nearby.</summary>
+    public TabSettings NewGroup(IEnumerable<PlayerId> people)
+    {
+        var name = "Group Chat";
+        for (var i = 2; Tabs.Any(t => t.Name == name); i++) name = $"Group Chat {i}";
+        var group = new TabSettings { Name = name, Group = true, Channels = [Channel.Say, Channel.Emote, Channel.Tell, Channel.Party], SendTo = Channel.Party };
+        foreach (var player in people) AddTo(group, player);
+        Tabs.Add(group);
+        return group;
+    }
+
+    public void AddTo(TabSettings group, PlayerId player)
+    {
+        if (!group.Has(player)) group.People.Add(player.Key);
+        EditPerson(player, p => p.RpKept = true);
+    }
+
+    public PersonSettings? Person(PlayerId player) => People.GetValueOrDefault(player.Key);
+
+    public void EditPerson(PlayerId player, Action<PersonSettings> edit)
+    {
+        var person = Person(player) ?? new PersonSettings();
+        edit(person);
+        if (person.IsDefault) People.Remove(player.Key);
+        else People[player.Key] = person;
+    }
+
+    /// <summary>The lines a text goes out as, with formatting only for those who can see it.</summary>
+    public List<string> Lines(string prefix, string text) => Outgoing.Lines(prefix, text, Formats, SendMark ? Mark : null);
+
+    /// <summary>The same for a direct message to several people.</summary>
+    public List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text) => Outgoing.Copies(people, text, Formats, SendMark ? Mark : null);
+
+    /// <summary>Whether what is sent with this prefix keeps its formatting.</summary>
+    public bool Formats(string prefix)
+    {
+        if (Outgoing.Recipient(prefix) is { } player) return Person(player)?.Format switch
+        {
+            FormatRule.Always => true,
+            FormatRule.Never => false,
+            _ => HasModernChat(player),
+        };
+        return Channels.FromCommand(prefix.Trim()) switch
+        {
+            Channel.Echo => true,
+            // Strangers read these.
+            null or Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork => false,
+            _ => FormatInGroups,
+        };
+    }
+
+    public bool HasModernChat(PlayerId player) => Confirmed.Contains(player.Key) || HaveModernChat.Contains(player.Key);
+
+    /// <summary>Learns from a direct message whether its writer has ModernChat. True when that is news.</summary>
+    public bool Learn(ChatLine line)
+    {
+        if (line is not { Channel: Channel.Tell, Own: false, With: { } player }) return false;
+        switch (Handshake.Read(line.Text))
+        {
+            case HandshakeStep.Ask: return false;
+            // Only as an answer: anyone can type these words.
+            case HandshakeStep.Enabled: return Asked.Remove(player.Key) && Confirmed.Add(player.Key);
+        }
+
+        return line.Marked switch
+        {
+            true => HaveModernChat.Add(player.Key),
+            false => HaveModernChat.Remove(player.Key),
+            null => false,
+        };
+    }
+
+    public void UsedEmoji(string name)
+    {
+        RecentEmoji.Remove(name);
+        RecentEmoji.Insert(0, name);
+        if (RecentEmoji.Count > 18) RecentEmoji.RemoveRange(18, RecentEmoji.Count - 18);
+    }
+}

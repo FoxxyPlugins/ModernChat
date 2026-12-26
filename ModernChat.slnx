@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="ModernChat/ModernChat.csproj" />
+  <Project Path="ModernChat.Core/ModernChat.Core.csproj" />
+  <Project Path="ModernChat.Core.Tests/ModernChat.Core.Tests.csproj" />
+</Solution>

@@ -1,0 +1,983 @@
+namespace ModernChat.Core.Tests;
+
+public class CoreTests
+{
+    private static readonly PlayerId Me = new("Rowan Hale", "Gilgamesh");
+    private static readonly PlayerId Aria = new("Aria Starling", "Cactuar");
+    private static readonly PlayerId Nell = new("Nell O'Dea", "Gilgamesh");
+
+    private static ChatSettings Settings()
+    {
+        var s = new ChatSettings();
+        s.EnsureDefaults();
+        return s;
+    }
+
+    [Theory]
+    [InlineData("/p", Channel.Party)]
+    [InlineData(" /FC ", Channel.FreeCompany)]
+    [InlineData("/party", Channel.Party)]
+    [InlineData("/l3", Channel.Linkshell3)]
+    [InlineData("/cwl8", Channel.CrossLinkshell8)]
+    [InlineData("/cwlinkshell2", Channel.CrossLinkshell2)]
+    [InlineData("/l9", null)]
+    [InlineData("/p hello", null)]
+    [InlineData("p", null)]
+    public void A_bare_command_names_a_channel(string text, Channel? expected) => Assert.Equal(expected, Channels.FromCommand(text));
+
+    [Fact]
+    public void The_battle_tab_is_added_once()
+    {
+        var old = new ChatSettings { Tabs = [new TabSettings { Name = "Mine", Channels = [Channel.Say] }] };
+        old.EnsureDefaults();
+        Assert.Equal(["Mine", "Battle"], old.Tabs.Select(t => t.Name));
+        old.Tabs.RemoveAt(1);
+        old.EnsureDefaults();
+        Assert.Equal(["Mine"], old.Tabs.Select(t => t.Name));
+        Assert.Equal(["General", "Party", "Battle"], Settings().Tabs.Select(t => t.Name));
+    }
+
+    private static ChatLine Tell(PlayerId with, string text, bool own = false, DateTimeOffset? time = null) => new()
+    {
+        Channel = Channel.Tell, With = with, Player = own ? Me : with, Own = own, Runs = [new(text)], Time = time ?? DateTimeOffset.Now,
+    };
+
+    private static ChatLine Say(Channel channel, PlayerId who, string text) => new() { Channel = channel, Player = who, Runs = [new(text)] };
+
+    private static string Emojis(string text, bool faces = true) => string.Join(",", Emoji.Split(text, faces).Where(p => p.Emoji != null).Select(p => p.Emoji!.Name));
+
+    [Theory]
+    [InlineData("gg :heart: all", "heart")]
+    [InlineData(":+1::tada:", "+1,tada")]
+    [InlineData("starts 12:30:45 sharp", "")]
+    [InlineData("that was :100:", "100")]
+    [InlineData("not :a_real_name: here", "")]
+    [InlineData("hi :) there", "slightly_smiling_face")]
+    [InlineData("http://x.com", "")]
+    [InlineData("list:Dogs", "")]
+    [InlineData("nice \U0001F44D\U0001F3FD work \u2764\uFE0F", "+1,heart")]
+    [InlineData("5 # * (c) \u00A9 \u2122", "")]
+    public void Finds_emoji(string text, string expected) => Assert.Equal(expected, Emojis(text));
+
+    [Fact]
+    public void Split_keeps_every_character()
+    {
+        const string text = ":heart:a :) b\U0001F602c";
+        Assert.Equal(text, string.Concat(Emoji.Split(text).Select(p => p.Text)));
+        Assert.Equal("heart,joy", Emojis(text, faces: false));
+    }
+
+    [Fact]
+    public void Real_emoji_become_names() => Assert.Equal("ok :joy: 5 :+1:", Emoji.ToCodes("ok \U0001F602 5 \U0001F44D"));
+
+    [Fact]
+    public void Search_puts_exact_names_first() => Assert.Equal("heart", Emoji.Search("heart").First().Name);
+
+    [Theory]
+    [InlineData(10, Channel.Say)]
+    [InlineData(13, Channel.Tell)]
+    [InlineData(32, Channel.Party)]
+    [InlineData(23, Channel.Linkshell8)]
+    [InlineData(37, Channel.CrossLinkshell1)]
+    [InlineData(107, Channel.CrossLinkshell8)]
+    [InlineData(57, Channel.System)]
+    [InlineData(80, Channel.GameMaster)]
+    [InlineData(999, Channel.System)]
+    public void Sorts_game_log_types(int type, Channel expected) => Assert.Equal(expected, Channels.FromGame(type));
+
+    [Fact]
+    public void Every_channel_has_info() => Assert.All(Enum.GetValues<Channel>(), c => Assert.NotEmpty(c.Info().Name));
+
+    [Theory]
+    [InlineData("Nell O'Dea@Gilgamesh", true)]
+    [InlineData("Nell@Gilgamesh", false)]
+    [InlineData("Nell O'Dea", false)]
+    [InlineData("Nell O'Dea@Gil gamesh", false)]
+    [InlineData("Nell /say hi@Gilgamesh", false)]
+    public void Parses_players(string text, bool ok) => Assert.Equal(ok, PlayerId.Parse(text) != null);
+
+    [Fact]
+    public void Sorts_lines_into_tabs_and_dms()
+    {
+        var settings = Settings();
+        var book = new ChatBook(settings);
+        book.Add(Say(Channel.Party, Nell, "pull?"));
+        book.Add(Say(Channel.System, Nell, "you gain a thing"));
+        book.Add(Tell(Aria, "hey"));
+        Assert.Equal(3, book.Tab(settings.Tabs[0]).Lines.Count);
+        Assert.Equal(2, book.Tab(settings.Tabs[0]).Unread);
+        Assert.Equal("pull?", Assert.Single(book.Tab(settings.Tabs[1]).Lines).Text);
+        Assert.Equal("hey", Assert.Single(book.With(Aria).Lines).Text);
+        Assert.Equal(1, book.With(Aria).Unread);
+    }
+
+    [Fact]
+    public void A_new_tab_shows_what_was_already_said()
+    {
+        var settings = Settings();
+        var book = new ChatBook(settings);
+        book.Add(Say(Channel.FreeCompany, Nell, "evening"));
+        var tab = new TabSettings { Channels = [Channel.FreeCompany] };
+        settings.Tabs.Add(tab);
+        Assert.Single(book.Tab(tab).Lines);
+    }
+
+    [Fact]
+    public void Reading_and_answering_clear_unread()
+    {
+        var book = new ChatBook(Settings());
+        book.Add(Tell(Aria, "one"));
+        var first = book.With(Aria).Lines[0];
+        book.Add(Tell(Aria, "two"));
+        Assert.Same(first, book.With(Aria).FirstUnread);
+        ChatBook.Open(book.With(Aria));
+        Assert.Equal(0, book.With(Aria).Unread);
+        Assert.Same(first, book.With(Aria).FirstUnread);
+        book.Add(Tell(Aria, "hi", own: true));
+        Assert.Null(book.With(Aria).FirstUnread);
+        book.IsReading = _ => true;
+        book.Add(Tell(Aria, "three"));
+        Assert.Equal(0, book.With(Aria).Unread);
+    }
+
+    [Fact]
+    public void Old_lines_are_dropped()
+    {
+        var book = new ChatBook(Settings(), limit: 100);
+        for (var i = 0; i < 500; i++) book.Add(Tell(Aria, $"m{i}"));
+        Assert.InRange(book.With(Aria).Lines.Count, 80, 100);
+        Assert.Equal("m499", book.With(Aria).Lines[^1].Text);
+    }
+
+    [Fact]
+    public void Sidebar_is_pinned_then_latest_and_a_message_reopens()
+    {
+        var settings = Settings();
+        var book = new ChatBook(settings);
+        book.Add(Tell(Aria, "old", time: DateTimeOffset.Now.AddHours(-1)));
+        book.Add(Tell(Nell, "new"));
+        Assert.Equal([Nell, Aria], book.Sidebar().Select(c => c.With!.Value));
+        settings.EditPerson(Aria, p => p.Pinned = true);
+        Assert.Equal([Aria, Nell], book.Sidebar().Select(c => c.With!.Value));
+        settings.EditPerson(Nell, p => p.Closed = true);
+        Assert.Equal([Aria], book.Sidebar().Select(c => c.With!.Value));
+        book.Add(Tell(Nell, "again"));
+        Assert.Equal(2, book.Sidebar().Count());
+        Assert.False(settings.People.ContainsKey(Nell.Key));
+    }
+
+    [Fact]
+    public void Reaction_lands_on_the_quoted_message()
+    {
+        var book = new ChatBook(Settings());
+        book.Add(Tell(Aria, "see you at 8"));
+        book.Add(Tell(Aria, "bring \"food\" <3 and also a very long list of other things please"));
+        var line = book.With(Aria).Lines[1];
+        var sent = Reactions.Write("heart", line.Text, false);
+        Assert.False(book.Add(Tell(Aria, sent, own: true)));
+        Assert.Equal(2, book.With(Aria).Lines.Count);
+        Assert.Equal([Me], line.Reactions["heart"]);
+        Assert.False(book.Add(Tell(Aria, Reactions.Write("heart", line.Text, true), own: true)));
+        Assert.Empty(line.Reactions);
+    }
+
+    [Fact]
+    public void Reaction_to_something_unknown_stays_readable()
+    {
+        var book = new ChatBook(Settings());
+        book.Add(Say(Channel.Party, Nell, "gg"));
+        Assert.True(book.Add(Tell(Aria, "Reacted :heart: to \"gg\"")));
+        Assert.Single(book.With(Aria).Lines);
+    }
+
+    [Fact]
+    public void Party_reactions_stay_in_their_channel()
+    {
+        var settings = Settings();
+        var book = new ChatBook(settings);
+        book.Add(Say(Channel.Party, Nell, "gg"));
+        book.Add(Say(Channel.Say, Nell, "gg"));
+        Assert.False(book.Add(Say(Channel.Party, Aria, "Reacted :tada: to \"gg\"")));
+        Assert.Single(book.Tab(settings.Tabs[0]).Lines[0].Reactions);
+        Assert.Empty(book.Tab(settings.Tabs[0]).Lines[1].Reactions);
+    }
+
+    [Fact]
+    public void Plain_text_is_what_the_game_can_show()
+    {
+        Assert.All(Plain.Known, n => Assert.Equal(n, Emoji.Find(n)?.Name));
+        Assert.Equal("Plan for tonight - first turn 3 - then maps", Plain.Text("Plan for **tonight**\n- `first` turn 3\n\n- then __maps__"));
+        Assert.Equal("*waves* hi :) see you \u2665", Plain.Text("*waves* hi\U0001F642see you :heart:"));
+        Assert.Equal("(pizza)? :D :D!", Plain.Text(":pizza:? \U0001F604\U0001F604!"));
+        Assert.Equal("Bella of course~ \u2665 5 * 3 * 2 some_file_name (*^_^*) 12:30:45", Plain.Text("Bella of course~ \u2665 5 * 3 * 2 some_file_name (*^_^*) 12:30:45"));
+        Assert.Equal("a \u2665", Emoji.ToCodes("a \u2665"));
+    }
+
+    [Fact]
+    public void Every_reaction_reads_back_as_the_same_emoji() =>
+        Assert.All(Emoji.All, e => Assert.Equal(e.Name, Reactions.Read(Reactions.Write(e.Name, "gg", false))?.Emoji));
+
+    [Fact]
+    public void Old_reactions_still_find_their_message()
+    {
+        var book = new ChatBook(Settings());
+        book.Add(Tell(Aria, "**so** good :heart:"));
+        Assert.False(book.Add(Tell(Aria, "Reacted :tada: to \"**so** good :heart:\"", own: true)));
+        Assert.False(book.Add(Tell(Aria, Reactions.Write("+1", "**so** good :heart:", false), own: true)));
+    }
+
+    [Fact]
+    public void Formatting_only_goes_to_people_who_wrote_with_the_mark()
+    {
+        var s = Settings();
+        const string text = "**hi**\nyou two";
+        Assert.Equal(["/tell Aria Starling@Cactuar hi  you two"], s.Lines(Outgoing.Prefix(Aria), text));
+        Assert.True(s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Aria, Marked = true }));
+        Assert.False(s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Me, Own = true, Marked = false }));
+        Assert.False(s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Aria }));
+        Assert.Equal(["/tell Aria Starling@Cactuar **hi** // you  two"], s.Lines(Outgoing.Prefix(Aria), text));
+        // Also when the address was typed in another tab.
+        Assert.Equal(["/t Aria Starling@Cactuar **hi** // you  two"], s.Lines("/p ", "/t Aria Starling@Cactuar " + text));
+        Assert.Equal(["/r hi  you two"], s.Lines("/p ", "/r " + text));
+        Assert.Equal(["/party hi you two"], s.Lines(Outgoing.Prefix(Channel.Party), text));
+        s.FormatInGroups = true;
+        Assert.Equal(["/party **hi** // you two"], s.Lines(Outgoing.Prefix(Channel.Party), text));
+        Assert.Equal(["/say hi you two"], s.Lines(Outgoing.Prefix(Channel.Say), text));
+        s.EditPerson(Aria, p => p.Format = FormatRule.Never);
+        Assert.Equal(["/tell Aria Starling@Cactuar hi  you two"], s.Lines(Outgoing.Prefix(Aria), text));
+        s.EditPerson(Aria, p => p.Format = FormatRule.Automatic);
+        Assert.True(s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Aria, Marked = false }));
+        Assert.False(s.Formats(Outgoing.Prefix(Aria)));
+        foreach (var kind in Enum.GetValues<MarkKind>())
+        {
+            s.Mark = kind;
+            for (var n = 80; n < 110; n++)
+                Assert.All(s.Lines(Outgoing.Prefix(Aria), string.Join(' ', Enumerable.Repeat("word", n))), l => { Assert.True(Mark.Has(Outgoing.Body(l))); Assert.True(Outgoing.Bytes(l) <= 500); });
+        }
+
+        // A quote is only recognized word for word, so it is not made plain a second time.
+        s.SendMark = false;
+        var reaction = Reactions.Write("tada", "\"_a_\" ***", false);
+        Assert.Equal([Outgoing.Prefix(Aria) + reaction], s.Lines(Outgoing.Prefix(Aria), reaction));
+    }
+
+    [Fact]
+    public void The_mark_comes_off_again()
+    {
+        foreach (var kind in Enum.GetValues<MarkKind>())
+            foreach (var text in (string[])["hi there you", "wait. what now", "a // b c", "look https://a.b c", Reactions.Write("heart", "gg all", false)])
+            {
+                var runs = Links.Find(Mark.Put(text, kind)).ToList();
+                Assert.True(Mark.Take(runs));
+                Assert.Equal(text, string.Concat(runs.Select(r => r.Text)));
+                Assert.False(Mark.Take(runs));
+            }
+
+        Assert.Null(Mark.Has("hello"));
+        Assert.Null(Mark.Has("Hello.  you"));
+        Assert.Equal("a // b", Mark.Put("a // b", MarkKind.DoubleSpace));
+        Assert.False(Mark.Take([new("the "), new("Odd  Shoes", LinkKind.Item, "1")]));
+    }
+
+    [Fact]
+    public void Asking_turns_formatting_on_only_after_an_answer()
+    {
+        var s = Settings();
+        ChatLine From(string text) => new() { Channel = Channel.Tell, With = Aria, Player = Aria, Runs = [new(text)] };
+        Assert.Equal([Outgoing.Prefix(Aria) + "Lets Enable MC!"], s.Lines(Outgoing.Prefix(Aria), Handshake.Ask));
+        Assert.Equal(HandshakeStep.Ask, Handshake.Read("lets enable mc!"));
+        Assert.Equal(HandshakeStep.None, Handshake.Read("so, Lets Enable MC!"));
+        Assert.False(s.Learn(From(Handshake.Ask)));
+        Assert.False(s.Learn(From(Handshake.Enabled)));
+        Assert.False(s.Formats(Outgoing.Prefix(Aria)));
+        s.Asked.Add(Aria.Key);
+        Assert.True(s.Learn(From(Handshake.Enabled)));
+        s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Aria, Marked = false });
+        Assert.True(s.Formats(Outgoing.Prefix(Aria)));
+    }
+
+    [Fact]
+    public void Wrapped_text_keeps_its_own_line_breaks()
+    {
+        var wrap = new SoftWrap();
+        (string Text, int Cursor) Fit(string text, int cursor, float width = 10) => wrap.Fit(text, cursor, width, 1, _ => 1);
+        Assert.Equal(("hello big \nworld", 16), Fit("hello big world", 15));
+        Assert.Equal("hello big world", wrap.Plain("hello big \nworld"));
+        // Typing in front of the break, and a real one behind it.
+        Assert.Equal("hello bigxy world", wrap.Plain("hello bigxy \nworld"));
+        Assert.Equal(("hello \nbigxy \nworld\nyo", 12), Fit("hello bigxy \nworld\nyo", 11));
+        Assert.Equal("hello bigxy world\nyo", wrap.Plain("hello \nbigxy \nworld\nyo"));
+        // Backspace right after a break joins the words.
+        Assert.Equal(("hello \nbigxyworld\nyo", 12), Fit("hello \nbigxy world\nyo", 13));
+        Assert.Equal(("hello bigxyworld\nyo", 5), Fit("hello \nbigxyworld\nyo", 5, 100));
+        Assert.Equal(("averyveryverylongword", 3), Fit("averyveryverylongword", 3));
+        wrap.Reset();
+        Assert.Equal("a \nb", wrap.Plain("a \nb"));
+    }
+
+    [Fact]
+    public void Wrapping_never_changes_the_words()
+    {
+        var random = new Random(5);
+        var wrap = new SoftWrap();
+        var plain = "";
+        var shown = "";
+        for (var i = 0; i < 4000; i++)
+        {
+            // Types at the end, or takes the last letter off.
+            var c = " \nabcdefgh"[random.Next(10)];
+            if (random.Next(5) == 0 && plain.Length > 0 && shown.Length > 0 && plain[^1] == shown[^1]) (plain, shown) = (plain[..^1], shown[..^1]);
+            else (plain, shown) = (plain + c, shown + c);
+            (shown, var cursor) = wrap.Fit(shown, shown.Length, random.Next(5, 9), 1, _ => 1);
+            Assert.Equal(shown.Length, cursor);
+            Assert.Equal(plain, wrap.Plain(shown));
+        }
+    }
+
+    [Fact]
+    public void Colors_stay_readable_on_any_background()
+    {
+        var s = Settings();
+        foreach (var back in (uint[])[0, 0xFFFFFF, 0x808080, 0x777777, 0xFF0000, 0x00FF00, 0x2B161B, 0xF1E7D0, 0x6A5ACD])
+        {
+            s.Background = back;
+            Assert.True(Contrast.Between(Names.Color(s, Aria, Channel.Tell), back) >= 4.5f);
+            Assert.All(Channels.All, c => Assert.True(Contrast.Between(Names.Fit(s, c.Color), back) >= 4.5f));
+        }
+    }
+
+    [Fact]
+    public void Font_size_starts_from_the_old_setting()
+    {
+        var s = Settings();
+        s.FontScale = 1.2f;
+        s.SetFont(12.75f);
+        Assert.Equal((15, 18), (s.FontSize, s.RpFontSize));
+
+        // 0.8.3 had pixels.
+        var pixels = new ChatSettings { FontSize = 12, RpFontSize = 15, FontPx = 16, RpFontPx = 24 };
+        pixels.SetFont(12.75f);
+        Assert.Equal((12, 18), (pixels.FontSize, pixels.RpFontSize));
+    }
+
+    [Fact]
+    public void Quotes_leave_out_placeholders() => Assert.Equal("look t 'here'", Reactions.Quote("look  <t> \"here\"\uE0BB"));
+
+    [Fact]
+    public void Names_keep_their_color_until_reshuffled()
+    {
+        var s = Settings();
+        Assert.Equal(Names.Color(s, Aria, Channel.Say), Names.Color(s, Aria, Channel.Party));
+        var before = Names.Color(s, Aria, Channel.Say);
+        s.ColorSeed++;
+        Assert.NotEqual(before, Names.Color(s, Aria, Channel.Say));
+        s.EditPerson(Aria, p => p.Color = 0x123456);
+        Assert.Equal(0x123456u, Names.Color(s, Aria, Channel.Say));
+    }
+
+    [Fact]
+    public void Streamer_mode_wins_over_nicknames()
+    {
+        var s = Settings();
+        s.EditPerson(Aria, p => p.Nickname = "Ari");
+        Assert.Equal("Ari", Names.Display(s, Aria));
+        s.StreamerMode = true;
+        Assert.Equal("A. S.", Names.Display(s, Aria));
+    }
+
+    [Fact]
+    public void Alerts_follow_the_rules()
+    {
+        var s = Settings();
+        AlertContext free = new(false, false), fight = new(false, true), reading = new(true, false);
+        Assert.NotNull(Alerts.For(Tell(Aria, "hi"), s, free));
+        Assert.Null(Alerts.For(Tell(Aria, "hi", own: true), s, free));
+        Assert.Null(Alerts.For(Tell(Aria, "hi"), s, fight));
+        Assert.Null(Alerts.For(Tell(Aria, "hi"), s, reading));
+        Assert.Null(Alerts.For(Say(Channel.Party, Aria, "hi"), s, free));
+        s.EditPerson(Aria, p => { p.Alert = AlertRule.Always; p.Sound = 7; });
+        Assert.Equal(7, Alerts.For(Say(Channel.Party, Aria, "hi"), s, fight)!.Sound);
+        s.EditPerson(Aria, p => p.Alert = AlertRule.Never);
+        Assert.Null(Alerts.For(Tell(Aria, "hi"), s, free));
+        s.Keywords.Add("tank");
+        Assert.NotNull(Alerts.For(Say(Channel.Shout, Nell, "need a TANK!"), s, free));
+        Assert.Null(Alerts.For(Say(Channel.Shout, Nell, "tanking is fun"), s, free));
+    }
+
+    [Fact]
+    public void Long_text_is_cut_at_spaces_within_the_limit()
+    {
+        var text = string.Join(' ', Enumerable.Repeat("wörd", 300));
+        var lines = Outgoing.Lines(Outgoing.Prefix(Aria), text);
+        Assert.True(lines.Count > 2);
+        Assert.All(lines, l => { Assert.True(Outgoing.Bytes(l) <= 500); Assert.StartsWith("/tell Aria Starling@Cactuar wörd", l); });
+        Assert.Equal(text, string.Join(' ', lines.Select((l, i) =>
+        {
+            Assert.EndsWith($"wörd ({i + 1}/{lines.Count})", l);
+            return l["/tell Aria Starling@Cactuar ".Length..^" (1/9)".Length];
+        })));
+        Assert.Equal(new string('a', 900), string.Concat(Outgoing.Lines("/p ", new string('a', 900)).Select(l => l[3..^6])));
+        Assert.Equal(["/p " + new string('a', 497)], Outgoing.Lines("/p ", new string('a', 497)));
+        Assert.Equal(["/p " + new string('a', 489) + " (1/2)", "/p " + new string('a', 9) + " (2/2)"], Outgoing.Lines("/p ", new string('a', 498)));
+    }
+
+    [Fact]
+    public void Long_text_after_a_channel_command_is_cut_too()
+    {
+        var text = string.Join(' ', Enumerable.Repeat("word", 150));
+        Assert.All(Outgoing.Lines("/say ", "/p " + text), l => Assert.StartsWith("/p word", l));
+        Assert.All(Outgoing.Lines("/say ", "/tell Aria Starling@Cactuar " + text), l => Assert.StartsWith("/tell Aria Starling@Cactuar word", l));
+        Assert.Equal(2, Outgoing.Lines("/say ", "/p " + text).Count);
+        Assert.Empty(Outgoing.Lines("/say ", "/unknown " + text));
+        Assert.All(Outgoing.Lines("/say ", "/em " + text), l => Assert.Matches(@"^/em word .*\(./2\)$", l));
+        Assert.Equal(["/em waves"], Outgoing.Lines("/say ", "/em waves"));
+        Assert.Equal(["/p a // b"], Outgoing.Lines("/say ", "/p a\nb"));
+    }
+
+    [Fact]
+    public void Cutting_keeps_formatting_and_drops_breaks_at_the_edge()
+    {
+        var lines = Outgoing.Lines("/p ", "**" + string.Join(' ', Enumerable.Repeat("word", 150)) + "**");
+        Assert.All(lines, l => { Assert.StartsWith("/p **word", l); Assert.Matches(@"word\*\* \(./2\)$", l); Assert.True(Outgoing.Bytes(l) <= 500); });
+        for (var n = 470; n < 490; n++)
+            Assert.All(Outgoing.Lines("/p ", new string('a', n) + "\n\n" + new string('b', 100)), l => { Assert.DoesNotContain(" /", l); Assert.True(Outgoing.Bytes(l) <= 500); });
+    }
+
+    [Theory]
+    [InlineData("a\nb", "a // b")]
+    [InlineData("a\n\nb\r\nc", "a /// b // c")]
+    [InlineData("\n a \n", "a")]
+    public void Line_breaks_travel_as_slashes(string typed, string sent)
+    {
+        Assert.Equal(sent, Markdown.Join(typed));
+        Assert.Equal(typed.Trim().ReplaceLineEndings("\n"), Markdown.Split(sent));
+    }
+
+    [Theory]
+    [InlineData("**a** b", "a:Bold| b:None")]
+    [InlineData("*a b* _c_", "a b:Italic| :None|c:Italic")]
+    [InlineData("***a***", "a:Bold, Italic")]
+    [InlineData("**a *b***", "a :Bold|b:Bold, Italic")]
+    [InlineData("__a__ ~~b~~ `*c*`", "a:Underline| :None|b:Strike| :None|*c*:Code")]
+    [InlineData("**a // b**", "a\nb:Bold")]
+    [InlineData("(*^_^*) *_* 5 * 3 * 2 2*3*4 some_file_name :raised_hand: **open", "(*^_^*) *_* 5 * 3 * 2 2*3*4 some_file_name :raised_hand: **open:None")]
+    [InlineData("https://a.b //x", "https://a.b //x:None")]
+    public void Markdown_is_read(string text, string expected) =>
+        Assert.Equal(expected, string.Join('|', Markdown.Parse([new(text)], true).Select(p => $"{p.Text}:{p.Style}")));
+
+    [Fact]
+    public void Links_keep_their_place_in_formatting()
+    {
+        Run item = new("A_b_c", LinkKind.Item, "1");
+        var pieces = Markdown.Parse([new("**see "), item, new("** ok")], true);
+        Assert.Equal([new("see ", TextStyle.Bold), new("A_b_c", TextStyle.Bold, item), new(" ok", TextStyle.None)], pieces);
+    }
+
+    [Fact]
+    public void Typed_lines_are_cleaned()
+    {
+        Assert.Equal(["/party a // b :heart:"], Outgoing.Lines(Outgoing.Prefix(Channel.Party), "a\nb \u2764\uFE0F "));
+        Assert.Equal(["/dance"], Outgoing.Lines("/say ", "/dance"));
+        Assert.Empty(Outgoing.Lines("/say ", "  \n"));
+    }
+
+    private static readonly DateTimeOffset Clock = new(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Local));
+
+    [Fact]
+    public void Lines_are_saved_as_readable_text()
+    {
+        void Same(ChatLine line, string expected)
+        {
+            Assert.Equal("[2026-01-02 03:04:05] " + expected, TextLog.Write(line));
+            var read = TextLog.Read(TextLog.Write(line), line.Channel, Me)!;
+            Assert.Equal((line.Time, line.Player, line.Speaker, line.Action, line.Own, line.Text), (read.Time, read.Player, read.Speaker, read.Action, read.Own, read.Text));
+            Assert.Equal(line.Runs, read.Runs);
+        }
+
+        Same(new() { Time = Clock, Channel = Channel.Party, Player = Nell, Runs = [new("ready: "), new("https://a.b/c", LinkKind.Url, "https://a.b/c")] }, "Nell O'Dea@Gilgamesh: ready: https://a.b/c");
+        Same(new() { Time = Clock, Channel = Channel.Emote, Player = Me, Own = true, Action = true, Runs = [new("waves")] }, "* Rowan Hale@Gilgamesh waves");
+        Same(new() { Time = Clock, Channel = Channel.Npc, Speaker = "Old Merchant", Runs = [new("welcome")] }, "<Old Merchant> welcome");
+        Same(new() { Time = Clock, Channel = Channel.Loot, Runs = [new("You obtain a "), new("Potion", LinkKind.Item, "4551"), new(".")] }, "-- You obtain a [Potion](item:4551).");
+        Same(new() { Time = Clock, Channel = Channel.System, Runs = [new("Aria Starling@Cactuar: <not a name>")] }, "-- Aria Starling@Cactuar: <not a name>");
+        Assert.Null(TextLog.Read("[2026-01-02 03:0", Channel.Say, Me));
+    }
+
+    [Fact]
+    public void Rp_window_has_what_someone_said_and_did_in_order()
+    {
+        var s = Settings();
+        var book = new ChatBook(s);
+        ChatLine At(double minutes, Channel channel, PlayerId? who, string text, PlayerId? with = null) =>
+            new() { Time = Clock.AddMinutes(minutes), Channel = channel, Player = who, With = with, Own = who == Me, Runs = [new(text)] };
+        // Saved lines, from before RP mode was turned on. The game's own emotes come back without a player.
+        ChatLine[] tells = [At(2, Channel.Tell, Aria, "tell", Aria), At(5, Channel.Tell, Me, "answer", Aria)];
+        book.Restore(Aria, tells);
+        book.RestoreTabs([At(1, Channel.Say, Aria, "say"), At(3, Channel.Emote, Aria, "waves"), At(4, Channel.Emote, null, $"{Aria.Name} smiles."), At(4.5, Channel.Say, Nell, "someone else"),
+            At(6, Channel.Say, Me, "mine"), At(7, Channel.Party, Aria, "party"), At(8, Channel.FreeCompany, Aria, "company"), At(300, Channel.Say, Me, "to other people"), .. tells]);
+        string[] Shown() => book.Rp(Aria).Lines.Select(l => l.Text).ToArray();
+        Assert.Equal(["say", "tell", "waves", $"{Aria.Name} smiles.", "answer", "mine", "party"], Shown());
+
+        var live = book.Rp(Aria);
+        book.Add(Say(Channel.Say, Aria, "live"));
+        book.Add(Say(Channel.Say, Nell, "no"));
+        book.Add(new() { Channel = Channel.Tell, Player = Aria, With = Aria, Runs = [new("live tell")] });
+        Assert.Same(live, book.Rp(Aria));
+        Assert.Equal(["live", "live tell"], Shown()[^2..]);
+        Assert.Equal(1, book.With(Aria).Unread);
+
+        s.EditPerson(Aria, p => p.RpHidden = RpLines.Tell);
+        Assert.Equal(["say", "waves", $"{Aria.Name} smiles.", "mine", "party", "live"], Shown());
+        s.EditPerson(Aria, p => p.RpHidden = RpLines.Say | RpLines.Emote | RpLines.Party);
+        Assert.Equal(["tell", "answer", "live tell"], Shown());
+    }
+
+    [Fact]
+    public void Group_chat_has_everyone_in_it_and_nobody_else()
+    {
+        var s = Settings();
+        var book = new ChatBook(s);
+        ChatLine From(Channel channel, PlayerId who, string text, PlayerId? with = null) => new() { Channel = channel, Player = who, With = with, Own = who == Me, Runs = [new(text)] };
+        book.Add(From(Channel.Say, Aria, "say"));
+        book.Add(From(Channel.Tell, Nell, "tell", Nell));
+        book.Add(From(Channel.Party, Me, "mine"));
+        var other = new PlayerId("Some Body", "Siren");
+        book.Add(From(Channel.Party, other, "other"));
+        book.Add(From(Channel.Tell, other, "other tell", other));
+        var group = s.NewGroup([Aria, Nell]);
+        string[] Shown() => book.Tab(group).Lines.Select(l => l.Text).ToArray();
+        Assert.Equal(["say", "tell", "mine"], Shown());
+        Assert.Equal(Channel.Party, group.SendTo);
+        Assert.Equal("Group Chat 2", s.NewGroup([Aria]).Name);
+
+        book.Add(From(Channel.Party, Nell, "party"));
+        book.Add(From(Channel.Shout, Nell, "shout"));
+        book.Add(From(Channel.Say, other, "no"));
+        book.Add(From(Channel.Say, Me, "live"));
+        book.Add(From(Channel.Tell, Me, "to other", other));
+        Assert.Equal(["say", "tell", "mine", "party", "live"], Shown());
+
+        // History of someone's direct messages comes in later.
+        book.Restore(Aria, [new() { Time = Clock, Channel = Channel.Tell, Player = Aria, With = Aria, Runs = [new("old tell")] }]);
+        Assert.Equal("old tell", Shown()[0]);
+
+        group.Channels.Remove(Channel.Say);
+        s.AddTo(group, other);
+        book.ResetTab(group);
+        Assert.Equal(["old tell", "tell", "mine", "other", "other tell", "party", "to other"], Shown());
+        group.Alert = true;
+        var context = new AlertContext(false, false);
+        s.AlertOnDirectMessages = false;
+        Assert.NotNull(Alerts.For(From(Channel.Party, Nell, "hi"), s, context));
+        Assert.Null(Alerts.For(From(Channel.Party, new("No Body", "Siren"), "hi"), s, context));
+    }
+
+    [Fact]
+    public void Tell_to_a_group_is_one_message_with_a_copy_each()
+    {
+        var s = Settings();
+        s.SendMark = false;
+        s.EditPerson(Aria, p => p.Format = FormatRule.Always);
+        var group = s.NewGroup([Aria, Nell]);
+        var book = new ChatBook(s);
+        var copies = s.Copies([Aria, Nell], "**hi** both :heart:");
+        Assert.Equal(["/tell Aria Starling@Cactuar **hi** both :heart:"], copies.Where(c => c.To == Aria).Select(c => c.Line));
+        Assert.NotEqual(Outgoing.Body(copies[0].Line), Outgoing.Body(copies[1].Line));
+        var tab = book.Tab(group);
+        void Echo((PlayerId To, string Line) copy) => book.Add(new() { Channel = Channel.Tell, Player = Me, Own = true, With = copy.To, Runs = [new(Outgoing.Body(copy.Line))] });
+        foreach (var copy in copies) Echo(copy);
+        Assert.Equal([Aria, Nell], tab.Copies[Assert.Single(tab.Lines)]);
+        Assert.Single(book.With(Nell).Lines);
+        // The same words again are a new message.
+        foreach (var copy in copies) Echo(copy);
+        Assert.Equal(2, tab.Lines.Count);
+        // And so it is when the list is made again, with what ModernChat said itself.
+        book.Note(group, "note");
+        book.ResetTab(group);
+        Assert.Equal(["", "", "note"], book.Tab(group).Lines.Select(l => l.Own ? "" : l.Text));
+
+        // Long text has the same parts for everyone, part by part.
+        var story = string.Join(' ', Enumerable.Repeat("word :heart: and more", 60));
+        copies = s.Copies([Aria, Nell], story);
+        Assert.Equal([Aria, Nell, Aria, Nell], copies.Take(4).Select(c => c.To));
+        Assert.Equal(copies.Where(c => c.To == Aria).Select(c => Outgoing.Body(c.Line)), copies.Where(c => c.To == Nell).Select(c => Outgoing.Body(c.Line)));
+        Assert.All(copies, c => Assert.True(Outgoing.Bytes(c.Line) <= Outgoing.LineLimit));
+    }
+
+    [Fact]
+    public void Copies_that_fail_are_noticed()
+    {
+        var watch = new TellWatch();
+        var now = new DateTime(2026, 1, 1);
+        watch.Sent("g", 1, Aria, now);
+        Assert.True(watch.Shown(Aria));
+        Assert.False(watch.Shown(Aria));
+        watch.Sent("g", 1, Nell, now.AddSeconds(1.5));
+        Assert.Null(watch.Error("You can't do that.", now.AddSeconds(2)));
+        Assert.Equal(new("g", Nell, "Message to Nell O'Dea could not be sent."), watch.Error("Message to Nell O'Dea could not be sent.", now.AddSeconds(2)));
+        // The next part of the same message fails as well, which was said already.
+        watch.Sent("g", 1, Nell, now.AddSeconds(4.5));
+        Assert.Null(watch.Error("Message to Nell O'Dea could not be sent.", now.AddSeconds(5)));
+        watch.Sent("g", 2, Aria, now.AddSeconds(6));
+        Assert.Equal(Aria, watch.Error("Unable to send /tell. Recipient is in a restricted area.", now.AddSeconds(6.3))!.To);
+        watch.Sent("g", 3, Aria, now.AddSeconds(20));
+        Assert.Empty(watch.Check(now.AddSeconds(25)));
+        Assert.Equal(Aria, Assert.Single(watch.Check(now.AddSeconds(31))).To);
+        Assert.Empty(watch.Check(now.AddSeconds(60)));
+    }
+
+    [Fact]
+    public void Own_party_chatter_stays_out_of_an_old_group_chat()
+    {
+        var s = Settings();
+        var group = s.NewGroup([Aria]);
+        var book = new ChatBook(s);
+        book.Tab(group);
+        book.Add(Say(Channel.Party, Nell, "raid"));
+        book.Add(new() { Channel = Channel.Party, Player = Me, Own = true, Runs = [new("pulling")] });
+        Assert.Empty(book.Tab(group).Lines);
+        book.IsReading = c => c.Id == group.Id;
+        book.Add(new() { Channel = Channel.Say, Player = Me, Own = true, Runs = [new("hello there")] });
+        Assert.Equal("hello there", Assert.Single(book.Tab(group).Lines).Text);
+        Assert.Equal(["/em waves"], Outgoing.Lines(Outgoing.Prefix(Channel.Emote), "waves"));
+    }
+
+    [Fact]
+    public void Say_of_people_in_rp_mode_outlives_a_busy_place()
+    {
+        var root = Directory.CreateTempSubdirectory("modernchat").FullName;
+        try
+        {
+            var log = new ChannelLog(root) { Always = new HashSet<PlayerId> { Aria } };
+            log.Open(Me);
+            log.Add(Say(Channel.Say, Nell, "stranger"));
+            log.Add(Say(Channel.Say, Aria, "scene"));
+            for (var i = 0; i < 3000; i++) log.Add(Say(Channel.Say, Nell, "shout" + i));
+            log.Flush();
+            var loaded = new ChannelLog(root) { Always = log.Always }.Open(Me);
+            Assert.Equal(501, loaded.Count);
+            Assert.Equal("scene", loaded[0].Text);
+            Assert.Equal(500, new ChannelLog(root).Open(Me).Count);
+
+            var book = new ChatBook(Settings()) { Always = log.Always };
+            book.RestoreTabs(loaded);
+            Assert.Equal("scene", Assert.Single(book.Rp(Aria).Lines).Text);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Colors_stay_with_their_words()
+    {
+        Run[] runs = [new("[Doll] ", Color: 0xF2A0C8), new("**all** done", Color: 0x80C0FF), new("Potion", LinkKind.Item, "4551", 0x00FF00), new(" ok")];
+        Assert.Equal(["[Doll] :F2A0C8", "all:80C0FF", " done:80C0FF", "Potion:FF00", " ok:"], Markdown.Parse(runs, true).Select(p => $"{p.Text}:{p.Color:X}"));
+        var line = new ChatLine { Time = Clock, Channel = Channel.System, Runs = runs };
+        Assert.Equal(runs, TextLog.Read(TextLog.Write(line), Channel.System, Me)!.Runs);
+        // Dark blue on nearly black becomes readable, a color that already is stays.
+        Assert.True(Contrast.Between(Names.FitTo(0x000080, 0x101418), 0x101418) >= Contrast.Readable);
+        Assert.Equal(0xF2A0C8u, Names.FitTo(0xF2A0C8, 0x101418));
+    }
+
+    [Fact]
+    public void Each_channel_keeps_its_last_500()
+    {
+        var root = Directory.CreateTempSubdirectory("modernchat").FullName;
+        try
+        {
+            var log = new ChannelLog(root);
+            Assert.Empty(log.Open(Me));
+            log.Add(Say(Channel.FreeCompany, Nell, "quiet"));
+            for (var i = 0; i < 1300; i++) log.Add(new() { Time = Clock.AddSeconds(i), Channel = Channel.Say, Player = Aria, Runs = [new($"n{i}")] });
+            log.Flush();
+            Assert.Equal(500, File.ReadAllLines(Directory.GetFiles(root, "Say.txt", SearchOption.AllDirectories).Single()).Length);
+            log.Add(Say(Channel.Say, Aria, "last"));
+
+            // Another character starts empty, and what was waiting for this one is written first.
+            Assert.Empty(log.Open(Aria));
+            var loaded = new ChannelLog(root).Open(Me);
+            Assert.Equal(501, loaded.Count);
+            Assert.Equal("n801", loaded[0].Text);
+
+            var book = new ChatBook(Settings());
+            book.Add(Say(Channel.Say, Nell, "live"));
+            for (var i = 0; i < 6000; i++) book.Add(new() { Channel = Channel.Battle, Runs = [new("hit")] });
+            book.RestoreTabs(loaded.Append(Tell(Nell, "dm")));
+            var general = book.Tab(Settings().Tabs[0]);
+            Assert.Equal("live", general.Lines[^1].Text);
+            Assert.Equal(1, general.Unread);
+            Assert.Contains(general.Lines, l => l.Text == "quiet");
+            Assert.Contains(general.Lines, l => l.Text == "dm");
+            Assert.Equal(500, general.Lines.Count(l => l.Channel == Channel.Say));
+
+            log.Open(Me);
+            log.Delete();
+            Assert.Empty(new ChannelLog(root).Open(Me));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Recent_people_are_in_order_of_the_last_message()
+    {
+        var book = new ChatBook(Settings());
+        book.Add(Tell(Nell, "a", time: Clock.AddMinutes(5)));
+        book.Remember([(Aria, Clock.AddMinutes(1)), (Nell, Clock)]);
+        Assert.Equal([Nell, Aria], book.Recent().Select(r => r.Player));
+        book.Add(Tell(Aria, "b", own: true, time: Clock.AddMinutes(9)));
+        Assert.Equal([Aria, Nell], book.Recent().Select(r => r.Player));
+        book.Forget(Aria);
+        Assert.Equal([Nell], book.Recent().Select(r => r.Player));
+    }
+
+    [Fact]
+    public void A_refresh_never_empties_the_friend_list()
+    {
+        var now = Clock.UtcDateTime;
+        var list = new FriendList();
+        Assert.True(list.Offer([new(Aria, false), new(Nell, false)], false, now));
+        Assert.False(list.Offer([], false, now));
+        Assert.False(list.Offer([new(Aria, true)], false, now));
+        Assert.False(list.Offer([], true, now));
+        Assert.Equal(2, list.Friends.Count);
+        Assert.True(list.Offer([new(Aria, false), new(Nell, true, 3)], true, now));
+        Assert.Equal([new Friend(Nell, true, 3), new Friend(Aria, false)], list.Friends);
+        Assert.True(list.Offer([new(Aria, true)], true, now));
+        Assert.Equal([new Friend(Aria, true)], list.Friends);
+    }
+
+    [Fact]
+    public void Friends_are_asked_for_only_while_wanted()
+    {
+        var now = Clock.UtcDateTime;
+        DateTime At(double seconds) => now.AddSeconds(seconds);
+        var list = new FriendList();
+        Assert.False(list.ShouldAsk(now, false));
+        list.Want(now);
+        Assert.True(list.ShouldAsk(now, false));
+        list.Asked(now);
+        Assert.False(list.ShouldAsk(At(0.5), false));
+        list.Offer([new(Aria, true)], true, At(0.6));
+        list.Want(At(0.9));
+        list.Want(At(1.8));
+        Assert.False(list.ShouldAsk(At(1.8), false));
+
+        // Again every fifteen seconds while it stays open, and at once when it is opened again.
+        for (var t = 2.0; t < 15; t += 0.5)
+        {
+            list.Want(At(t));
+            Assert.False(list.ShouldAsk(At(t), false));
+        }
+
+        list.Want(At(15));
+        Assert.True(list.ShouldAsk(At(15), false));
+        list.Asked(At(15));
+        list.Offer([new(Aria, true)], true, At(16));
+        Assert.False(list.ShouldAsk(At(60), false));
+        list.Want(At(60));
+        Assert.True(list.ShouldAsk(At(60), false));
+    }
+
+    [Fact]
+    public void Friends_are_asked_for_again_after_a_refusal_or_silence()
+    {
+        var now = Clock.UtcDateTime;
+        var list = new FriendList();
+        list.Want(now, during: TimeSpan.FromMinutes(1));
+        list.Asked(now);
+        list.Refused();
+        Assert.False(list.ShouldAsk(now.AddSeconds(1), false));
+        Assert.True(list.ShouldAsk(now.AddSeconds(3), false));
+        list.Asked(now.AddSeconds(3));
+        Assert.False(list.ShouldAsk(now.AddSeconds(14), false));
+        Assert.Equal(FriendStatus.NoAnswer, list.Status);
+        Assert.True(list.ShouldAsk(now.AddSeconds(18), false));
+        Assert.False(list.ShouldAsk(now.AddSeconds(18), true));
+        Assert.Equal(FriendStatus.Blocked, list.Status);
+        Assert.True(list.ShouldAsk(now.AddSeconds(19), false));
+    }
+
+    [Fact]
+    public void Group_names_come_from_the_filter()
+    {
+        var names = FriendGroups.Read(["All Friends", "None", "★Raid team", "● Group 2", "▲", "♣FC"]);
+        Assert.Equal(new() { [1] = "Raid team", [2] = "Group 2", [7] = "FC" }, names);
+    }
+
+    [Fact]
+    public void A_closed_tab_does_not_alert()
+    {
+        var s = Settings();
+        s.Tabs[1].Alert = true;
+        var line = Say(Channel.Party, Nell, "hi");
+        Assert.NotNull(Alerts.For(line, s, new(false, false)));
+        s.Tabs[1].Closed = true;
+        Assert.Null(Alerts.For(line, s, new(false, false)));
+    }
+
+    [Fact]
+    public void Old_history_files_become_text()
+    {
+        var root = Directory.CreateTempSubdirectory("modernchat").FullName;
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, Me.Key)).FullName;
+            var old = Path.Combine(folder, Aria.Key + ".jsonl");
+            File.WriteAllText(old, """
+                {"Time":"2026-01-02T03:04:05.123+00:00","Channel":"Tell","Player":{"Name":"Aria Starling","World":"Cactuar"},"With":{"Name":"Aria Starling","World":"Cactuar"},"Runs":[{"Text":"hello"}]}
+                {"broken
+                """);
+            var history = new History(root);
+            history.Append(Me, Tell(Aria, "newer"));
+            history.Convert(Me);
+            Assert.False(File.Exists(old));
+            Assert.Equal(["hello", "newer"], history.Load(Me, Aria).Select(l => l.Text));
+            Assert.Equal([Aria], history.Recent(Me).Select(r => r.Player));
+            Assert.EndsWith("Aria Starling@Cactuar.txt", Directory.GetFiles(root, "*", SearchOption.AllDirectories).Single());
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void History_round_trips_and_searches()
+    {
+        var root = Directory.CreateTempSubdirectory("modernchat").FullName;
+        try
+        {
+            var history = new History(root);
+            var line = new ChatLine { Time = Clock, Channel = Channel.Tell, With = Nell, Player = Nell, Runs = [new("look "), new("Potion", LinkKind.Item, "4551")] };
+            history.Append(Me, line);
+            history.Append(Me, Tell(Nell, Reactions.Write("heart", line.Text, false), own: true));
+            history.Append(Me, Tell(Aria, "no match"));
+            File.AppendAllText(Directory.GetFiles(root, "Nell*", SearchOption.AllDirectories).Single(), "{broken\n");
+
+            var loaded = history.Load(Me, Nell);
+            Assert.Equal(2, loaded.Count);
+            Assert.Equal(line.Runs, loaded[0].Runs);
+            Assert.Equal(line.Time, loaded[0].Time);
+            var book = new ChatBook(Settings());
+            book.Add(Tell(Nell, "live"));
+            book.Restore(Nell, loaded);
+            Assert.Equal(["look Potion", "live"], book.With(Nell).Lines.Select(l => l.Text));
+            Assert.Single(book.With(Nell).Lines[0].Reactions);
+
+            Assert.Equal(Nell, Assert.Single(history.Search(Me, "potion")).With);
+            Assert.Empty(history.Search(Aria, "potion"));
+            Assert.Equal(2, history.Recent(Me).Count);
+            history.Delete(Me, Nell);
+            Assert.Empty(history.Load(Me, Nell));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Finds_links_without_closing_punctuation() =>
+        Assert.Equal([new("see "), new("https://a.com/b", LinkKind.Url, "https://a.com/b"), new(").")], Links.Find("see https://a.com/b)."));
+
+    private static Speller Spelling(ChatSettings? settings = null, params string[] names)
+    {
+        Speller.Prepare();
+        return new Speller(settings ?? new ChatSettings(), () => names);
+    }
+
+    private static string Wrong(string text, Speller? speller = null, int cursor = -1) => string.Join(' ', (speller ?? Spelling()).Check(text, cursor).Select(m => m.Word));
+
+    [Theory]
+    [InlineData("I definately recieved teh letter", "definately recieved teh")]
+    [InlineData("don't you'd we\u2019ll they've who'd it's Aria's o'clock", "")]
+    [InlineData("im gonna afk brb lol tyvm glhf uwu", "")]
+    [InlineData("sooooo good hahaha haha hehe bahaha hmmmm awww", "")]
+    [InlineData("W-what? th-that is my colour, realise it, doin' nothin'", "")]
+    [InlineData("see https://exampel.com/wrod or www.wrod.com :wavve: `cdoe` <tt>", "")]
+    [InlineData("/gearsett chnage", "chnage")]
+    [InlineData("*itallic* **bold** ~~strikke~~", "itallic strikke")]
+    [InlineData("\u3053\u3093\u306b\u3061\u306f \u00fcber caf\u00e9 3rd 10k T_T xD o/ :D", "")]
+    [InlineData("the paladin healed our Lalafell at the aetheryte in Limsa Lominsa, Ul'dah and Mor Dhona", "Mor Dhona")]
+    [InlineData("a\nb wrod\nmispelled", "wrod mispelled")]
+    public void Misspelled_words_are_found(string text, string wrong) => Assert.Equal(wrong, Wrong(text));
+
+    [Fact]
+    public void Names_game_words_and_own_words_are_right()
+    {
+        var settings = new ChatSettings();
+        var speller = Spelling(settings, "Zyx Qwertan");
+        Assert.Equal("Blorpt Dhona", Wrong("Zyx's Blorpt met qwertan in Dhona", speller));
+        speller.Learn(["Mor Dhona"]);
+        speller.Add("blorpt");
+        Assert.Equal("", Wrong("Zyx's Blorpt met qwertan in Dhona", speller));
+        Assert.Equal(["blorpt"], settings.Words);
+        settings.SpellCheck = false;
+        Assert.Equal("", Wrong("wrod", speller));
+    }
+
+    [Fact]
+    public void The_word_being_typed_is_left_alone()
+    {
+        Assert.Equal("", Wrong("so tomm", cursor: 7));
+        Assert.Equal("tomm", Wrong("so tomm ", cursor: 8));
+    }
+
+    [Theory]
+    [InlineData("teh", "the")]
+    [InlineData("recieve", "receive")]
+    [InlineData("definately", "definitely")]
+    [InlineData("tommorow", "tomorrow")]
+    [InlineData("Seperate", "Separate")]
+    [InlineData("alot", "a lot")]
+    [InlineData("dont", "don't")]
+    [InlineData("didnt", "didn't")]
+    [InlineData("wierd", "weird")]
+    [InlineData("becuase", "because")]
+    [InlineData("untill", "until")]
+    [InlineData("thier", "their")]
+    [InlineData("beleive", "believe")]
+    [InlineData("adn", "and")]
+    [InlineData("whta", "what")]
+    [InlineData("freind's", "friend's")]
+    [InlineData("neccessary", "necessary")]
+    [InlineData("litle", "little")]
+    [InlineData("oppurtunity", "opportunity")]
+    public void The_likeliest_word_comes_first(string typed, string meant) => Assert.Equal(meant, Speller.Suggest(typed)[0]);
+
+    [Theory]
+    [InlineData("/em waves", "*waves*")]
+    [InlineData(" /EMOTE  smiles\nand sits ", "*smiles*\n*and sits*")]
+    [InlineData("/em waves *slowly* at **you**", "*waves slowly at **you***")]
+    [InlineData("/em", "")]
+    [InlineData("/embrace", null)]
+    [InlineData("/p hi", null)]
+    [InlineData("she used /em once", null)]
+    public void Emotes_can_go_out_as_italics(string typed, string? sent) => Assert.Equal(sent, Outgoing.Italics(typed));
+
+    [Fact]
+    public void Italic_emotes_stay_italic_when_they_are_cut()
+    {
+        var lines = Outgoing.Lines("/tell Nell Ashdown@Gilgamesh ", Outgoing.Italics("/em " + string.Join(' ', Enumerable.Repeat("walks", 150)))!, _ => false);
+        Assert.True(lines.Count > 1);
+        Assert.All(lines, l => Assert.Matches(@"^/tell Nell Ashdown@Gilgamesh \*walks.*walks\* \(\d/\d\)$", l));
+    }
+
+    [Theory]
+    [InlineData("*waves at **you***", "0-17* 10-15**")]
+    [InlineData("*waves at **you** slowly*", "0-24* 10-15**")]
+    [InlineData("*a **b** c **d***", "0-16* 3-6** 11-14**")]
+    [InlineData("*a **b c*", "0-8*")]
+    public void Bold_can_be_inside_italics(string text, string spans) =>
+        Assert.Equal(spans, string.Join(' ', Markdown.Find(text).Select(s => $"{s.Open}-{s.Close}{s.Mark}")));
+
+    [Fact]
+    public void Italic_marks_are_not_sent_alone()
+    {
+        Assert.Equal("*waves*", Outgoing.Italics("/em *waves*"));
+    }
+}

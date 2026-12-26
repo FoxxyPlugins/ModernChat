@@ -1,0 +1,185 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Windowing;
+using ModernChat.Core;
+using ModernChat.Ui;
+
+namespace ModernChat;
+
+/// <summary>A window with ModernChat's look and no title bar: its own heading moves and closes it.</summary>
+public abstract class ChatWindow : Window
+{
+    protected PluginHost Host { get; }
+    private readonly Corner corner = new();
+    private IDisposable? font, theme;
+    private DateTime drawn;
+
+    protected ChatWindow(string name, PluginHost host, Vector2 size, Vector2 smallest)
+        : base(name, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse)
+    {
+        Host = host;
+        Size = size;
+        SizeCondition = ImGuiCond.FirstUseEver;
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = smallest, MaximumSize = new Vector2(4000) };
+        // A chat window stays put when Escape closes the game's own windows.
+        RespectCloseHotkey = false;
+    }
+
+    /// <summary>Really on screen, not only open: the game hides windows in cutscenes.</summary>
+    public bool Visible => IsOpen && DateTime.UtcNow - drawn < TimeSpan.FromSeconds(0.5);
+
+    public override void PreDraw()
+    {
+        font = Host.PushFont(Rp);
+        theme = Theme.Push(Host.Settings);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        corner.Before();
+    }
+
+    public override void Draw()
+    {
+        ImGui.PopStyleVar();
+        corner.After(true);
+        padded = false;
+        drawn = DateTime.UtcNow;
+        Content();
+        if (Typing || ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) Used = DateTime.UtcNow;
+    }
+
+    /// <summary>When it was last clicked or typed in.</summary>
+    public DateTime Used { get; private set; }
+    protected virtual bool Typing => false;
+
+    private bool padded = true;
+
+    protected abstract void Content();
+
+    /// <summary>Drawn in RP mode's own text size.</summary>
+    protected virtual bool Rp => false;
+
+    public override void PostDraw()
+    {
+        // When the window was not drawn, its padding is still waiting to be undone.
+        if (padded)
+        {
+            ImGui.PopStyleVar();
+            corner.After(false);
+        }
+
+        padded = true;
+        theme?.Dispose();
+        font?.Dispose();
+    }
+}
+
+public sealed class MainWindow(PluginHost host) : ChatWindow("ModernChat###ModernChatMain", host, new Vector2(480, 270), new Vector2(240, 120))
+{
+    public ChatView View { get; } = new(host);
+    protected override bool Typing => View.Typing;
+
+    public override void Update()
+    {
+        // Starts where the game's own chat is: the bottom left corner.
+        if (Position == null && ImGui.GetMainViewport().Size is { Y: > 400 } screen)
+        {
+            Position = new Vector2(12, screen.Y - 300 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale - 30);
+            PositionCondition = ImGuiCond.FirstUseEver;
+        }
+
+        const ImGuiWindowFlags locked = ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize;
+        Flags = Host.Settings.LockWindow ? Flags | locked : Flags & ~locked;
+    }
+
+    protected override void Content() => View.Draw();
+}
+
+/// <summary>Settings have a window of their own, so the chat can stay small and show each change.</summary>
+public sealed class SettingsWindow : ChatWindow
+{
+    public SettingsWindow(PluginHost host, ChatView view) : base("ModernChat settings###ModernChatSettings", host, new Vector2(440, 460), new Vector2(320, 240)) =>
+        Page = new SettingsPage(host, view, () => IsOpen = false);
+
+    public SettingsPage Page { get; }
+
+    protected override void Content() => Page.Draw();
+}
+
+/// <summary>One conversation in a window of its own.</summary>
+public sealed class PopoutWindow : ChatWindow
+{
+    private readonly ChatPane pane;
+    private readonly TabSettings? tab;
+    private readonly PlayerId? person;
+
+    public PopoutWindow(PluginHost host, TabSettings? tab, PlayerId? person) : base($"ModernChat###ModernChat-{person?.Key ?? tab!.Id}", host, new Vector2(340, 240), new Vector2(200, 110))
+    {
+        (this.tab, this.person) = (tab, person);
+        pane = new ChatPane(host, host.ShowPerson) { OnClose = () => IsOpen = false };
+        IsOpen = true;
+    }
+
+    private Conversation Conversation => person is { } player ? Host.Book.With(player) : Host.Book.Tab(tab!);
+
+    public bool Shows(Conversation conversation) => person != null ? conversation.With == person && !conversation.Rp : conversation.Id == tab!.Id;
+    public bool IsReading(Conversation conversation) => Visible && pane.AtBottom && Shows(conversation);
+
+    public override void Update()
+    {
+        if (tab != null && !Host.Settings.Tabs.Contains(tab)) IsOpen = false;
+    }
+
+    protected override void Content()
+    {
+        var conversation = Conversation;
+        if (pane.AtBottom) ChatBook.Read(conversation);
+        pane.Draw(conversation, tab, true);
+    }
+}
+
+/// <summary>RP mode: everything someone says and does, and the direct messages with them, in a larger window, with room to read and to write long posts.</summary>
+public sealed class RpWindow(PluginHost host) : ChatWindow("RP###ModernChatRp", host, new Vector2(720, 480), new Vector2(300, 200))
+{
+    public RpView View { get; } = new(host, host.ShowPerson);
+    protected override bool Rp => true;
+    protected override bool Typing => View.Composer.Active;
+
+    public override void Update()
+    {
+        View.Update();
+        if (View.IsEmpty) IsOpen = false;
+        if (Position != null || ImGui.GetMainViewport().Size is not { Y: > 400 } screen) return;
+        Position = screen * new Vector2(0.3f, 0.25f);
+        PositionCondition = ImGuiCond.FirstUseEver;
+    }
+
+    protected override void Content() => View.Draw();
+}
+
+/// <summary>Someone asks to turn on formatting. It waits in the middle of the screen until it is answered.</summary>
+public sealed class AskWindow : ChatWindow
+{
+    public AskWindow(PluginHost host, PlayerId player) : base($"ModernChat###ModernChat-ask-{player.Key}", host, new Vector2(300, 90), Vector2.One)
+    {
+        Player = player;
+        Size = null;
+        Flags |= ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing;
+        IsOpen = true;
+    }
+
+    public PlayerId Player { get; }
+
+    public override void Update()
+    {
+        if (Position != null) return;
+        var screen = ImGui.GetMainViewport();
+        Position = screen.Pos + screen.Size * new Vector2(0.4f, 0.3f);
+        PositionCondition = ImGuiCond.Appearing;
+    }
+
+    protected override void Content()
+    {
+        if (AskPanel.Draw(Host, Player) is not { } yes) return;
+        IsOpen = false;
+        if (yes) Host.Enable(Player);
+    }
+}

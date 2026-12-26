@@ -1,0 +1,495 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using ModernChat.Core;
+using ModernChat.Preview;
+using ModernChat.Ui;
+
+// Usage: dotnet run -- <text font.ttf> <icon font.ttf> <output folder>
+const int Width = 1040, Height = 1040;
+var output = args[2];
+Directory.CreateDirectory(output);
+var screen = new Screen(Width, Height, 34, args[0], args[1], Path.Combine(AppContext.BaseDirectory, "emoji.png"));
+var host = new FakeHost(screen);
+var view = new ChatView(host);
+var settings = new SettingsPage(host, view, () => { });
+var settingsOpen = false;
+var asking = false;
+RpView? rp = null;
+TabSettings? rpGroup = null;
+var corner = new Corner();
+var size = new Vector2(960, 540);
+host.Book.IsReading = c => rp != null ? rp.IsReading(c) : view.IsReading(c);
+host.RpClosed = (player, group) => rp?.Close(player, group);
+Story.Tell(host);
+
+void Shot(string name, Vector2? mouse = null, Action? before = null, bool click = false, int button = 0)
+{
+    var io = ImGui.GetIO();
+    before?.Invoke();
+    for (var i = 0; i < 6; i++)
+    {
+        io.AddMousePosEvent(mouse?.X ?? -1, mouse?.Y ?? -1);
+        if (click && i is 2 or 3) io.AddMouseButtonEvent(button, i == 2);
+        screen.Frame(() =>
+        {
+            using var theme = Theme.Push(host.Settings);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+            ImGui.SetNextWindowPos(new Vector2(40, 40));
+            ImGui.SetNextWindowSize(settingsOpen ? new Vector2(880, 920) : size);
+            corner.Before();
+            ImGui.Begin("ModernChat", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollWithMouse);
+            corner.After(true);
+            ImGui.PopStyleVar();
+            if (settingsOpen) settings.Draw();
+            else if (rp != null) rp.Draw();
+            else view.Draw();
+            ImGui.End();
+            if (!asking) return;
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+            ImGui.SetNextWindowPos(new Vector2(300, 150));
+            ImGui.Begin("Ask", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize);
+            ImGui.PopStyleVar();
+            if (AskPanel.Draw(host, Story.Aria) is { } yes) Console.WriteLine("  answered: " + yes);
+            ImGui.End();
+        });
+    }
+
+    // ONLY=some,shots leaves out the pictures of the others, which take most of the time.
+    if (Environment.GetEnvironmentVariable("ONLY") is not { } only || only.Split(',').Any(name.StartsWith)) screen.Save(Path.Combine(output, name + ".png"));
+    Console.WriteLine($"{name} {screen.Slowest:0.0} ms");
+    screen.Slowest = 0;
+}
+
+var dragged = 0;
+void Drag(float x)
+{
+    using var theme = Theme.Push(host.Settings);
+    ImGui.GetIO().AddMousePosEvent(x, 300);
+    if (dragged++ == 2) ImGui.GetIO().AddMouseButtonEvent(0, true);
+    ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+    ImGui.SetNextWindowPos(new Vector2(40, 40));
+    ImGui.SetNextWindowSize(size);
+    corner.Before();
+    ImGui.Begin("ModernChat", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollWithMouse);
+    corner.After(true);
+    ImGui.PopStyleVar();
+    view.Draw();
+    ImGui.End();
+}
+
+// As in the game, where windows can be resized from every edge and both lower corners.
+ImGui.GetIO().BackendFlags |= ImGuiBackendFlags.HasMouseCursors;
+ImGui.GetIO().ConfigWindowsResizeFromEdges = true;
+view.Show(host.Settings.Tabs[0]);
+Shot("general");
+Shot("gear", new Vector2(62, 558), click: true);
+Shot("hover", new Vector2(600, 400));
+// Right click, then the first entry: closes the tab.
+Shot("tab-menu", new Vector2(90, 135), click: true, button: 1);
+Shot("tab-closed", new Vector2(130, 160), click: true);
+Shot("recent", new Vector2(142, 558), click: true);
+Shot("recent-tab", new Vector2(200, 620), click: true);
+Shot("add", new Vector2(104, 558), click: true);
+Shot("add-2", new Vector2(160, 590), click: true);
+Shot("group-hover", new Vector2(193, 718));
+Shot("friend-picked", new Vector2(270, 793), click: true);
+view.Show(Story.Aria);
+Shot("dm");
+view.Show(host.Settings.Tabs[1]);
+Shot("party");
+foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History"])
+{
+    settingsOpen = true;
+    settings.Section = section;
+    Shot("settings-" + section.ToLowerInvariant());
+}
+
+settingsOpen = false;
+
+// The game's command key: opens the box empty, also when its slash comes late or repeats while held. The next one is typed.
+var io = ImGui.GetIO();
+view.Show(host.Settings.Tabs[0]);
+io.AddKeyEvent(ImGuiKey.Slash, true);
+view.Type();
+io.AddInputCharacter('/');
+Shot("slash");
+io.AddInputCharacter('/');
+Shot("keys");
+io.AddInputCharacter('/');
+Shot("slash-held");
+io.AddKeyEvent(ImGuiKey.Slash, false);
+for (var i = 0; i < 4; i++) Shot("keys");
+io.AddInputCharacter('/');
+io.AddInputCharacter('p');
+Shot("slash-p");
+void Enter()
+{
+    io.AddKeyEvent(ImGuiKey.Enter, true);
+    Shot("enter");
+    io.AddKeyEvent(ImGuiKey.Enter, false);
+    Shot("enter-up");
+}
+
+Enter();
+Console.WriteLine($"  tab sends to {host.Settings.Tabs[0].SendTo}, typing {io.WantTextInput}");
+foreach (var c in "on my way :par") io.AddInputCharacter(c);
+Shot("suggest");
+io.AddInputCharacter(' ');
+Enter();
+Console.WriteLine($"  after sending, typing {io.WantTextInput}");
+view.Type();
+Shot("again");
+Console.WriteLine($"  opened again, typing {io.WantTextInput}");
+for (var i = 0; i < 4; i++) Shot("keys");
+Enter();
+Console.WriteLine($"  empty enter, typing {io.WantTextInput}");
+void Keys(ImGuiKey key, bool shift = false)
+{
+    if (shift) io.AddKeyEvent(ImGuiKey.ModShift, true);
+    io.AddKeyEvent(key, true);
+    Shot("keys");
+    io.AddKeyEvent(key, false);
+    io.AddKeyEvent(ImGuiKey.ModShift, false);
+    Shot("keys");
+}
+
+void Type(string text)
+{
+    foreach (var c in text) io.AddInputCharacter(c);
+    Shot("keys");
+}
+
+view.Type();
+Shot("keys");
+Type("**Raid** tonight");
+Keys(ImGuiKey.Enter, true);
+Keys(ImGuiKey.Enter, true);
+Type("bring *food* :hea");
+Shot("lines");
+Keys(ImGuiKey.Tab);
+Enter();
+view.Type();
+Shot("keys");
+Keys(ImGuiKey.UpArrow);
+Shot("older");
+Keys(ImGuiKey.DownArrow);
+Type(string.Join(' ', Enumerable.Repeat("word", 150)));
+Shot("long");
+Enter();
+Story.Formatted(host);
+view.Show(host.Settings.Tabs[1]);
+// Going to someone's tab while writing: each tab keeps its own draft, and the box shows the right one.
+view.Type();
+Shot("keys");
+Type("draft ~ in the ~tab~");
+Shot("swap-start");
+view.Show(Story.Sol);
+Shot("keys");
+Type("for Sol");
+Shot("swap");
+view.Show(host.Settings.Tabs[1]);
+Shot("swap-back");
+view.Show(Story.Nell, false);
+Shot("swap-quiet");
+view.Show(host.Settings.Tabs[1]);
+Shot("keys");
+view.Type();
+Shot("swap-end");
+Keys(ImGuiKey.Enter);
+
+Shot("markdown");
+view.Show(host.Settings.Tabs[0]);
+Shot("emote");
+asking = true;
+Shot("ask", new Vector2(375, 288), click: true);
+asking = false;
+Shot("tab-check", new Vector2(90, 222), click: true, button: 1);
+Shot("tab-check-2", new Vector2(237, 320), click: true);
+view.Show(Story.Aria);
+Shot("name-check", new Vector2(330, 58), click: true, button: 1);
+Shot("name-check-2", new Vector2(440, 88), click: true);
+view.OpenCard(Story.Aria);
+Shot("card");
+Shot("closed", new Vector2(100, 500), click: true);
+Shot("picker", new Vector2(286, 552), click: true);
+Shot("picked", new Vector2(400, 340), click: true);
+view.OpenSearch(null);
+Shot("search");
+host.Settings.SetFont(12.75f);
+host.Book.Add(new ChatLine { Channel = Channel.System, Runs = [new("[Harbor]", Color: 0xF29BC4), new(" "), new("Welcome back. Your house is unlocked.", Color: 0x9FD9BE), new(" "), new("Dark on dark.", Color: 0x202060)] });
+view.Show(host.Settings.Tabs[0]);
+Shot("colors");
+foreach (var x in (float[])[287, 287, 287, 400, 460, 460])
+    screen.Frame(() => Drag(x));
+Shot("splitter", new Vector2(462, 300));
+ImGui.GetIO().AddMouseButtonEvent(0, false);
+Console.WriteLine("  tabs width: " + host.Settings.TabsWidth);
+host.Settings.TabsWidth = 124;
+view.OpenSearch(null);
+var bigger = size;
+size = new Vector2(960, 700);
+host.SetRpMode(Story.Aria, true);
+Story.Scene(host);
+rp = new RpView(host, _ => { });
+rp.Open(Story.Aria, null, true);
+rp.Composer.OpenFromKey();
+Shot("keys");
+Shot("keys");
+Type("*She leans on the railing and looks out over the harbor.* Do you ever wonder where all of these ships are going? ~ I used to count them, when I was small.");
+Shot("rp-wrap");
+Keys(ImGuiKey.Backspace);
+Shot("rp-wrap-2");
+Keys(ImGuiKey.Enter);
+Shot("rp-sent");
+Shot("rp-options", new Vector2(840, 58));
+Shot("rp-no-tell", new Vector2(552, 58), click: true);
+Shot("rp-no-tell", new Vector2(500, 400));
+Shot("rp-size", new Vector2(790, 58), click: true);
+Shot("rp-size", new Vector2(790, 360));
+Shot("rp-size-picked", new Vector2(790, 360), click: true);
+Shot("rp-size-picked", new Vector2(100, 300));
+Console.WriteLine("  RP size: " + host.Settings.RpFontSize);
+host.Settings.EditPerson(Story.Aria, p => p.RpHidden = RpLines.None);
+Shot("rp-add", new Vector2(850, 58), click: true);
+Shot("rp-add", new Vector2(870, 253));
+Shot("rp-add-pick", new Vector2(870, 253), click: true);
+rpGroup = host.Settings.Tabs.LastOrDefault(t => t.Group) ?? host.Settings.NewGroup([Story.Aria, Story.Bram]);
+rp.Open(null, rpGroup, true);
+Shot("rp-tabs");
+rp.Open(Story.Bram, null, false);
+Story.Say(host, Story.Aria, "Are you still there?");
+Shot("rp-tabs-unread", new Vector2(100, 58));
+Shot("rp-tabs-aria", new Vector2(100, 58), click: true);
+Shot("rp-tabs-menu", new Vector2(100, 134), click: true, button: 1);
+Shot("rp-tabs-close", new Vector2(130, 155), click: true);
+rp.Close(Story.Aria, null);
+rp.Close(Story.Bram, null);
+Shot("group");
+Shot("group-people", new Vector2(850, 58), click: true);
+Shot("group-people", new Vector2(700, 330));
+Shot("group-add", new Vector2(700, 330), click: true);
+Shot("group-close", new Vector2(100, 300), click: true);
+rpGroup.SendTo = Channel.Say;
+Shot("group-chip", new Vector2(64, 584), click: true);
+Shot("group-chip", new Vector2(500, 300));
+Shot("group-close", new Vector2(100, 300), click: true);
+rpGroup.SendTo = Channel.Tell;
+Shot("group-tell-empty");
+rp.Composer.OpenFromKey();
+Shot("keys");
+Shot("keys");
+Type("Meet at the *lighthouse* after sunset :wave:");
+Shot("group-tell");
+Keys(ImGuiKey.Enter);
+Shot("group-told");
+rp.Composer.OpenFromKey();
+Shot("keys");
+Shot("keys");
+Type("/em waves at **everyone** *slowly*");
+Shot("rp-italics");
+Keys(ImGuiKey.Enter);
+Shot("rp-italics-sent");
+rp = null;
+view.Show(rpGroup);
+Shot("group-main");
+Speller.Prepare();
+view.Composer.OpenFromKey();
+Shot("keys");
+Shot("keys");
+Type("I definately recieved it from Nell Ashdown, teh aetheryte is alot closer than you'd think. lol see you tommorow :wave: ");
+Shot("spelling");
+Shot("spelling");
+var bad = view.Composer.Spelling.Find("definately") ?? default;
+Shot("spelling-menu", bad, click: true, button: 1);
+Thread.Sleep(600);
+Shot("spelling-menu", bad);
+Shot("spelling-pick", bad + new Vector2(24, 30), click: true);
+Shot("spelling-pick");
+view.Composer.Text = "";
+size = new Vector2(620, 460);
+Shot("group-small");
+size = new Vector2(960, 700);
+host.Settings.Tabs.Remove(rpGroup);
+rpGroup = null;
+host.SetRpMode(Story.Aria, false);
+view.Show(Story.Aria);
+Shot("rp-button", new Vector2(888, 58));
+size = bigger;
+foreach (var back in (uint[])[0xF1E7D0, 0x2B161B, 0x6A5ACD])
+{
+    host.Settings.Background = back;
+    view.Show(host.Settings.Tabs[0]);
+    Shot($"back-{back:X}");
+}
+
+host.Settings.EditPerson(Story.Aria, p => p.Note = "Static healer, Tue and Thu. Likes maps on Fridays, hates being called before noon.\nBirthday in March!");
+view.OpenCard(Story.Aria);
+Shot("back-card");
+settingsOpen = true;
+settings.Section = "Look";
+Shot("back-settings");
+settingsOpen = false;
+host.Settings.Background = null;
+host.Settings.LightTheme = true;
+view.Show(host.Settings.Tabs[0]);
+Shot("light");
+host.Settings.LightTheme = false;
+host.Settings.StreamerMode = true;
+host.Settings.TabsWidth = 60;
+size = new Vector2(560, 300);
+Shot("small");
+
+public sealed class FakeHost(Screen screen) : IChatHost
+{
+    public ChatSettings Settings { get; } = new();
+    public ChatBook Book => field ??= new ChatBook(Settings);
+    public PlayerId? Me => Story.Me;
+    public Speller Speller => field ??= new Speller(Settings, () => Book.Names(Friends, Me));
+    public ImTextureID? EmojiSheet => screen.Emoji;
+
+    public IDisposable IconFont()
+    {
+        ImGui.PushFont(screen.IconFont);
+        return new Theme.Undo(ImGui.PopFont);
+    }
+
+    public void Send(string prefix, string text) => Console.WriteLine("  sent: " + string.Join(" | ", Settings.Lines(prefix, text)));
+    public void SendAll(TabSettings group, string text)
+    {
+        foreach (var (to, line) in Settings.Copies(group.Members().ToList(), text))
+        {
+            Console.WriteLine("  sent: " + line);
+            if (to != Story.Nell) Book.Add(new ChatLine { Channel = Channel.Tell, Player = Me, With = to, Own = true, Runs = [new(Outgoing.Body(line))] });
+        }
+
+        Book.Note(group, "Nell Ashdown didn't get your message. The game says: Message to Nell Ashdown could not be sent.");
+    }
+
+    public void Check(PlayerId player) => Send(Outgoing.Prefix(player), Handshake.Ask);
+    public void OpenLink(Run link) => Console.WriteLine("  link: " + link.Data);
+    public string Describe(Run link) => "Grade 8 Tincture of Mind\nClick to search your bags";
+    public void Invite(PlayerId player) { }
+    public void SetRpMode(PlayerId player, bool on)
+    {
+        Settings.EditPerson(player, p => p.RpMode = on);
+        if (!on) RpClosed(player, null);
+    }
+
+    public void SetRpMode(TabSettings group, bool on)
+    {
+        group.RpMode = on;
+        if (!on) RpClosed(null, group);
+    }
+
+    public Action<PlayerId?, TabSettings?> RpClosed { get; set; } = (_, _) => { };
+    public void StartGroup(IReadOnlyList<PlayerId> people)
+    {
+        var group = Settings.NewGroup(people);
+        group.RpMode = true;
+        Console.WriteLine("  group: " + string.Join(", ", group.People));
+    }
+
+    public void ChangeGroup(TabSettings group, PlayerId player, bool add)
+    {
+        if (add) Settings.AddTo(group, player);
+        else group.People.Remove(player.Key);
+        Book.ResetTab(group);
+        Console.WriteLine("  group now: " + string.Join(", ", group.People));
+    }
+
+    public void PlaySound(int sound) { }
+    public void Save() { }
+    public void PopOut(Conversation conversation) { }
+    public void Close() { }
+    public void ShowMain() { }
+    public void ShowSettings(TabSettings? tab = null) => Console.WriteLine("  settings opened");
+    public void SearchHistory(string text, PlayerId? only, Action<List<HistoryHit>> done) { }
+    public void DeleteHistory(PlayerId player) { }
+    public void DeleteChannels() { }
+    public bool? MarkKept => true;
+    public FriendList Friends { get; } = MakeFriends();
+
+    private static FriendList MakeFriends()
+    {
+        var list = new FriendList();
+        list.Offer([new(Story.Sol, true, 1), new(Story.Nell, true, 5), new(Story.Bram, false, 2), new(new("Ilse Marrow", "Siren"), false), new(new("Tomas Reed", "Gilgamesh"), false, 3),
+            new(new("Una Vale", "Siren"), true, 4), new(new("Perrin Holt", "Siren"), true, 6), new(new("Odd Lanter", "Siren"), true, 7)], true, DateTime.UtcNow);
+        return list;
+    }
+
+    public void OpenHistoryFolder() { }
+}
+
+/// <summary>Made-up people saying made-up things.</summary>
+public static class Story
+{
+    public static readonly PlayerId Me = new("Rowan Hale", "Gilgamesh"), Aria = new("Aria Starling", "Cactuar"), Nell = new("Nell Ashdown", "Gilgamesh"),
+        Bram = new("Bram Oakhollow", "Faerie"), Sol = new("Sol Merrin", "Gilgamesh"), Wren = new("Wren Tallow", "Jenova");
+
+    public static void Formatted(FakeHost host)
+    {
+        foreach (var (who, text) in ((PlayerId, string)[])[(Sol, "**Raid** at *8 sharp*, __do not__ be ~~late~~ ***very late***, macro is `/p ready`"),
+            (Nell, "Plan for tonight // - **first** turn 3 /// - then *maps*, if nobody is tired"), (Bram, "sounds good (*^_^*)")])
+            host.Book.Add(new ChatLine { Channel = Channel.Party, Player = who, Runs = Links.Find(text).ToArray() });
+        host.Book.Add(new ChatLine { Channel = Channel.Emote, Action = true, Player = Nell, Runs = [new("waves at **everyone** :wave:")] });
+    }
+
+    public static void Say(FakeHost host, PlayerId who, string text) => host.Book.Add(new ChatLine { Channel = Channel.Say, Player = who, Runs = Links.Find(text).ToArray() });
+
+    public static void Scene(FakeHost host)
+    {
+        void Line(Channel channel, PlayerId? who, string text, bool action = false) =>
+            host.Book.Add(new ChatLine { Channel = channel, Player = who, Own = who == Me, Action = action, Runs = Links.Find(text).ToArray() });
+        Line(Channel.Say, Aria, "You made it. I was starting to think the ferry had left without you.");
+        Line(Channel.Emote, Aria, "pushes off the railing and brushes the salt from her sleeves.", true);
+        Line(Channel.Say, Bram, "anyone selling a chair?");
+        Line(Channel.Emote, Me, "laughs, still out of breath.", true);
+        Line(Channel.Say, Me, "It nearly did.");
+        Line(Channel.Emote, null, "Aria Starling smiles at you.");
+    }
+
+    public static void Tell(FakeHost host)
+    {
+        var s = host.Settings;
+        s.EnsureDefaults();
+        s.FriendGroups[Story.Me.Key] = new() { [5] = "Raid team" };
+        s.Tabs.Add(new TabSettings { Name = "Raid night", Channels = [Channel.CrossLinkshell1, Channel.FreeCompany], SendTo = Channel.CrossLinkshell1, Alert = true });
+        s.EditPerson(Aria, p => { p.Pinned = true; p.Color = 0xF2A65E; p.Note = "Static healer, Tue and Thu"; p.Alert = AlertRule.Always; });
+        s.EditPerson(Wren, p => p.Alert = AlertRule.Never);
+        s.Keywords.Add("Rowan");
+        var at = DateTimeOffset.Now.Date.AddHours(-3);
+        void Line(Channel channel, PlayerId? who, string text, PlayerId? with = null, double wait = 1.5, string speaker = "", params Run[] runs)
+        {
+            at = at.AddMinutes(wait);
+            host.Book.Add(new ChatLine { Channel = channel, Player = who, With = with, Own = who == Me, Speaker = speaker, Time = at, Runs = runs.Length > 0 ? runs : Links.Find(text).ToArray() });
+        }
+
+        Line(Channel.Tell, Aria, "are we still doing the last turn tomorrow?", Aria);
+        Line(Channel.Tell, Me, "yes! same time", Aria);
+        at = DateTimeOffset.Now.Date.AddHours(20);
+        Line(Channel.System, null, "Welcome back to Gilgamesh.");
+        Line(Channel.Announcement, null, "Sol Merrin has logged in.");
+        Line(Channel.FreeCompany, Sol, "evening everyone :wave:");
+        Line(Channel.FreeCompany, Nell, "hi Sol! maps later?");
+        Line(Channel.CrossLinkshell1, Bram, "strat for tonight: https://example.com/raid/turn-4-positions");
+        Line(Channel.Tell, Wren, "selling the chair you wanted", Wren);
+        Line(Channel.Tell, Aria, "ok I finally finished my crafted set", Aria);
+        Line(Channel.Tell, Aria, "", Aria, 0.5, "", new Run("look at this: "), new Run("Grade 8 Tincture of Mind", LinkKind.Item, "1"), new Run(" x30, brought enough for the whole party so nobody has an excuse"));
+        Line(Channel.Tell, Me, "you are the best \U0001F60D", Aria);
+        Line(Channel.Tell, Aria, Reactions.Write("heart", "you are the best \U0001F60D", false), Aria, 0.2);
+        Line(Channel.Tell, Me, Reactions.Write("tada", "ok I finally finished my crafted set", false), Aria, 0.2);
+        Line(Channel.Tell, Aria, "see you at 8 :)", Aria);
+        Line(Channel.Party, Nell, "ready when you are");
+        Line(Channel.Party, Nell, "food is down", wait: 0.3);
+        Line(Channel.Party, Me, "pulling in 10");
+        Line(Channel.Loot, null, "", null, 1, "", new Run("You obtain a "), new Run("Weathered Shoes", LinkKind.Item, "2"), new Run("."));
+        Line(Channel.Party, Bram, ":tada::tada::tada:");
+        Line(Channel.Party, Sol, "gg all, great run");
+        Line(Channel.Party, Bram, Reactions.Write("+1", "gg all, great run", false), wait: 0.2);
+        Line(Channel.Party, Me, Reactions.Write("+1", "gg all, great run", false), wait: 0.2);
+        Line(Channel.Emote, Nell, "Nell Ashdown cheers you on!");
+        Line(Channel.FreeCompany, Sol, "Rowan, bring your gathering gear for the maps please, the last three were all in the snow and I had no feather left");
+        Line(Channel.Tell, Aria, "running 5 minutes late, sorry!", Aria);
+        Line(Channel.Tell, Sol, "thanks for the invite :heart:", Sol);
+    }
+}

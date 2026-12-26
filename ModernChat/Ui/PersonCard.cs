@@ -1,0 +1,185 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using ModernChat.Core;
+
+namespace ModernChat.Ui;
+
+/// <summary>The pop-up for one player: message them, their color, alerts, nickname and note.</summary>
+public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
+{
+    private static readonly SoftWrap NoteWrap = new();
+    private static readonly ImGui.ImGuiInputTextCallbackDelegate OnNote = (scoped ref ImGuiInputTextCallbackData data) =>
+    {
+        WrapBox.Fit(NoteWrap, ref data, noteWidth);
+        return 0;
+    };
+
+    private static PlayerId? noteOf;
+    private static string noteText = "", noteShown = "";
+    private static float noteWidth;
+    private static bool noteActive;
+
+    private PlayerId player;
+    private bool open;
+
+    public void Open(PlayerId who) => (player, open) = (who, true);
+
+    public void Draw()
+    {
+        if (open) ImGui.OpenPopup("##person");
+        open = false;
+        ImGui.SetNextWindowSize(new Vector2(Theme.Px(320), 0));
+        if (!ImGui.BeginPopup("##person")) return;
+
+        var s = host.Settings;
+        var color = Names.Color(s, player, Channel.Tell);
+        var at = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        var name = Names.Display(s, player);
+        Theme.DrawText(draw, at, Theme.Px(16), Theme.Col(color), name);
+        var full = s.StreamerMode ? "" : name == player.Name ? player.World : player.Key;
+        Theme.DrawText(draw, at + new Vector2(Theme.TextWidth(name, Theme.Px(16)) + Theme.Px(6), Theme.Px(2)), Theme.Px(13), Theme.Col(Theme.Muted), full);
+        ImGui.Dummy(new Vector2(0, Theme.Px(17)));
+
+        if (player != host.Me)
+        {
+            if (Theme.PrimaryButton("Message"))
+            {
+                message(player);
+                ImGui.CloseCurrentPopup();
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Invite")) host.Invite(player);
+        }
+
+        ImGui.Separator();
+        DrawOptions(host, player);
+        ImGui.EndPopup();
+    }
+
+    /// <summary>The line in right-click menus that asks someone to turn on formatting.</summary>
+    public static void CheckItem(IChatHost host, PlayerId player)
+    {
+        if (player == host.Me) return;
+        if (host.Settings.Confirmed.Contains(player.Key)) ImGui.TextDisabled("ModernChat is enabled");
+        else if (ImGui.Selectable("Check for ModernChat")) host.Check(player);
+        else if (ImGui.IsItemHovered()) Theme.Tip($"Sends them \"{Handshake.Ask}\"\nWith ModernChat, they are asked to enable it with you.");
+    }
+
+    /// <summary>The settings for one player, also shown on the People page.</summary>
+    public static void DrawOptions(IChatHost host, PlayerId player)
+    {
+        var s = host.Settings;
+        var person = s.Person(player) ?? new PersonSettings();
+        void Edit(Action<PersonSettings> edit)
+        {
+            s.EditPerson(player, edit);
+            host.Save();
+        }
+
+        var label = Theme.Px(68);
+        void Row(string text)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled(text);
+            ImGui.SameLine(label + ImGui.GetStyle().WindowPadding.X);
+            ImGui.SetNextItemWidth(-1);
+        }
+
+        ImGui.PushID(player.Key);
+        Row("Color");
+        var current = Theme.Vec(Names.Color(s, player, Channel.Tell));
+        var rgb = new Vector3(current.X, current.Y, current.Z);
+        if (ImGui.ColorEdit3("##color", ref rgb, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel)) s.EditPerson(player, p => p.Color = Theme.FromVec(rgb));
+        if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        foreach (var swatch in (uint[])[0xF28B82, 0xF5B971, 0xE6D36F, 0x86D49A, 0x6CCBD9, 0x86B4F7, 0xF29BC4])
+        {
+            ImGui.SameLine(0, Theme.Px(3));
+            if (ImGui.ColorButton($"##{swatch:X}", Theme.Vec(swatch), ImGuiColorEditFlags.NoTooltip, new Vector2(Theme.Px(17), ImGui.GetFrameHeight()))) Edit(p => p.Color = swatch);
+        }
+
+        if (person.Color != null)
+        {
+            ImGui.SameLine(0, Theme.Px(6));
+            if (ImGui.SmallButton("Auto")) Edit(p => p.Color = null);
+        }
+
+        Row("Alerts");
+        var names = new[] { "Usual rules", "Always alert me", "Never alert me" };
+        if (ImGui.BeginCombo("##alerts", names[(int)person.Alert]))
+        {
+            for (var i = 0; i < names.Length; i++)
+                if (ImGui.Selectable(names[i], (int)person.Alert == i))
+                {
+                    var rule = (AlertRule)i;
+                    Edit(p => p.Alert = rule);
+                }
+
+            ImGui.EndCombo();
+        }
+
+        if (person.Alert != AlertRule.Never)
+        {
+            Row("Sound");
+            if (SoundCombo(host, "##sound", person.Sound, true) is { } sound) Edit(p => p.Sound = sound);
+        }
+
+        Row("Sends");
+        var formats = new[] { s.HasModernChat(player) ? "Formatted (automatic)" : "Plain text (automatic)", "Always formatted", "Always plain text" };
+        if (ImGui.BeginCombo("##format", formats[(int)person.Format]))
+        {
+            for (var i = 0; i < formats.Length; i++)
+                if (ImGui.Selectable(i == 0 ? "Automatic" : formats[i], (int)person.Format == i))
+                {
+                    var rule = (FormatRule)i;
+                    Edit(p => p.Format = rule);
+                }
+
+            ImGui.EndCombo();
+        }
+
+        Row("Nickname");
+        var nickname = person.Nickname;
+        if (ImGui.InputTextWithHint("##nickname", "Only you see this", ref nickname, 40)) s.EditPerson(player, p => p.Nickname = nickname);
+        if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        Row("Note");
+        // One box is in use at a time, so they share what remembers its wraps.
+        if (noteOf != player || person.Note != noteText)
+        {
+            (noteOf, noteText, noteShown) = (player, person.Note, person.Note);
+            NoteWrap.Reset();
+        }
+
+        var box = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetTextLineHeight() * 8 + ImGui.GetStyle().FramePadding.Y * 2);
+        noteWidth = box.X - ImGui.GetStyle().FramePadding.X * 2 - ImGui.GetStyle().ScrollbarSize;
+        if (!noteActive) noteShown = WrapBox.Fit(NoteWrap, noteShown, 0, noteWidth).Text;
+        var corner = ImGui.GetCursorScreenPos();
+        if (ImGui.InputTextMultiline("##note", ref noteShown, 4000, box, ImGuiInputTextFlags.CallbackAlways, OnNote))
+        {
+            noteText = NoteWrap.Plain(noteShown);
+            s.EditPerson(player, p => p.Note = noteText);
+        }
+
+        noteActive = ImGui.IsItemActive();
+        if (noteShown.Length == 0) ImGui.GetWindowDrawList().AddText(corner + ImGui.GetStyle().FramePadding, Theme.Col(Theme.Muted), "Only you see this");
+        if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        ImGui.PopID();
+    }
+
+    /// <summary>Picks one of the game's 16 chat sounds and plays it. Null when nothing was picked.</summary>
+    public static int? SoundCombo(IChatHost host, string id, int current, bool canUseUsual)
+    {
+        int? picked = null;
+        if (!ImGui.BeginCombo(id, current == 0 ? "Usual sound" : $"Sound {current}")) return null;
+        for (var i = canUseUsual ? 0 : 1; i <= 16; i++)
+            if (ImGui.Selectable(i == 0 ? "Usual sound" : $"Sound {i}", i == current))
+            {
+                picked = i;
+                host.PlaySound(i == 0 ? host.Settings.Sound : i);
+            }
+
+        ImGui.EndCombo();
+        return picked;
+    }
+}

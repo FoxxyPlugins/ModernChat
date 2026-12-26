@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Draws the plugin's real screens without the game, for pictures and to catch drawing errors. See README. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>14.0</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>CA1416</NoWarn>
+    <RootNamespace>ModernChat.Preview</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../ModernChat/Ui/*.cs" LinkBase="Ui" />
+    <ProjectReference Include="../../ModernChat.Core/ModernChat.Core.csproj" />
+    <Reference Include="$(DALAMUD_HOME)/Dalamud.Bindings.ImGui.dll" />
+    <Reference Include="$(DALAMUD_HOME)/HexaGen.Runtime.dll" />
+    <None Include="../../ModernChat/Data/emoji.png" CopyToOutputDirectory="PreserveNewest" Link="emoji.png" />
+    <None Include="cimgui.so" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

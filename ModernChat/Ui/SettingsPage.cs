@@ -1,0 +1,460 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using ModernChat.Core;
+
+namespace ModernChat.Ui;
+
+public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
+{
+    private static readonly string[] Sections = ["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History"];
+    private TabSettings? editing;
+    private string newKeyword = "";
+    private string newPerson = "";
+    private PlayerId? openPerson;
+    private PlayerId? deleting;
+    private bool deletingChannels;
+
+    public string Section { get; set; } = "Window";
+
+    public void EditTab(TabSettings tab) => (editing, Section) = (tab, "Tabs");
+
+    public void Draw()
+    {
+        ChatView.PageHeader(host, "ModernChat settings", Icons.Close, "Close settings", close, right: true);
+        var start = ImGui.GetCursorScreenPos();
+        ImGui.SetCursorScreenPos(start + new Vector2(Theme.Px(6), Theme.Px(5)));
+        foreach (var name in Sections)
+        {
+            var on = Section == name;
+            ImGui.PushStyleColor(ImGuiCol.Button, on ? Theme.Vec(Theme.Accent, 0.18f) : Vector4.Zero);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(on ? Theme.Accent : Theme.Muted));
+            if (ImGui.Button(name)) Section = name;
+            ImGui.PopStyleColor(2);
+            ImGui.SameLine(0, 1);
+        }
+
+        ImGui.NewLine();
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Theme.Px(10), Theme.Px(4)));
+        ImGui.BeginChild("##section" + Section, Vector2.Zero, false, ImGuiWindowFlags.AlwaysUseWindowPadding);
+        ImGui.PopStyleVar();
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1);
+        switch (Section)
+        {
+            case "Window": Window(); break;
+            case "Tabs": Tabs(); break;
+            case "Look": Look(); break;
+            case "Sending": Sending(); break;
+            case "Names": NamesSection(); break;
+            case "Alerts": AlertsSection(); break;
+            case "People": People(); break;
+            case "History": HistorySection(); break;
+        }
+
+        ImGui.PopStyleVar();
+
+        ImGui.EndChild();
+    }
+
+    private void Toggle(string label, bool value, Action<bool> set, string? help = null)
+    {
+        if (ImGui.Checkbox(label, ref value))
+        {
+            set(value);
+            host.Save();
+        }
+
+        if (help == null) return;
+        ImGui.Indent(ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X);
+        Help(help);
+        ImGui.Unindent(ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X);
+    }
+
+    private static void Help(string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Theme.Muted));
+        ImGui.PushTextWrapPos(0);
+        ImGui.TextUnformatted(text);
+        ImGui.PopTextWrapPos();
+        ImGui.PopStyleColor();
+    }
+
+    private static void Title(string text)
+    {
+        ImGui.Dummy(new Vector2(0, Theme.Px(4)));
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Theme.Accent));
+        ImGui.TextUnformatted(text);
+        ImGui.PopStyleColor();
+    }
+
+    private void Window()
+    {
+        var s = host.Settings;
+        Title("The game's chat window");
+        Toggle("Use ModernChat instead of it", s.ReplaceGameChat, x => s.ReplaceGameChat = x,
+            "The game's chat is hidden while ModernChat is open, and / moves to the chat line here. Press it again to start a command. Enter only sends. Close ModernChat and the game's chat is back.");
+        Toggle("Stay up in cutscenes and group pose", s.ShowInCutscenes, x => s.ShowInCutscenes = x);
+        Title("Typing");
+        Toggle("Keep typing after sending", s.KeepTyping, x => s.KeepTyping = x, "Otherwise the keyboard goes back to your character. Enter in an empty box does the same.");
+        Title("Window");
+        Toggle("Lock its place and size", s.LockWindow, x => s.LockWindow = x);
+    }
+
+    private void Tabs()
+    {
+        var s = host.Settings;
+        if (editing == null || !s.Tabs.Contains(editing)) editing = s.Tabs[0];
+        Help("A tab can mix any channels. Direct messages always get their own place in the sidebar too.");
+        foreach (var tab in s.Tabs.ToList())
+        {
+            ImGui.PushID(tab.Id);
+            var on = tab == editing;
+            if (on) ImGui.PushStyleColor(ImGuiCol.Button, Theme.Vec(Theme.Accent, 0.3f));
+            if (ImGui.Button(tab.Name.Length > 0 ? tab.Name : "(no name)")) editing = tab;
+            if (on) ImGui.PopStyleColor();
+            ImGui.PopID();
+            ImGui.SameLine(0, Theme.Px(5));
+            if (ImGui.GetContentRegionAvail().X < Theme.Px(110)) ImGui.NewLine();
+        }
+
+        if (ImGui.Button("+ New tab"))
+        {
+            editing = new TabSettings { Channels = [Channel.FreeCompany], SendTo = Channel.FreeCompany };
+            s.Tabs.Add(editing);
+            host.Save();
+        }
+
+        var edit = editing;
+        ImGui.Separator();
+        ImGui.PushID(edit.Id);
+        var name = edit.Name;
+        ImGui.SetNextItemWidth(Theme.Px(220));
+        if (ImGui.InputText("Name", ref name, 30)) edit.Name = name;
+        if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        ImGui.SetNextItemWidth(Theme.Px(220));
+        if (ImGui.BeginCombo("Typing here sends to", edit.SendTo.Info().Name))
+        {
+            foreach (var channel in Channels.Sendable)
+                if (ImGui.Selectable(channel.Name, channel.Channel == edit.SendTo))
+                {
+                    edit.SendTo = channel.Channel;
+                    host.Save();
+                }
+
+            ImGui.EndCombo();
+        }
+
+        ImGui.BeginDisabled(!edit.Closed && s.Tabs.Count(t => !t.Closed) == 1);
+        Toggle("Show in the sidebar", !edit.Closed, v => edit.Closed = !v);
+        ImGui.EndDisabled();
+        Toggle("Alert me for every message here", edit.Alert, v => edit.Alert = v);
+        Toggle("Count unread messages", edit.ShowUnread, v => edit.ShowUnread = v);
+
+        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Display(s, p)))} and your own. Change who is in it at the top of the chat.");
+
+        var index = s.Tabs.IndexOf(edit);
+        ImGui.BeginDisabled(index == 0);
+        if (ImGui.Button("Move up")) Move(index, -1);
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        ImGui.BeginDisabled(index == s.Tabs.Count - 1);
+        if (ImGui.Button("Move down")) Move(index, 1);
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        ImGui.BeginDisabled(s.Tabs.Count == 1);
+        if (ImGui.Button("Delete tab"))
+        {
+            s.Tabs.Remove(edit);
+            host.Book.ResetTab(edit);
+            host.Save();
+        }
+
+        ImGui.EndDisabled();
+
+        foreach (var (group, title) in ((ChannelGroup, string)[])[(ChannelGroup.Chat, "Chat"), (ChannelGroup.Linkshells, "Linkshells"), (ChannelGroup.CrossLinkshells, "Cross-world linkshells"), (ChannelGroup.Game, "From the game")])
+        {
+            Title(title);
+            ImGui.SameLine();
+            ImGui.PushID(title);
+            var all = Channels.All.Where(c => c.Group == group).ToList();
+            var full = all.All(c => edit.Channels.Contains(c.Channel));
+            if (ImGui.SmallButton(full ? "None" : "All"))
+            {
+                foreach (var channel in all)
+                    if (full) edit.Channels.Remove(channel.Channel);
+                    else edit.Channels.Add(channel.Channel);
+                Changed(edit);
+            }
+
+            var columns = Math.Max(1, (int)(ImGui.GetContentRegionAvail().X / Theme.Px(195)));
+            if (ImGui.BeginTable("##channels", columns))
+            {
+                foreach (var channel in all)
+                {
+                    ImGui.TableNextColumn();
+                    var on = edit.Channels.Contains(channel.Channel);
+                    if (!ImGui.Checkbox(channel.Name, ref on)) continue;
+                    if (on) edit.Channels.Add(channel.Channel);
+                    else edit.Channels.Remove(channel.Channel);
+                    Changed(edit);
+                }
+
+                ImGui.EndTable();
+            }
+
+            ImGui.PopID();
+        }
+
+        ImGui.PopID();
+    }
+
+    private void Changed(TabSettings tab)
+    {
+        host.Book.ResetTab(tab);
+        host.Save();
+    }
+
+    private void Move(int index, int by)
+    {
+        var tabs = host.Settings.Tabs;
+        (tabs[index], tabs[index + by]) = (tabs[index + by], tabs[index]);
+        host.Save();
+    }
+
+    private void FontSize(string label, int size, Action<int> set)
+    {
+        ImGui.SetNextItemWidth(Theme.Px(100));
+        // Typed sizes count when done, or "14" would first be 1.
+        if (ImGui.InputInt(label, ref size, 1, 0, "%d", ImGuiInputTextFlags.EnterReturnsTrue) || ImGui.IsItemDeactivatedAfterEdit())
+            Set(() => set(Math.Clamp(size, ChatSettings.SmallestFont, ChatSettings.LargestFont)));
+    }
+
+    private void Look()
+    {
+        var s = host.Settings;
+        Title("Theme");
+        if (ImGui.RadioButton("Dark", s is { LightTheme: false, Background: null })) Set(() => (s.LightTheme, s.Background) = (false, null));
+        ImGui.SameLine();
+        if (ImGui.RadioButton("Light", s is { LightTheme: true, Background: null })) Set(() => (s.LightTheme, s.Background) = (true, null));
+        foreach (var back in (uint[])[0x161A1F, 0x141B2E, 0x211830, 0x13221B, 0x2B161B, 0x2A2018, 0xF1E7D0])
+        {
+            if (ImGui.ColorButton($"##back{back:X}", Theme.Vec(back), ImGuiColorEditFlags.NoTooltip, new Vector2(Theme.Px(25), Theme.Px(24)))) Set(() => s.Background = back);
+            ImGui.SameLine(0, Theme.Px(5));
+        }
+
+        var b = Theme.Vec(Theme.Back);
+        var color = new Vector3(b.X, b.Y, b.Z);
+        if (ImGui.ColorEdit3("Background color", ref color, ImGuiColorEditFlags.NoInputs)) s.Background = Theme.FromVec(color);
+        if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        foreach (var accent in (uint[])[ChatSettings.DefaultAccent, 0x7FB7F0, 0x7CCB9A, 0xE5B567, 0xEE8D6B, 0xEB87A9])
+        {
+            if (ImGui.ColorButton($"##{accent:X}", Theme.Vec(accent), ImGuiColorEditFlags.NoTooltip, new Vector2(Theme.Px(30), Theme.Px(24)))) Set(() => s.Accent = accent);
+            ImGui.SameLine(0, Theme.Px(5));
+        }
+
+        var v = Theme.Vec(s.Accent);
+        var rgb = new Vector3(v.X, v.Y, v.Z);
+        if (ImGui.ColorEdit3("Accent color", ref rgb, ImGuiColorEditFlags.NoInputs)) s.Accent = Theme.FromVec(rgb);
+        if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        ImGui.SetNextItemWidth(Theme.Px(220));
+        var opacity = s.Opacity * 100;
+        if (ImGui.SliderFloat("Background opacity", ref opacity, 30, 100, "%.0f%%")) s.Opacity = opacity / 100;
+        if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
+        FontSize("Font size", s.FontSize, x => s.FontSize = x);
+        FontSize("Font size in RP mode", s.RpFontSize, x => s.RpFontSize = x);
+
+        Title("Messages");
+        Toggle("Show the time", s.ShowTimestamps, x => s.ShowTimestamps = x);
+        Toggle("24-hour clock", s.Clock24, x => s.Clock24 = x);
+        Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
+        Toggle("Show Markdown", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
+        Toggle("Show messages that are only emoji larger", s.BigEmoji, x => s.BigEmoji = x);
+        Help("Emoji pictures: Twemoji, CC BY 4.0.");
+    }
+
+    private void Sending()
+    {
+        var s = host.Settings;
+        Title("People without ModernChat");
+        Help("They get plain text: no Markdown, no line breaks, and only emoji the game can show. Direct messages switch to full formatting once the other person writes back from ModernChat.");
+        Toggle("Let other ModernChat users recognize me", s.SendMark, x => s.SendMark = x,
+            "Makes one gap between two words in your direct messages a little wider. Without it, others keep sending you plain text."
+            + host.MarkKept switch { true => "\nThe game kept it in your last message.", false => "\nThe game took it out of your last message. Right-click a name and use Check for ModernChat instead.", null => "" });
+        Toggle("Full formatting in party and other shared channels", s.FormatInGroups, x => s.FormatInGroups = x, "For groups where everyone has ModernChat. Say, yell and shout always stay plain.");
+
+        Title("Spelling");
+        Toggle("Underline misspelled words", s.SpellCheck, x => s.SpellCheck = x, "English only. Right-click an underlined word for better ones, or to add it to your dictionary. Checked on your PC, nothing is sent anywhere.");
+        if (s.Words.Count == 0) return;
+        ImGui.TextUnformatted("My dictionary");
+        foreach (var word in s.Words.ToList())
+        {
+            if (ImGui.Button($"{word}  x##{word}")) Set(() => s.Words.Remove(word));
+            ImGui.SameLine(0, Theme.Px(5));
+            if (ImGui.GetContentRegionAvail().X < Theme.Px(100)) ImGui.NewLine();
+        }
+
+        ImGui.NewLine();
+        Help("Word list: SCOWL, © Kevin Atkinson and others. Its license is in words-license.txt.");
+    }
+
+    private void Set(Action change)
+    {
+        change();
+        host.Save();
+    }
+
+    private void NamesSection()
+    {
+        var s = host.Settings;
+        Title("Name colors");
+        if (ImGui.RadioButton("A random color for each person", s.NameColors == NameColorMode.Random)) Set(() => s.NameColors = NameColorMode.Random);
+        if (s.NameColors == NameColorMode.Random)
+        {
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Shuffle")) Set(() => s.ColorSeed++);
+        }
+
+        if (ImGui.RadioButton("The channel's color", s.NameColors == NameColorMode.Channel)) Set(() => s.NameColors = NameColorMode.Channel);
+        Help("Click anyone's name in chat to pick a color just for them. That one always wins.");
+
+        Title("How names look");
+        foreach (var (style, label) in ((NameStyle, string)[])[(NameStyle.Full, "Full name"), (NameStyle.First, "First name"), (NameStyle.Initials, "Initials")])
+        {
+            if (ImGui.RadioButton(label, s.NameStyle == style)) Set(() => s.NameStyle = style);
+            ImGui.SameLine();
+        }
+
+        ImGui.NewLine();
+        Toggle("Show the home world", s.ShowWorld, x => s.ShowWorld = x);
+        Toggle("Streamer mode", s.StreamerMode, x => s.StreamerMode = x, "Shows every name as initials, nicknames and alert pop-ups included. Names inside messages are not changed.");
+    }
+
+    private void AlertsSection()
+    {
+        var s = host.Settings;
+        Title("Alert me about");
+        Toggle("Every direct message", s.AlertOnDirectMessages, x => s.AlertOnDirectMessages = x);
+        Help("For certain people only: turn this off, then click their name and choose \"Always alert me\". Tabs have their own bell too.");
+        ImGui.TextUnformatted("Words, such as your name");
+        ImGui.SetNextItemWidth(Theme.Px(220));
+        var add = ImGui.InputTextWithHint("##keyword", "Add a word", ref newKeyword, 40, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.SameLine();
+        if ((ImGui.Button("Add") || add) && newKeyword.Trim().Length > 0)
+        {
+            if (!s.Keywords.Contains(newKeyword.Trim(), StringComparer.OrdinalIgnoreCase)) s.Keywords.Add(newKeyword.Trim());
+            newKeyword = "";
+            host.Save();
+        }
+
+        foreach (var word in s.Keywords.ToList())
+        {
+            if (ImGui.Button($"{word}  x##{word}")) Set(() => s.Keywords.Remove(word));
+            ImGui.SameLine(0, Theme.Px(5));
+            if (ImGui.GetContentRegionAvail().X < Theme.Px(100)) ImGui.NewLine();
+        }
+
+        if (s.Keywords.Count > 0) ImGui.NewLine();
+
+        Title("How");
+        Toggle("Play a sound", s.AlertSound, x => s.AlertSound = x);
+        if (s.AlertSound)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(Theme.Px(130));
+            if (PersonCard.SoundCombo(host, "##sound", s.Sound, false) is { } sound) Set(() => s.Sound = sound);
+        }
+
+        Toggle("Show a pop-up", s.AlertPopup, x => s.AlertPopup = x);
+        Toggle("Flash the taskbar when the game is in the background", s.AlertFlash, x => s.AlertFlash = x);
+        Toggle("Open ModernChat when a direct message arrives", s.OpenOnDirectMessage, x => s.OpenOnDirectMessage = x);
+        Toggle("Stay quiet in combat", s.QuietInCombat, x => s.QuietInCombat = x, "People set to \"Always alert me\" still come through.");
+    }
+
+    private void People()
+    {
+        var s = host.Settings;
+        Help("Everyone you gave a color, alert, nickname or note.");
+        ImGui.SetNextItemWidth(Theme.Px(240));
+        ImGui.InputTextWithHint("##person", "First Last@World", ref newPerson, 60);
+        ImGui.SameLine();
+        var typed = PlayerId.Parse(newPerson);
+        ImGui.BeginDisabled(typed == null);
+        if (ImGui.Button("Add") && typed is { } added)
+        {
+            openPerson = added;
+            newPerson = "";
+        }
+
+        ImGui.EndDisabled();
+        var list = s.People.Where(p => p.Value is not { Closed: true } || p.Value.Color != null || p.Value.Alert != 0 || p.Value.Nickname.Length + p.Value.Note.Length > 0)
+            .Select(p => PlayerId.Parse(p.Key)).OfType<PlayerId>().ToList();
+        if (openPerson is { } extra && !list.Contains(extra)) list.Insert(0, extra);
+        foreach (var player in list)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Names.Color(s, player, Channel.Tell)));
+            var open = ImGui.Selectable($"{Names.Display(s, player)}##{player.Key}", openPerson == player);
+            ImGui.PopStyleColor();
+            if (open) openPerson = openPerson == player ? null : player;
+            if (openPerson != player) continue;
+            ImGui.Indent(Theme.Px(12));
+            PersonCard.DrawOptions(host, player);
+            ImGui.Unindent(Theme.Px(12));
+            ImGui.Separator();
+        }
+    }
+
+    private void HistorySection()
+    {
+        var s = host.Settings;
+        Title("Saved on this PC");
+        Toggle("Direct messages", s.SaveHistory, x => s.SaveHistory = x, "Everything, in one text file for each person.");
+        Toggle("Channels", s.SaveChannels, x => s.SaveChannels = x, "The last 500 messages of each, in one text file for each channel. Say and emotes of people you used RP mode with stay longer. They are back in your tabs when you log in.");
+        Help("The files stay on your computer and are never uploaded.");
+        if (ImGui.Button("Open the folder")) host.OpenHistoryFolder();
+        ImGui.SameLine();
+        if (ImGui.Button("Search")) {
+            view.OpenSearch(null);
+            host.ShowMain();
+        }
+
+        Title("Delete saved channels");
+        if (deletingChannels)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Button, Theme.Vec(Theme.Danger));
+            if (ImGui.Button("Delete for good##channels"))
+            {
+                host.DeleteChannels();
+                deletingChannels = false;
+            }
+
+            ImGui.PopStyleColor();
+            ImGui.SameLine();
+            if (ImGui.Button("Keep##channels")) deletingChannels = false;
+        }
+        else if (ImGui.Button("Delete all channels")) deletingChannels = true;
+
+        Title("Delete someone's history");
+        foreach (var conversation in host.Book.Direct.OrderBy(c => c.With!.Value.Name).ToList())
+        {
+            var player = conversation.With!.Value;
+            ImGui.PushID(player.Key);
+            if (deleting == player)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Button, Theme.Vec(Theme.Danger));
+                if (ImGui.Button("Delete for good"))
+                {
+                    host.DeleteHistory(player);
+                    deleting = null;
+                }
+
+                ImGui.PopStyleColor();
+                ImGui.SameLine();
+                if (ImGui.Button("Keep")) deleting = null;
+            }
+            else if (ImGui.Button("Delete")) deleting = player;
+
+            ImGui.SameLine();
+            ImGui.TextUnformatted(Names.Display(s, player));
+            ImGui.PopID();
+        }
+    }
+}

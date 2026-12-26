@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      DALAMUD_HOME: ${{ github.workspace }}/.dalamud
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Download Dalamud reference assemblies
+        run: |
+          mkdir -p "$DALAMUD_HOME"
+          curl -sSfL -o dalamud.zip https://raw.githubusercontent.com/goatcorp/dalamud-distrib/main/latest.zip
+          unzip -q dalamud.zip -d "$DALAMUD_HOME"
+
+      - name: Test and build
+        run: |
+          dotnet test --project ModernChat.Core.Tests/ModernChat.Core.Tests.csproj -c Release
+          dotnet build ModernChat/ModernChat.csproj -c Release
+
+      - name: Check that the tag, the plugin and repo.json have the same version
+        run: |
+          built=$(jq -r .AssemblyVersion ModernChat/bin/Release/ModernChat/ModernChat.json)
+          listed=$(jq -r '.[0].AssemblyVersion' repo.json)
+          test "$built" = "$listed" && test "v${built%.0}" = "$GITHUB_REF_NAME"
+
+      - name: Publish
+        run: gh release create "$GITHUB_REF_NAME" ModernChat/bin/Release/ModernChat/latest.zip --title "ModernChat ${GITHUB_REF_NAME#v}" --generate-notes

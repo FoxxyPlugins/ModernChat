@@ -33,4 +33,4 @@ Words for the spelling checker are from [SCOWL](http://wordlist.aspell.net/), ©
 
 The default font is [Inter](https://github.com/rsms/inter), © The Inter Project Authors, SIL Open Font License 1.1; see `ModernChat/Data/Inter-license.txt`.
 
-Inspired by XIV Instant Messenger; none of its code is used.
+Inspired by XIV Instant Messenger and Chat2; none of its code was used, everything is all original. Group Chat and server side control is proprietary and private for security reasons. The rest of the client is open public access.

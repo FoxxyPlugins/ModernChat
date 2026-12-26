@@ -9,4 +9,7 @@
     <EmbeddedResource Include="Data/words.txt" LogicalName="ModernChat.words.txt" />
     <EmbeddedResource Include="Data/chat.txt" LogicalName="ModernChat.chat.txt" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ModernChat.Groups" />
+  </ItemGroup>
 </Project>

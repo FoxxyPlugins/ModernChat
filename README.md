@@ -9,6 +9,29 @@
    ```
 3. Type `/xlplugins`, search for **ModernChat** and install it.
 
+## Features and Info
+
+ModernChat replaces the in-game chat with a small, clean window that works just like the messenger in game but with many advanced features, including real-time group chat.
+
+- **Tabs:** General, Party, any Custom combination of channels, and DM Tabs for each person.
+- **Group chats:** start one from the + button. Everyone in it with ModernChat sees every message.
+- **RP Mode:** a larger window for one person or a group, with their says, emotes and tells together making RP cohesive either publicly or private, filtering out everyone else.
+- **Emoji and reactions:** pick them, or type `:heart:` or `:)`.
+- **Text formatting:** bold, italics, underline, strikethrough and line breaks.
+- **Long messages:** split and sent in order for you.
+- **Spell checker:** works offline, with your own dictionary.
+- **Name colors, nicknames and notes** for the people you talk to.
+- **Alerts:** a sound and a taskbar flash, set per person, word or tab.
+- **History:** your messages are saved on your PC, and you can search them.
+
+People without ModernChat just see normal chat messages. If they have ModernChat that is indicated in the DM at the top.
+
+**Commands**
+
+- `/mchat` opens ModernChat.
+- `/mchat First Last@World` starts a conversation.
+- `/mchat settings` opens the settings.
+
 ## Privacy
 
 Messages, reactions and all other in-game channels you write in go through the game's own chat system.

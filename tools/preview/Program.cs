@@ -104,6 +104,12 @@ Shot("group-hover", new Vector2(193, 718));
 Shot("friend-picked", new Vector2(270, 793), click: true);
 view.Show(Story.Aria);
 Shot("dm");
+Shot("has-not", new Vector2(810, 58));
+Shot("has-menu", new Vector2(810, 58), click: true);
+Shot("keys", new Vector2(500, 300), click: true);
+host.Settings.Confirmed.Add(Story.Aria.Key);
+Shot("has", new Vector2(810, 58));
+host.Settings.Confirmed.Remove(Story.Aria.Key);
 view.Show(host.Settings.Tabs[1]);
 Shot("party");
 foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"])
@@ -112,6 +118,29 @@ foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names",
     settings.Section = section;
     Shot("settings-" + section.ToLowerInvariant());
 }
+
+// Deleting a tab, from its menu and by the button: nothing goes without Shift.
+var shift = (bool held) => ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, held);
+settings.EditTab(host.Settings.Tabs[^1]);
+var kept = host.Settings.Tabs.ToList();
+string TabNames() => string.Join(", ", host.Settings.Tabs.Select(t => t.Name));
+Shot("delete-menu", new Vector2(400, 300), click: true, button: 1);
+Shot("delete-tip", new Vector2(450, 325));
+Shot("delete-tip", new Vector2(450, 325), click: true);
+Console.WriteLine("  without Shift: " + TabNames());
+shift(true);
+Shot("delete-shift", new Vector2(450, 325), click: true);
+Console.WriteLine("  from the menu: " + TabNames());
+shift(false);
+Shot("delete-button", new Vector2(556, 608), click: true);
+Console.WriteLine("  button without Shift: " + TabNames());
+shift(true);
+Shot("delete-gone", new Vector2(556, 608), click: true);
+Console.WriteLine("  button: " + TabNames());
+shift(false);
+host.Settings.Tabs.Clear();
+host.Settings.Tabs.AddRange(kept);
+Shot("keys");
 
 settingsOpen = false;
 

@@ -121,6 +121,16 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             if (on) ImGui.PushStyleColor(ImGuiCol.Button, Theme.Vec(Theme.Accent, 0.3f));
             if (ImGui.Button(tab.Name.Length > 0 ? tab.Name : "(no name)")) editing = tab;
             if (on) ImGui.PopStyleColor();
+            if (ImGui.BeginPopupContextItem("##menu"))
+            {
+                // Without Shift a click does nothing, and the menu stays to say why.
+                ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Theme.Danger));
+                if (ImGui.Selectable("Delete tab", false, ImGui.GetIO().KeyShift && s.Tabs.Count > 1 ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.DontClosePopups)) Delete(tab);
+                ImGui.PopStyleColor();
+                DeleteTip();
+                ImGui.EndPopup();
+            }
+
             ImGui.PopID();
             ImGui.SameLine(0, Theme.Px(5));
             if (ImGui.GetContentRegionAvail().X < Theme.Px(110)) ImGui.NewLine();
@@ -133,6 +143,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             host.Save();
         }
 
+        if (!s.Tabs.Contains(editing)) editing = s.Tabs[0];
         var edit = editing;
         ImGui.Separator();
         ImGui.PushID(edit.Id);
@@ -171,15 +182,9 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         ImGui.EndDisabled();
         ImGui.SameLine();
         ImGui.BeginDisabled(s.Tabs.Count == 1);
-        if (ImGui.Button("Delete tab"))
-        {
-            host.LeaveGroup(edit);
-            s.Tabs.Remove(edit);
-            host.Book.ResetTab(edit);
-            host.Save();
-        }
-
+        if (Theme.DangerButton("Delete tab")) Delete(edit);
         ImGui.EndDisabled();
+        DeleteTip();
 
         foreach (var (group, title) in ((ChannelGroup, string)[])[(ChannelGroup.Chat, "Chat"), (ChannelGroup.Linkshells, "Linkshells"), (ChannelGroup.CrossLinkshells, "Cross-world linkshells"), (ChannelGroup.Game, "From the game")])
         {
@@ -216,6 +221,23 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         }
 
         ImGui.PopID();
+    }
+
+    /// <summary>Only with Shift held, so that no tab goes by a stray click.</summary>
+    private void Delete(TabSettings tab)
+    {
+        if (!ImGui.GetIO().KeyShift || host.Settings.Tabs.Count == 1) return;
+        host.LeaveGroup(tab);
+        host.Settings.DeleteTab(tab);
+        host.Book.ResetTab(tab);
+        host.Save();
+    }
+
+    private void DeleteTip()
+    {
+        if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) return;
+        if (host.Settings.Tabs.Count == 1) Theme.Tip("The last tab can't be deleted.");
+        else if (!ImGui.GetIO().KeyShift) Theme.Tip("Hold Shift and click to delete");
     }
 
     private void Changed(TabSettings tab)
@@ -449,14 +471,12 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("Delete saved channels");
         if (deletingChannels)
         {
-            ImGui.PushStyleColor(ImGuiCol.Button, Theme.Vec(Theme.Danger));
-            if (ImGui.Button("Delete for good##channels"))
+            if (Theme.DangerButton("Delete for good##channels"))
             {
                 host.DeleteChannels();
                 deletingChannels = false;
             }
 
-            ImGui.PopStyleColor();
             ImGui.SameLine();
             if (ImGui.Button("Keep##channels")) deletingChannels = false;
         }
@@ -469,14 +489,12 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             ImGui.PushID(player.Key);
             if (deleting == player)
             {
-                ImGui.PushStyleColor(ImGuiCol.Button, Theme.Vec(Theme.Danger));
-                if (ImGui.Button("Delete for good"))
+                if (Theme.DangerButton("Delete for good"))
                 {
                     host.DeleteHistory(player);
                     deleting = null;
                 }
 
-                ImGui.PopStyleColor();
                 ImGui.SameLine();
                 if (ImGui.Button("Keep")) deleting = null;
             }

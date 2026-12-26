@@ -70,7 +70,7 @@ public sealed class ChatPane
         draw.AddLine(at + new Vector2(0, height - 1), at + new Vector2(width, height - 1), Theme.Col(Theme.Line));
         var group = tab is { Group: true } ? tab : null;
         var canPopOut = !popout && group == null;
-        var buttons = Theme.Px(20) * (2 + (canPopOut ? 1 : 0) + (conversation.With != null || group != null ? 1 : 0) + (conversation.Rp ? 1 : 0));
+        var buttons = Theme.Px(20) * (2 + (canPopOut ? 1 : 0) + (conversation.With != null ? 2 : group != null ? 1 : 0) + (conversation.Rp ? 1 : 0));
         // The options stand next to the buttons, or below the name where there is no room for them.
         var ownRow = conversation.Rp && width - buttons - RpWidth() < Theme.Px(130) + (Large ? Theme.TextWidth(Lead, Theme.Px(15)) : 0);
         if (conversation.Rp && !ownRow) buttons += RpWidth();
@@ -117,6 +117,8 @@ public sealed class ChatPane
 
         if (conversation.With is { } person)
         {
+            HasIt(person);
+            ImGui.SameLine(0, 0);
             var rule = s.Person(person)?.Alert ?? AlertRule.Default;
             var (icon, tip) = rule switch
             {
@@ -191,6 +193,31 @@ public sealed class ChatPane
         RpOptions(conversation, group);
         draw.AddLine(at + new Vector2(0, height * 2 - 1), at + new Vector2(width, height * 2 - 1), Theme.Col(Theme.Line));
         ImGui.SetCursorScreenPos(at + new Vector2(0, height * 2));
+    }
+
+    /// <summary>ModernChat's own icon: green for someone who has it. Grey opens the question to them, so that a stray click sends nothing.</summary>
+    private void HasIt(PlayerId player)
+    {
+        var s = host.Settings;
+        var has = s.HasModernChat(player);
+        var side = new Vector2(Theme.Px(20));
+        var at = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton("##has", side);
+        var over = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        if (over && !has) draw.AddRectFilled(at, at + side, Theme.Col(Theme.Raised), Theme.Px(4));
+        Theme.DrawLogo(draw, at + side / 2, Theme.Px(13), Theme.Col(has ? Theme.Green : over ? Theme.Text : Theme.Muted));
+        if (over)
+        {
+            if (!has) Theme.Hand();
+            Theme.Tip(has ? "Has ModernChat" : s.Asked.Contains(player.Key) ? "Asked, no answer yet. Click to ask again." : "No ModernChat found. Click to ask them.");
+        }
+
+        if (clicked && !has) ImGui.OpenPopup("##ask");
+        if (!ImGui.BeginPopup("##ask")) return;
+        if (has) ImGui.CloseCurrentPopup();
+        PersonCard.CheckItem(host, player);
+        ImGui.EndPopup();
     }
 
     private const string Lead = "ModernChat - RP Mode - ";

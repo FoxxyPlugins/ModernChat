@@ -274,6 +274,13 @@ public class ChatSettings
         Tabs.Add(new TabSettings { Id = "party", Name = "Party", Channels = [Channel.Party, Channel.Alliance], SendTo = Channel.Party });
     }
 
+    /// <summary>Takes a tab out. One always stays, and one is always in the sidebar.</summary>
+    public void DeleteTab(TabSettings tab)
+    {
+        if (Tabs.Count == 1 || !Tabs.Remove(tab)) return;
+        if (Tabs.All(t => t.Closed)) Tabs[0].Closed = false;
+    }
+
     /// <summary>Starts a group chat. It sends to the party at first: Say would be heard by everyone nearby.</summary>
     public TabSettings NewGroup(IEnumerable<PlayerId> people)
     {

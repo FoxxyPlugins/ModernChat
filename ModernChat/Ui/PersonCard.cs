@@ -61,10 +61,9 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
     /// <summary>The line in right-click menus that asks someone to turn on formatting.</summary>
     public static void CheckItem(IChatHost host, PlayerId player)
     {
-        if (player == host.Me) return;
-        if (host.Settings.Confirmed.Contains(player.Key)) ImGui.TextDisabled("ModernChat is enabled");
-        else if (host.Settings.IsListed(player)) ImGui.TextDisabled("Has ModernChat");
-        else if (ImGui.Selectable("Check for ModernChat")) host.Check(player);
+        // Whether they have it is shown by the icon at the top of their tab.
+        if (player == host.Me || host.Settings.HasModernChat(player)) return;
+        if (ImGui.Selectable("Check for ModernChat")) host.Check(player);
         else if (ImGui.IsItemHovered()) Theme.Tip($"Sends them \"{Handshake.Ask}\"\nWith ModernChat, they are asked to enable it with you.");
     }
 

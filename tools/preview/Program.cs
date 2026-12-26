@@ -103,7 +103,7 @@ view.Show(Story.Aria);
 Shot("dm");
 view.Show(host.Settings.Tabs[1]);
 Shot("party");
-foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History"])
+foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"])
 {
     settingsOpen = true;
     settings.Section = section;

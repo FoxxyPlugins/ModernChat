@@ -6,7 +6,7 @@ namespace ModernChat.Ui;
 
 public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
 {
-    private static readonly string[] Sections = ["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History"];
+    private static readonly string[] Sections = ["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"];
     private TabSettings? editing;
     private string newKeyword = "";
     private string newPerson = "";
@@ -56,6 +56,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             case "Alerts": AlertsSection(); break;
             case "People": People(); break;
             case "History": HistorySection(); break;
+            case "About": About(); break;
         }
 
         ImGui.PopStyleVar();
@@ -296,7 +297,6 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
         Toggle("Show Markdown", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
         Toggle("Show messages that are only emoji larger", s.BigEmoji, x => s.BigEmoji = x);
-        Help("Emoji pictures: Twemoji, CC BY 4.0. Inter font: SIL Open Font License 1.1.");
     }
 
     private void Sending()
@@ -324,7 +324,6 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         }
 
         ImGui.NewLine();
-        Help("Word list: SCOWL, © Kevin Atkinson and others. Its license is in words-license.txt.");
     }
 
     private void Set(Action change)
@@ -487,5 +486,33 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             ImGui.TextUnformatted(Names.Display(s, player));
             ImGui.PopID();
         }
+    }
+
+    private void About()
+    {
+        Title("ModernChat");
+        ImGui.TextUnformatted($"Version {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}, by Robbie");
+        Title("Made with");
+        Credit("Emoji pictures", "Twemoji, © Twitter, Inc and other contributors", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");
+        Credit("Font", "Inter, © The Inter Project Authors", "SIL Open Font License 1.1", "https://scripts.sil.org/OFL");
+        Credit("Spelling words", "SCOWL, © Kevin Atkinson and others. License in words-license.txt.", "wordlist.aspell.net", "http://wordlist.aspell.net/");
+    }
+
+    /// <summary>What it is, who made it, and its license, which opens in the browser.</summary>
+    private void Credit(string what, string from, string license, string address)
+    {
+        ImGui.TextUnformatted(what);
+        Help(from);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Theme.Accent));
+        ImGui.TextUnformatted(license);
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+        {
+            Theme.Hand();
+            ImGui.SetTooltip(address);
+        }
+
+        if (ImGui.IsItemClicked()) host.OpenLink(new Run(license, LinkKind.Url, address));
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
     }
 }

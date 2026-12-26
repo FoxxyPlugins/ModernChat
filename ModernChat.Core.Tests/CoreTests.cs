@@ -1061,6 +1061,26 @@ public class CoreTests
     }
 
     [Fact]
+    public void A_key_press_belongs_to_one_side_until_it_is_up()
+    {
+        var key = new KeyPress();
+        // Opens the chat line once, then sends from there: the same press must not open it again.
+        Assert.Equal(KeyTurn.Act, key.Next(true, true, false, false));
+        Assert.Equal(KeyTurn.Ours, key.Next(true, false, true, false));
+        Assert.Equal(KeyTurn.None, key.Next(false, false, true, false));
+        Assert.Equal(KeyTurn.Ours, key.Next(true, false, true, false));
+        Assert.Equal(KeyTurn.Ours, key.Next(true, true, false, false));
+        Assert.Equal(KeyTurn.None, key.Next(false, false, false, false));
+        // Closes a prompt of the game, and is still down when that is gone.
+        Assert.Equal(KeyTurn.Games, key.Next(true, true, false, true));
+        Assert.Equal(KeyTurn.Games, key.Next(true, true, false, false));
+        Assert.Equal(KeyTurn.None, key.Next(false, false, false, false));
+        // Pressed in another program.
+        Assert.Equal(KeyTurn.None, key.Next(true, false, false, false));
+        Assert.Equal(KeyTurn.Act, key.Next(true, true, false, false));
+    }
+
+    [Fact]
     public void Everyone_gets_the_clean_font_until_they_pick_another()
     {
         Assert.Equal(TextFont.Inter, new ChatSettings().Font);

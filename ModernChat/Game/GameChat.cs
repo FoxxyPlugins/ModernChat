@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.ClientState.Keys;
@@ -23,26 +24,28 @@ public sealed unsafe class GameChat : IDisposable
     private readonly Action reply;
     private readonly Func<PlayerId, bool> message;
     private readonly HashSet<string> hidden = [];
-    private readonly HashSet<int> held = [];
+    private readonly Dictionary<int, KeyPress> presses = [];
     private readonly Hook<RaptureShellModule.Delegates.SetContextTellTarget>? tell;
-    private readonly List<(string Name, Action Do)> actions;
-    private List<(int Key, KeyModifierFlag With, Action Do)> keys = [];
+    private readonly List<(string Name, Action Do, bool Chat)> actions;
+    private List<(int Key, KeyModifierFlag With, Action Do, bool Chat)> keys = [];
     private DateTime readKeys;
     private bool replacing;
     private bool hiding;
     private bool boxActive;
     private DateTime opened;
+    private DateTime left;
+    private ushort leftTo;
 
     /// <param name="type">Take the keyboard, starting with this text.</param>
+    /// <param name="enter">The same, by the chat key.</param>
     /// <param name="reply">Answer whoever wrote last.</param>
     /// <param name="message">Open the messages with a player. False leaves it to the game.</param>
-    public GameChat(Action<string> type, Action reply, Func<PlayerId, bool> message)
+    public GameChat(Action<string> type, Action enter, Action reply, Func<PlayerId, bool> message)
     {
         (this.type, this.reply, this.message) = (type, reply, message);
-        // The command key only moves to the box, without a slash in it. The chat key, Enter for most, is pressed for too many
-        // other things to do that. It is still taken from the game, which would open its hidden box. Last, so that a key set
-        // for two of these does the other one.
-        actions = [("CMD_COMMAND", () => type("")), ("CMD_REPLY", reply), ("CMD_CHAT", () => { })];
+        // The command key only moves to the box, without a slash in it. So does the chat key, Enter for most, but only while no
+        // window of the game has the keyboard. Last, so that a key set for two of these does the other one.
+        actions = [("CMD_COMMAND", () => type(""), false), ("CMD_REPLY", reply, false), ("CMD_CHAT", enter, true)];
         // Loading screens and cutscenes show the chat window again between two updates, so it is also caught right there.
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostShow, Parts, OnShown);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, Parts, OnShown);
@@ -104,7 +107,7 @@ public sealed unsafe class GameChat : IDisposable
             if (Find(name) is var part && part != null)
                 part->IsVisible = true;
         hidden.Clear();
-        held.Clear();
+        presses.Clear();
     }
 
     private static AtkUnitBase* Find(string name)
@@ -131,30 +134,63 @@ public sealed unsafe class GameChat : IDisposable
         AtkStage.Instance()->ClearFocus();
         // Opened by one of the keys below after all, which already did what it should.
         if (text is "" or "/" && DateTime.UtcNow - opened < TimeSpan.FromMilliseconds(500)) return;
+        // The chat key went to a window, and the game opened its box all the same: back to that window.
+        if (text == "" && DateTime.UtcNow - left < TimeSpan.FromMilliseconds(500))
+        {
+            var window = RaptureAtkModule.Instance()->RaptureAtkUnitManager.GetAddonById(leftTo);
+            if (window != null && window->IsVisible) window->Focus();
+            return;
+        }
+
         type(text);
     }
 
     private void Keys(bool typing)
     {
         if (DateTime.UtcNow - readKeys > TimeSpan.FromSeconds(2)) ReadKeys();
-        var busy = typing || RaptureAtkModule.Instance()->AtkModule.IsTextInputActive();
+        var box = RaptureAtkModule.Instance()->AtkModule.IsTextInputActive();
+        var window = Focused();
         var with = (Plugin.KeyState[VirtualKey.SHIFT] ? KeyModifierFlag.Shift : 0) | (Plugin.KeyState[VirtualKey.CONTROL] ? KeyModifierFlag.Ctrl : 0) | (Plugin.KeyState[VirtualKey.MENU] ? KeyModifierFlag.Alt : 0);
-        foreach (var (key, needs, act) in keys)
+        foreach (var same in keys.GroupBy(k => k.Key))
         {
-            if (!Plugin.KeyState[key])
+            var key = same.Key;
+            var use = same.FirstOrDefault(k => k.With == with);
+            if (!presses.TryGetValue(key, out var press)) presses[key] = press = new KeyPress();
+            var turn = press.Next((GetAsyncKeyState(key) & 0x8000) != 0, Plugin.KeyState[key], typing, box || use.Do == null || (use.Chat && window != null));
+            if (turn == KeyTurn.Games && use.Chat && window != null)
             {
-                held.Remove(key);
-                continue;
+                if (DateTime.UtcNow - left > TimeSpan.FromMilliseconds(500)) Plugin.Log.Debug("The chat key goes to {Window}", window->NameString);
+                (left, leftTo) = (DateTime.UtcNow, window->Id);
             }
 
-            if (busy || with != needs) continue;
-            // Taken from the game either way, so that holding it down doesn't open the hidden window.
-            Plugin.KeyState[key] = false;
-            if (!held.Add(key)) continue;
+            // Also while it is held, so that the game doesn't open its hidden box.
+            if (turn is KeyTurn.Act or KeyTurn.Ours) Plugin.KeyState[key] = false;
+            if (turn != KeyTurn.Act) continue;
             opened = DateTime.UtcNow;
-            act();
+            use.Do!();
         }
     }
+
+    /// <summary>
+    /// The game's window, menu or prompt that has the keyboard. Parts of the HUD, whose names start with a line, and the hidden
+    /// chat don't count.
+    /// </summary>
+    private static AtkUnitBase* Focused()
+    {
+        var module = RaptureAtkModule.Instance();
+        if (module == null) return null;
+        ref var focused = ref module->RaptureAtkUnitManager.FocusedUnitsList;
+        for (var i = 0; i < Math.Min((int)focused.Count, focused.Entries.Length); i++)
+        {
+            var unit = focused.Entries[i].Value;
+            if (unit != null && unit->IsVisible && unit->NameString is var name && !name.StartsWith('_') && !Parts.Contains(name)) return unit;
+        }
+
+        return null;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     /// <summary>The keys as set in the game's own keybinds, read again now and then in case they change.</summary>
     private void ReadKeys()
@@ -162,8 +198,8 @@ public sealed unsafe class GameChat : IDisposable
         readKeys = DateTime.UtcNow;
         var input = UIInputData.Instance();
         if (input == null) return;
-        var found = new List<(int, KeyModifierFlag, Action)>();
-        foreach (var (name, act) in actions)
+        var found = new List<(int, KeyModifierFlag, Action, bool)>();
+        foreach (var (name, act, chat) in actions)
         {
             var id = Utf8String.FromString(name);
             Keybind bind = default;
@@ -173,7 +209,7 @@ public sealed unsafe class GameChat : IDisposable
             {
                 // The game has its own numbers for the slash and quote keys.
                 var key = (int)setting.Key switch { 0x86 => (int)VirtualKey.OEM_2, 0x8C => (int)VirtualKey.OEM_7, var same => same };
-                if (key != 0 && Plugin.KeyState.IsVirtualKeyValid(key)) found.Add((key, setting.KeyModifier, act));
+                if (key != 0 && Plugin.KeyState.IsVirtualKeyValid(key)) found.Add((key, setting.KeyModifier, act, chat));
             }
         }
 

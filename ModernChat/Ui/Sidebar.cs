@@ -42,7 +42,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         ImGui.SetCursorPos(new Vector2(Theme.Px(2), size.Y - height + 1));
         if (Theme.IconButton(host, "##settings", Icons.Gear, "Settings")) host.ShowSettings();
         ImGui.SameLine(0, 0);
-        if (Theme.IconButton(host, "##add", Icons.Plus, "Message someone, start a group chat, or add a tab")) ImGui.OpenPopup("##addmenu");
+        if (Theme.IconButton(host, "##add", Icons.Plus, "New Message")) ImGui.OpenPopup("##addmenu");
         if (ImGui.BeginPopup("##addmenu"))
         {
             if (ImGui.Selectable("Message someone")) openNew = true;

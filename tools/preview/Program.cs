@@ -98,6 +98,8 @@ Shot("tab-menu", new Vector2(90, 135), click: true, button: 1);
 Shot("tab-closed", new Vector2(130, 160), click: true);
 Shot("recent", new Vector2(142, 558), click: true);
 Shot("recent-tab", new Vector2(200, 620), click: true);
+Shot("plus-tip", new Vector2(700, 300), click: true);
+Shot("plus-tip", new Vector2(104, 558));
 Shot("add", new Vector2(104, 558), click: true);
 Shot("add-2", new Vector2(160, 590), click: true);
 // A group chat without RP mode, from the same menu.

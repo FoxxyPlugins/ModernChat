@@ -86,10 +86,10 @@ public sealed class ChatView
     public void Toggle(Page page) => Page = Page == page ? Page.Chat : page;
 
     /// <summary>Takes the keyboard after the game's own chat key was pressed.</summary>
-    public void Type(string start = "")
+    public void Type(string start = "", bool slash = true)
     {
         Page = Page.Chat;
-        pane.Composer.OpenFromKey(start);
+        pane.Composer.OpenFromKey(start, slash);
     }
 
     public void OpenSearch(PlayerId? only)

@@ -100,7 +100,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         var s = host.Settings;
         Title("The game's chat window");
         Toggle("Use ModernChat instead of it", s.ReplaceGameChat, x => s.ReplaceGameChat = x,
-            "The game's chat is hidden while ModernChat is open, and / moves to the chat line here. Press it again to start a command. Enter only sends. Close ModernChat and the game's chat is back.");
+            "The game's chat is hidden while ModernChat is open, and / moves to the chat line here. Press it again to start a command. Enter does the same, but not while a window or prompt of the game has the keyboard. Close ModernChat and the game's chat is back.");
         Toggle("Stay up in cutscenes and group pose", s.ShowInCutscenes, x => s.ShowInCutscenes = x);
         Title("Typing");
         Toggle("Keep typing after sending", s.KeepTyping, x => s.KeepTyping = x, "Otherwise the keyboard goes back to your character. Enter in an empty box does the same.");

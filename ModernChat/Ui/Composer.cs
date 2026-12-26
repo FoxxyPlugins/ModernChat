@@ -20,6 +20,7 @@ public sealed class Composer
     private int replaceAt;
     private bool focus;
     private bool opening;
+    private bool dropSlash;
     private double openedAt;
     private bool active;
     private int cursor;
@@ -60,10 +61,11 @@ public sealed class Composer
 
     /// <summary>Takes the keyboard after the game's own chat key was pressed.</summary>
     /// <param name="start">Text to begin with, when the box is empty.</param>
-    public void OpenFromKey(string start = "")
+    /// <param name="slash">Opened by the slash key, so its own slash may still come and is not typed.</param>
+    public void OpenFromKey(string start = "", bool slash = true)
     {
         if (text.Length == 0) text = start;
-        opening = true;
+        (opening, dropSlash) = (true, slash);
         openedAt = ImGui.GetTime();
         FocusAtEnd();
     }
@@ -283,7 +285,7 @@ public sealed class Composer
     {
         if (data.EventFlag == ImGuiInputTextFlags.CallbackCharFilter)
         {
-            if (opening && data.EventChar == '/') return 1;
+            if (opening && dropSlash && data.EventChar == '/') return 1;
             opening = false;
             return 0;
         }

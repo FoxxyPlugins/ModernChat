@@ -86,7 +86,7 @@ public sealed class PluginHost : IChatHost, IDisposable
         windows.AddWindow(rp);
         windows.AddWindow(settings);
         friends = new FriendReader(Friends, KeepGroups);
-        gameChat = new GameChat(Type, Reply, player =>
+        gameChat = new GameChat(start => Type(start), () => Type(slash: false), Reply, player =>
         {
             ShowPerson(player);
             return true;
@@ -153,10 +153,10 @@ public sealed class PluginHost : IChatHost, IDisposable
     }
 
     /// <summary>The chat key was pressed: it goes to the window last typed or clicked in, so that nothing lands in someone's DM by surprise.</summary>
-    private void Type(string start = "")
+    private void Type(string start = "", bool slash = true)
     {
-        if (rp.Visible && (!main.Visible || rp.Used > main.Used)) rp.View.Composer.OpenFromKey(start);
-        else main.View.Type(start);
+        if (rp.Visible && (!main.Visible || rp.Used > main.Used)) rp.View.Composer.OpenFromKey(start, slash);
+        else main.View.Type(start, slash);
     }
 
     public void SetRpMode(PlayerId player, bool on)

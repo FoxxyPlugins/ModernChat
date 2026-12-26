@@ -30,14 +30,32 @@ public sealed class TabSettings
     /// <summary>A group chat's larger window is open.</summary>
     public bool RpMode { get; set; }
 
+    /// <summary>What a group chat that is the same for several people goes by in their direct messages. Empty for one that only exists here.</summary>
+    public string Code { get; set; } = "";
+    /// <summary>The own character it is shared with, and the one who started it.</summary>
+    public string As { get; set; } = "";
+    public string Owner { get; set; } = "";
+    /// <summary>Who has it too. Everyone else in it gets ordinary direct messages.</summary>
+    public HashSet<string> Joined { get; set; } = [];
+    public HashSet<string> Invited { get; set; } = [];
+    /// <summary>The name the others know.</summary>
+    public string SharedName { get; set; } = "";
+    /// <summary>Codes it had before it was left, to keep showing what was said then.</summary>
+    public HashSet<string> OldCodes { get; set; } = [];
+
+    public bool Knows(string code) => code.Length > 0 && (Code == code || OldCodes.Contains(code));
+    public bool IsShared => Code.Length > 0;
+
     public IEnumerable<PlayerId> Members() => People.Select(PlayerId.Parse).OfType<PlayerId>();
     public bool Has(PlayerId player) => People.Contains(player.Key);
 
     /// <summary>Whether direct messages with someone show up here, being a group chat with them.</summary>
-    public bool ShowsTells(PlayerId player) => Group && Channels.Contains(Channel.Tell) && Has(player);
+    public bool ShowsTells(PlayerId player) => Group && Channels.Contains(Channel.Tell) && Has(player) && !IsShared;
 
     /// <summary>Whether someone else's line belongs here.</summary>
-    public bool Includes(ChatLine line) => Channels.Contains(line.Channel) && (!Group || RpStory.IsAbout(line, Members()));
+    public bool Includes(ChatLine line) => Channels.Contains(line.Channel) && (!Group || (line.Group is { } code ? Knows(code)
+        // Between just the two of you, so the others in a shared chat don't see it. An answer from someone without ModernChat can't come any other way.
+        : !(IsShared && line.Channel == Channel.Tell && (line.Own || line.With is { } with && Joined.Contains(with.Key))) && RpStory.IsAbout(line, Members())));
 }
 
 /// <summary>The kinds of lines in an RP window.</summary>
@@ -101,11 +119,18 @@ public class ChatSettings
     public HashSet<string> Confirmed { get; set; } = [];
     /// <summary>People who were asked and have not answered yet.</summary>
     public HashSet<string> Asked { get; set; } = [];
+    /// <summary>Find out through the server who has ModernChat, and let others find out about you. See <see cref="Presence"/>.</summary>
+    public bool FindOthers { get; set; } = true;
+    /// <summary>This PC's own characters the server may have an entry for.</summary>
+    public HashSet<string> Listed { get; set; } = [];
+    /// <summary>What the entries can be taken away with. Stays on this PC.</summary>
+    public string PresenceKey { get; set; } = "";
+    public bool ToldAboutServer { get; set; }
     /// <summary>Send formatting to party, Free Company and other shared channels too, where not everyone may have ModernChat.</summary>
     public bool FormatInGroups { get; set; }
 
     public bool AlertOnDirectMessages { get; set; } = true;
-    public bool AlertPopup { get; set; } = true;
+    public bool AlertPopup { get; set; }
     public bool AlertSound { get; set; } = true;
     public int Sound { get; set; } = 1;
     public bool AlertFlash { get; set; } = true;
@@ -182,7 +207,9 @@ public class ChatSettings
     public void EnsureDefaults()
     {
         var given = TabsGiven;
-        TabsGiven = 3;
+        TabsGiven = 4;
+        // Pop-ups used to be on for everyone, and whether someone wanted them was not saved. They go off once.
+        if (given < 4) AlertPopup = false;
         // Room for one more button under the tabs.
         if (given < 3 && TabsWidth == 110) TabsWidth = 124;
         if (Tabs.Count == 0) FirstTabs();
@@ -232,6 +259,20 @@ public class ChatSettings
     /// <summary>The lines a text goes out as, with formatting only for those who can see it.</summary>
     public List<string> Lines(string prefix, string text) => Outgoing.Lines(prefix, text, Formats, SendMark ? Mark : null);
 
+    private string character = "";
+
+    /// <summary>Which character is logged in: a shared group chat belongs to one.</summary>
+    public void SignIn(PlayerId? me) => character = me?.Key ?? "";
+
+    /// <summary>The shared group chat with this code.</summary>
+    public TabSettings? Shared(string code) => Tabs.FirstOrDefault(t => t.Code == code && t.As == character);
+
+    /// <summary>The lines a message to a group chat goes out as. Those who joined a shared one get its code in front.</summary>
+    /// <param name="full">Pretend that everyone can see formatting.</param>
+    public List<(PlayerId To, string Line)> Copies(TabSettings group, string text, bool full = false) => Outgoing.Copies(group.Members().ToList(), text,
+        p => full || Formats(p) || group.IsShared && Outgoing.Recipient(p) is { } to && group.Joined.Contains(to.Key), SendMark ? Mark : null,
+        p => group.IsShared && group.As == character && group.Joined.Contains(p.Key) ? GroupLink.Tag(group.Code) : "");
+
     /// <summary>The same for a direct message to several people.</summary>
     public List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text) => Outgoing.Copies(people, text, Formats, SendMark ? Mark : null);
 
@@ -253,7 +294,26 @@ public class ChatSettings
         };
     }
 
-    public bool HasModernChat(PlayerId player) => Confirmed.Contains(player.Key) || HaveModernChat.Contains(player.Key);
+    // Only until the game closes: the server knows it better than an old settings file.
+    private readonly HashSet<PlayerId> found = [];
+    private readonly HashSet<PlayerId> unmarked = [];
+
+    /// <summary>What the server said about someone.</summary>
+    public void SetListed(PlayerId player, bool has)
+    {
+        if (has) found.Add(player);
+        else found.Remove(player);
+    }
+
+    public void Unlist() => found.Clear();
+
+    /// <summary>
+    /// The server says they have ModernChat, and their last direct message doesn't say otherwise. It can, when they play
+    /// somewhere without plugins today, or when someone else made the entry for them.
+    /// </summary>
+    public bool IsListed(PlayerId player) => FindOthers && found.Contains(player) && !unmarked.Contains(player);
+
+    public bool HasModernChat(PlayerId player) => Confirmed.Contains(player.Key) || HaveModernChat.Contains(player.Key) || IsListed(player);
 
     /// <summary>Learns from a direct message whether its writer has ModernChat. True when that is news.</summary>
     public bool Learn(ChatLine line)
@@ -266,6 +326,8 @@ public class ChatSettings
             case HandshakeStep.Enabled: return Asked.Remove(player.Key) && Confirmed.Add(player.Key);
         }
 
+        if (line.Marked == false) unmarked.Add(player);
+        else if (line.Marked == true) unmarked.Remove(player);
         return line.Marked switch
         {
             true => HaveModernChat.Add(player.Key),

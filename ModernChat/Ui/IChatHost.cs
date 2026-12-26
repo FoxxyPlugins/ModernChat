@@ -23,6 +23,9 @@ public interface IChatHost
     /// <summary>Whether the last own direct message still had the hidden mark when the game showed it. Null before the first one.</summary>
     bool? MarkKept { get; }
 
+    /// <summary>Whether the server that knows who has ModernChat answered last time. Null before it was asked.</summary>
+    bool? ServerReached { get; }
+
     IDisposable IconFont();
 
     /// <summary>Sends text with a channel command in front. Long text goes out in several lines.</summary>
@@ -31,6 +34,8 @@ public interface IChatHost
     void SendAll(TabSettings group, string text);
     /// <summary>Asks someone, with a line they can read, to turn on formatting.</summary>
     void Check(PlayerId player);
+    /// <summary>Someone's conversation is on screen: find out whether they have ModernChat.</summary>
+    void LookUp(PlayerId player);
     void OpenLink(Run link);
 
     /// <summary>What the tooltip says about an item or map link.</summary>
@@ -48,6 +53,12 @@ public interface IChatHost
     void StartGroup(IReadOnlyList<PlayerId> people);
     /// <summary>Adds someone to a group chat, or takes them out.</summary>
     void ChangeGroup(TabSettings group, PlayerId player, bool add);
+    /// <summary>Invites everyone in a group chat who has ModernChat, so that it is the same for all of them.</summary>
+    void ShareGroup(TabSettings group);
+    /// <summary>Tells the others in a shared group chat that this person is gone. The tab stays, for them alone.</summary>
+    void LeaveGroup(TabSettings group);
+    /// <summary>A group chat has a new name, which is saved and told to those who share it.</summary>
+    void GroupRenamed(TabSettings group);
     void ShowMain();
 
     /// <summary>Opens the settings, on one tab's when given.</summary>

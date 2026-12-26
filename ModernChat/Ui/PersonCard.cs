@@ -63,6 +63,7 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
     {
         if (player == host.Me) return;
         if (host.Settings.Confirmed.Contains(player.Key)) ImGui.TextDisabled("ModernChat is enabled");
+        else if (host.Settings.IsListed(player)) ImGui.TextDisabled("Has ModernChat");
         else if (ImGui.Selectable("Check for ModernChat")) host.Check(player);
         else if (ImGui.IsItemHovered()) Theme.Tip($"Sends them \"{Handshake.Ask}\"\nWith ModernChat, they are asked to enable it with you.");
     }

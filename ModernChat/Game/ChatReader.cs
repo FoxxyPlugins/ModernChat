@@ -32,7 +32,10 @@ public static class ChatReader
         }
 
         var runs = Runs(message.Message);
+        // Only ModernChat puts a group chat's code in front.
+        var group = channel == Channel.Tell ? GroupLink.Take(runs) : null;
         var marked = channel.IsConversation() && Handshake.Read(string.Concat(runs.Select(r => r.Text))) == HandshakeStep.None ? Mark.Take(runs) : null;
+        if (group != null) marked = true;
         return new ChatLine
         {
             Channel = channel,
@@ -43,6 +46,7 @@ public static class ChatReader
             Own = outgoing || sender == me,
             Runs = runs,
             Marked = marked,
+            Group = group,
         };
     }
 

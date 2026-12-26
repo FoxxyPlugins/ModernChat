@@ -609,8 +609,8 @@ public class CoreTests
         var watch = new TellWatch();
         var now = new DateTime(2026, 1, 1);
         watch.Sent("g", 1, Aria, now);
-        Assert.True(watch.Shown(Aria));
-        Assert.False(watch.Shown(Aria));
+        Assert.Equal("g", watch.Shown(Aria));
+        Assert.Null(watch.Shown(Aria));
         watch.Sent("g", 1, Nell, now.AddSeconds(1.5));
         Assert.Null(watch.Error("You can't do that.", now.AddSeconds(2)));
         Assert.Equal(new("g", Nell, "Message to Nell O'Dea could not be sent."), watch.Error("Message to Nell O'Dea could not be sent.", now.AddSeconds(2)));
@@ -992,5 +992,20 @@ public class CoreTests
                 Assert.Equal(chat.Contains(x, y) && !holes.Any(h => h.Contains(x, y)) ? 1 : 0, left.Count(b => b.Contains(x, y)));
         Assert.Equal([chat], Cutout.Without(chat, [holes[2]]));
         Assert.Empty(Cutout.Without(chat, [new(-1, -1, 11, 11)]));
+    }
+
+    [Fact]
+    public void Corner_popups_are_off_until_someone_turns_them_on()
+    {
+        var fresh = new ChatSettings();
+        fresh.EnsureDefaults();
+        Assert.False(fresh.AlertPopup);
+
+        var older = new ChatSettings { TabsGiven = 3, AlertPopup = true };
+        older.EnsureDefaults();
+        Assert.False(older.AlertPopup);
+        older.AlertPopup = true;
+        older.EnsureDefaults();
+        Assert.True(older.AlertPopup);
     }
 }

@@ -131,6 +131,9 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     private string Name(ChatLine line, bool combined)
     {
         var name = line.Player is { } player ? Names.Display(host.Settings, player) : line.Speaker;
+        // An answer from someone who didn't join can't reach the others.
+        if (shown?.Shared == true && line is { Channel: Channel.Tell, Own: false, Group: null }) return $"{name} to you";
+        if (line.Group is { } code) return host.Settings.Tabs.FirstOrDefault(t => t.Knows(code)) is { } group && group.Id != shown?.Id ? $"{name} to {group.Name}" : name;
         if (!combined || rp || line is not { Channel: Channel.Tell, Own: true, With: { } to }) return name;
         var got = shown?.Copies.GetValueOrDefault(line);
         if (got == null) return $"{name} to {Names.Display(host.Settings, to)}";
@@ -265,7 +268,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     /// Whether a reaction can be sent back to where the line came from. Not in the open channels: a reaction is a
     /// chat message, and strangers nearby would only see odd lines.
     /// </summary>
-    private static bool CanReact(ChatLine line) => line.Player != null && line.Channel.IsConversation()
+    private bool CanReact(ChatLine line) => line.Player != null && (line.Group == null || host.Settings.Shared(line.Group) != null) && line.Channel.IsConversation()
         && line.Channel is not (Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork)
         && (line.With != null || line.Channel.Info().Command != null) && Reactions.Quote(line.Text).Length > 0;
 
@@ -273,7 +276,12 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     {
         if (!CanReact(line)) return;
         var mine = host.Me is { } me && line.Reactions.GetValueOrDefault(emoji.Name)?.Contains(me) == true;
-        host.Send(line.With is { } with ? Outgoing.Prefix(with) : Outgoing.Prefix(line.Channel), Reactions.Write(emoji.Name, line.Text, mine));
+        var text = Reactions.Write(emoji.Name, line.Text, mine);
+        if (line.Group is { } code)
+        {
+            if (host.Settings.Shared(code) is { } group) host.SendAll(group, text);
+        }
+        else host.Send(line.With is { } with ? Outgoing.Prefix(with) : Outgoing.Prefix(line.Channel), text);
     }
 
     private void Toolbar(ChatLine line, Vector2 corner)

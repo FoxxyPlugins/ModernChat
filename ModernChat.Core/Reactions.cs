@@ -64,7 +64,7 @@ public static partial class Reactions
         for (var i = lines.Count - 1; i >= 0; i--)
         {
             var line = lines[i];
-            if (line.Channel != from.Channel || line.With != from.With || line.Player == null
+            if (line.Channel != from.Channel || line.Group != from.Group || line.Group == null && line.With != from.With || line.Player == null
                 || Quote(line.Text) != reaction.Quote && Cut(Emoji.ToCodes(line.Text)) != reaction.Quote) continue;
             var people = line.Reactions.GetValueOrDefault(reaction.Emoji);
             if (reaction.Removed)

@@ -32,10 +32,15 @@ jobs:
           dotnet build ModernChat/ModernChat.csproj -c Release
 
       - name: Check that the tag, the plugin and repo.json have the same version
+        id: version
         run: |
           built=$(jq -r .AssemblyVersion ModernChat/bin/Release/ModernChat/ModernChat.json)
-          listed=$(jq -r '.[0].AssemblyVersion' repo.json)
-          test "$built" = "$listed" && test "v${built%.0}" = "$GITHUB_REF_NAME"
+          stable=$(jq -r '.[0].AssemblyVersion' repo.json)
+          testing=$(jq -r '.[0].TestingAssemblyVersion // ""' repo.json)
+          test "v${built%.0}" = "$GITHUB_REF_NAME"
+          if [ "$built" = "$stable" ]; then echo "kind=--latest" >> "$GITHUB_OUTPUT"
+          elif [ "$built" = "$testing" ]; then echo "kind=--prerelease" >> "$GITHUB_OUTPUT"
+          else echo "repo.json does not have $built"; exit 1; fi
 
       - name: Publish
-        run: gh release create "$GITHUB_REF_NAME" ModernChat/bin/Release/ModernChat/latest.zip --title "ModernChat ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" ModernChat/bin/Release/ModernChat/latest.zip --title "ModernChat ${GITHUB_REF_NAME#v}" --generate-notes ${{ steps.version.outputs.kind }}

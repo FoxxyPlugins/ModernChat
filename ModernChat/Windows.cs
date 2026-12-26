@@ -160,12 +160,15 @@ public sealed class RpWindow(PluginHost host) : ChatWindow("RP###ModernChatRp", 
     protected override void Content() => View.Draw();
 }
 
-/// <summary>Someone asks to turn on formatting. It waits in the middle of the screen until it is answered.</summary>
+/// <summary>Someone asks to turn on formatting, or to join a group chat. It waits in the middle of the screen until it is answered.</summary>
 public sealed class AskWindow : ChatWindow
 {
-    public AskWindow(PluginHost host, PlayerId player) : base($"ModernChat###ModernChat-ask-{player.Key}", host, new Vector2(300, 90), Vector2.One)
+    private readonly GroupInvite? invite;
+
+    public AskWindow(PluginHost host, PlayerId player, GroupInvite? invite = null) : base($"ModernChat###ModernChat-ask-{player.Key}", host, new Vector2(300, 90), Vector2.One)
     {
         Player = player;
+        this.invite = invite;
         Size = null;
         Flags |= ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing;
         IsOpen = true;
@@ -183,8 +186,10 @@ public sealed class AskWindow : ChatWindow
 
     protected override void Content()
     {
-        if (AskPanel.Draw(Host, Player) is not { } yes) return;
+        if ((invite != null ? AskPanel.Draw(Host, invite) : AskPanel.Draw(Host, Player)) is not { } yes) return;
         IsOpen = false;
-        if (yes) Host.Enable(Player);
+        if (!yes) return;
+        if (invite != null) Host.Join(invite);
+        else Host.Enable(Player);
     }
 }

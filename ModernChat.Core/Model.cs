@@ -56,6 +56,9 @@ public sealed class ChatLine
 
     public IReadOnlyList<Run> Runs { get; init; } = [];
 
+    /// <summary>The code of the shared group chat it was written in.</summary>
+    public string? Group { get; init; }
+
     /// <summary>It came with ModernChat's <see cref="Mark"/>.</summary>
     /// <remarks>Null when it had no place for one.</remarks>
     [JsonIgnore] public bool? Marked { get; init; }
@@ -65,6 +68,9 @@ public sealed class ChatLine
 
     /// <summary>Goes up when a reaction changes, so a drawn copy knows it is stale.</summary>
     [JsonIgnore] public int Revision { get; internal set; }
+
+    /// <summary>The same line in a group chat, or in none.</summary>
+    public ChatLine In(string? group) => new() { Time = Time, Channel = Channel, Player = Player, With = With, Speaker = Speaker, Own = Own, Action = Action, Runs = Runs, Marked = Marked, Group = group };
 
     [JsonIgnore] public string Text => field ??= string.Concat(Runs.Select(r => r.Text));
 }

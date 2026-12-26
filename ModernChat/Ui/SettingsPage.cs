@@ -150,7 +150,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Alert me for every message here", edit.Alert, v => edit.Alert = v);
         Toggle("Count unread messages", edit.ShowUnread, v => edit.ShowUnread = v);
 
-        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Display(s, p)))} and your own. Change who is in it at the top of the chat.");
+        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Display(s, p)))} and your own." + (edit.IsShared ? " It is shared: deleting it tells the others that you left." : "") + " Change who is in it at the top of the chat.");
 
         var index = s.Tabs.IndexOf(edit);
         ImGui.BeginDisabled(index == 0);
@@ -164,6 +164,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         ImGui.BeginDisabled(s.Tabs.Count == 1);
         if (ImGui.Button("Delete tab"))
         {
+            host.LeaveGroup(edit);
             s.Tabs.Remove(edit);
             host.Book.ResetTab(edit);
             host.Save();
@@ -276,9 +277,12 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     {
         var s = host.Settings;
         Title("People without ModernChat");
-        Help("They get plain text: no Markdown, no line breaks, and only emoji the game can show. Direct messages switch to full formatting once the other person writes back from ModernChat.");
+        Help("They get plain text: no Markdown, no line breaks, and only emoji the game can show. Direct messages switch to full formatting for people who have ModernChat.");
+        Toggle("Find other ModernChat users automatically", s.FindOthers, x => s.FindOthers = x,
+            "A small server keeps only whether a character has ModernChat, under a scrambled ID instead of the name. When you open a direct message or a group chat, it is asked about the people in it. Messages never go there. Turn this off and your characters are taken out, and nothing is sent to it any more."
+            + (s.FindOthers && host.ServerReached == false ? "\nIt can't be reached right now, so people are recognized once they write to you." : ""));
         Toggle("Let other ModernChat users recognize me", s.SendMark, x => s.SendMark = x,
-            "Makes one gap between two words in your direct messages a little wider. Without it, others keep sending you plain text."
+            "Makes one gap between two words in your direct messages a little wider, which works without the server. Without it, others go back to plain text once you write to them."
             + host.MarkKept switch { true => "\nThe game kept it in your last message.", false => "\nThe game took it out of your last message. Right-click a name and use Check for ModernChat instead.", null => "" });
         Toggle("Full formatting in party and other shared channels", s.FormatInGroups, x => s.FormatInGroups = x, "For groups where everyone has ModernChat. Say, yell and shout always stay plain.");
 
@@ -364,7 +368,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             if (PersonCard.SoundCombo(host, "##sound", s.Sound, false) is { } sound) Set(() => s.Sound = sound);
         }
 
-        Toggle("Show a pop-up", s.AlertPopup, x => s.AlertPopup = x);
+        Toggle("Show a pop-up in the corner", s.AlertPopup, x => s.AlertPopup = x);
         Toggle("Flash the taskbar when the game is in the background", s.AlertFlash, x => s.AlertFlash = x);
         Toggle("Open ModernChat when a direct message arrives", s.OpenOnDirectMessage, x => s.OpenOnDirectMessage = x);
         Toggle("Stay quiet in combat", s.QuietInCombat, x => s.QuietInCombat = x, "People set to \"Always alert me\" still come through.");

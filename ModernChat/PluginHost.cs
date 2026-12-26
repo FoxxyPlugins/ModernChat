@@ -21,8 +21,8 @@ namespace ModernChat;
 public sealed class PluginHost : IChatHost, IDisposable
 {
     private readonly Configuration config;
-    private readonly Fonts fonts = new(Plugin.PluginInterface.UiBuilder);
-    private readonly Fonts rpFonts = new(Plugin.PluginInterface.UiBuilder);
+    private readonly Fonts fonts = new(Plugin.PluginInterface.UiBuilder, GameFile, (e, text) => Plugin.Log.Warning(e, text));
+    private readonly Fonts rpFonts = new(Plugin.PluginInterface.UiBuilder, GameFile, (e, text) => Plugin.Log.Warning(e, text));
     private Fonts drawing;
     private readonly TellWatch tells = new();
     private int groupMessages;
@@ -316,6 +316,8 @@ public sealed class PluginHost : IChatHost, IDisposable
         OpenMain();
     }
 
+    private static byte[] GameFile(string path) => Plugin.DataManager.GetFile(path)?.Data ?? throw new FileNotFoundException(path);
+
     private void Draw()
     {
         // While the slider is still moving the size stays, so the window doesn't change under the mouse.
@@ -533,6 +535,7 @@ public sealed class PluginHost : IChatHost, IDisposable
         sender.Send([Outgoing.Prefix(player) + Handshake.Ask]);
     }
 
+    public bool FontFailed => fonts.Failed;
     public bool? ServerReached => presence.Reached;
 
     public void LookUp(PlayerId player)

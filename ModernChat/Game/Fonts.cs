@@ -9,20 +9,48 @@ using ModernChat.Ui;
 namespace ModernChat.Game;
 
 /// <summary>The text and icon fonts at the chosen text size, drawn at that size so they stay sharp.</summary>
-public sealed class Fonts(IUiBuilder ui) : IDisposable
+/// <param name="file">Reads a file of the game.</param>
+/// <param name="warn">Writes to the log.</param>
+public sealed class Fonts(IUiBuilder ui, Func<string, byte[]> file, Action<Exception?, string> warn) : IDisposable
 {
-    private IFontHandle? text, icons, oldText, oldIcons;
-    private (int Points, TextFont Font) built;
-
-    /// <summary>Makes the fonts again after the size or the font changed.</summary>
-    /// <param name="points">As in a word processor: 12 points are 16 pixels, before Dalamud's own scale.</param>
-    public void Use(int points, TextFont font)
+    /// <summary>What came of making the font.</summary>
+    private sealed class Outcome
     {
-        if (built == (points, font)) return;
-        built = (points, font);
-        var size = MathF.Round(points * 4 / 3f);
+        public volatile bool Unreadable;
+    }
+
+    private IFontHandle? text, icons, oldText, oldIcons;
+    private Outcome outcome = new();
+    private (float Size, TextFont Font) built;
+
+    /// <summary>The chosen font could not be used, so the text is in Inter.</summary>
+    public bool Failed { get; private set; }
+
+    /// <summary>Call every frame. Makes the fonts again after the size or the font changed, or when the font turns out unreadable.</summary>
+    /// <param name="points">As in a word processor: 12 points are 16 pixels, before Dalamud's own scale.</param>
+    public void Use(int points, TextFont font) => Use(MathF.Round(points * 4 / 3f), font);
+
+    public void Use(float size, TextFont font)
+    {
+        if (built != (size, font))
+        {
+            built = (size, font);
+            Failed = false;
+            Start(size, font);
+        }
+        else if (!Failed && font != TextFont.Inter && (outcome.Unreadable || text?.LoadException != null))
+        {
+            // Nobody could read the settings to choose another one.
+            Failed = true;
+            warn(text?.LoadException, $"The font {font} can't be read, using Inter");
+            Start(size, TextFont.Inter);
+        }
+    }
+
+    private void Start(float size, TextFont font)
+    {
         // Making them takes a moment. The old ones stay until then, or the text would jump to Dalamud's size and back.
-        if (text is { Available: true })
+        if (Ready)
         {
             DropOld();
             (oldText, oldIcons) = (text, icons);
@@ -33,27 +61,27 @@ public sealed class Fonts(IUiBuilder ui) : IDisposable
             icons?.Dispose();
         }
 
-        text = ui.FontAtlas.NewDelegateFontHandle(e =>
+        var result = outcome = new Outcome();
+        // Dalamud calls this once before and once after the letters get their places. Whatever the second part needs from the
+        // first has to go through RegisterPostBuild: a variable in here is a new one each time. That step is also the last one,
+        // after Dalamud puts in its own letters.
+        text = ui.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk =>
         {
-            GameLetters? letters = null;
-            e.OnPreBuild(tk =>
+            var made = tk.Font = Make(tk, font, size, result, out var letters, out var finish);
+            tk.RegisterPostBuild(() =>
             {
-                var made = tk.Font = Make(tk, font, size, out letters, out var finish);
-                // Only now: Dalamud puts the game's letters in after the step for changes to the finished font.
-                tk.RegisterPostBuild(() =>
-                {
-                    finish?.Invoke();
-                    Glyphs.CenterTilde(made);
-                });
+                letters?.Write(tk.NewImAtlas);
+                finish?.Invoke();
+                Glyphs.CenterTilde(made);
+                if (letters != null && !Glyphs.Readable(made, tk.NewImAtlas)) result.Unreadable = true;
             });
-            e.OnPostBuild(tk => letters?.Write(tk.NewImAtlas));
-        });
+        }));
         icons = ui.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddFontAwesomeIconFont(new SafeFontConfig { SizePx = size })));
     }
 
     /// <param name="letters">What is to be drawn once the font has its places for letters.</param>
     /// <param name="finish">To run once the font is finished: puts what it took from the game's usual font on the same line.</param>
-    private static ImFontPtr Make(IFontAtlasBuildToolkitPreBuild tk, TextFont font, float size, out GameLetters? letters, out Action? finish)
+    private ImFontPtr Make(IFontAtlasBuildToolkitPreBuild tk, TextFont font, float size, Outcome result, out GameLetters? letters, out Action? finish)
     {
         (letters, finish) = (null, null);
         GameFont? own = null, usual = null;
@@ -65,8 +93,8 @@ public sealed class Fonts(IUiBuilder ui) : IDisposable
             }
             catch (Exception e)
             {
-                Plugin.Log.Warning(e, "Could not read the game's font, using the usual one");
-                font = TextFont.Dalamud;
+                warn(e, "Could not read the game's font");
+                result.Unreadable = true;
             }
         }
 
@@ -91,45 +119,43 @@ public sealed class Fonts(IUiBuilder ui) : IDisposable
         return made;
     }
 
-    private static readonly ConcurrentDictionary<TextFont, GameFont> Known = [];
+    private readonly ConcurrentDictionary<TextFont, GameFont> Known = [];
 
     /// <summary>The largest size of each has the best pictures.</summary>
-    private static GameFont Read(TextFont font) => Known.GetOrAdd(font, _ => new GameFont(
-        File("common/font/" + font switch
+    private GameFont Read(TextFont font) => Known.GetOrAdd(font, _ => new GameFont(
+        file("common/font/" + font switch
         {
             TextFont.Jupiter => "Jupiter_46",
             TextFont.Miedinger => "MiedingerMid_36",
             TextFont.TrumpGothic => "TrumpGothic_68",
             _ => "AXIS_36",
         } + ".fdt"),
-        i => File($"common/font/font{i + 1}.tex"),
+        i => file($"common/font/font{i + 1}.tex"),
         sign => Glyphs.Within(Inter.Letters, sign)));
-
-    private static byte[] File(string path) => Plugin.DataManager.GetFile(path)?.Data ?? throw new FileNotFoundException(path);
 
     private static readonly Lazy<byte[]> InterFile = new(() =>
     {
-        using var file = typeof(Fonts).Assembly.GetManifestResourceStream("ModernChat.Inter.ttf")!;
-        var bytes = new byte[file.Length];
-        file.ReadExactly(bytes);
+        using var inter = typeof(Fonts).Assembly.GetManifestResourceStream("ModernChat.Inter.ttf")!;
+        var bytes = new byte[inter.Length];
+        inter.ReadExactly(bytes);
         return bytes;
     });
 
-    private static Action? Lower(IFontAtlasBuildToolkitPreBuild tk, ImFontPtr font, GameFontStyle usual, ushort[] taken)
+    private Action? Lower(IFontAtlasBuildToolkitPreBuild tk, ImFontPtr font, GameFontStyle usual, ushort[] taken)
     {
         try
         {
             var scale = tk.Scale;
             var name = usual.Scale(scale).FamilyAndSize.ToString();
             var letters = name.TrimEnd([.. "0123456789"]);
-            var from = new FdtReader(File($"common/font/{letters}_{name[letters.Length..]}.fdt"));
+            var from = new FdtReader(file($"common/font/{letters}_{name[letters.Length..]}.fdt"));
             var signs = from.Glyphs.Select(g => g.CharInt).Where(c => Glyphs.Within(taken, c)).ToList();
             var line = from.FontHeader.Ascent * usual.SizePt / from.FontHeader.Size;
             return () => Glyphs.Lower(font, signs, line, scale);
         }
         catch (Exception e)
         {
-            Plugin.Log.Warning(e, "Could not line up the fonts");
+            warn(e, "Could not line up the fonts");
             return null;
         }
     }
@@ -142,7 +168,7 @@ public sealed class Fonts(IUiBuilder ui) : IDisposable
 
     public IDisposable PushIcons() => Ready ? icons!.Push() : oldIcons is { Available: true } ? oldIcons.Push() : ui.IconFontHandle.Push();
 
-    private bool Ready => text is { Available: true } && icons is { Available: true };
+    private bool Ready => !outcome.Unreadable && text is { Available: true } && icons is { Available: true };
 
     private void DropOld()
     {

@@ -10,11 +10,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../ModernChat/Ui/*.cs" LinkBase="Ui" />
+    <Compile Include="../../ModernChat/Game/Fonts.cs" Link="Fonts.cs" />
+    <EmbeddedResource Include="../../ModernChat/Data/Inter.ttf" LogicalName="ModernChat.Inter.ttf" />
     <ProjectReference Include="../../ModernChat.Core/ModernChat.Core.csproj" />
     <Reference Include="$(DALAMUD_HOME)/Dalamud.Bindings.ImGui.dll" />
+    <Reference Include="$(DALAMUD_HOME)/Dalamud.dll" />
     <Reference Include="$(DALAMUD_HOME)/HexaGen.Runtime.dll" />
     <None Include="../../ModernChat/Data/emoji.png" CopyToOutputDirectory="PreserveNewest" Link="emoji.png" />
-    <None Include="../../ModernChat/Data/Inter.ttf" CopyToOutputDirectory="PreserveNewest" Link="Inter.ttf" />
     <None Include="cimgui.so" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

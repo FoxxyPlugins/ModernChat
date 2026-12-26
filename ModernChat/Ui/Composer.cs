@@ -61,7 +61,7 @@ public sealed class Composer
 
     /// <summary>Takes the keyboard after the game's own chat key was pressed.</summary>
     /// <param name="start">Text to begin with, when the box is empty.</param>
-    /// <param name="slash">Opened by the slash key, so its own slash may still come and is not typed.</param>
+    /// <param name="slash">Opened by the slash key, so its own slash may still come. It is not typed, because <paramref name="start"/> has it.</param>
     public void OpenFromKey(string start = "", bool slash = true)
     {
         if (text.Length == 0) text = start;
@@ -133,7 +133,10 @@ public sealed class Composer
         ImGui.PopStyleVar();
         if (text.Length == 0) Theme.DrawText(draw, new Vector2(x + Theme.Px(6), min.Y + Theme.Px(2)), ImGui.GetFontSize(), Theme.Col(Theme.Muted), Theme.Fit(hint, max.X - x - Theme.Px(10), ImGui.GetFontSize()));
         ImGui.PopStyleColor(3);
+        var was = active;
         active = ImGui.IsItemActive();
+        // Started a command and thought better of it.
+        if (was && !active && !focus && !enter && text == "/") text = "";
         if (!active) suggestions = [];
         if (spelling.Draw(draw, text, active, new Vector2(x, min.Y), max, new Vector2(x + Theme.Px(5), min.Y + Theme.Px(2))) is { } better)
         {
@@ -142,7 +145,7 @@ public sealed class Composer
             focus = true;
         }
 
-        // The key that opened the box may still be down, or on its way here. Until it is up, it must not send what was left or type its slash.
+        // The key that opened the box may still be down, or on its way here. Until it is up, it must not send what was left or type another slash.
         if (opening && ImGui.GetTime() - openedAt > 0.15 && !AnyKeyDown()) opening = false;
         if (opening && enter)
         {
@@ -187,6 +190,7 @@ public sealed class Composer
             Text = "";
             focus = true;
         }
+        else if (enter && written.Trim() == "/") Text = "";
         else if (enter && lines.Count > 0)
         {
             if (copies != null) host.SendAll(tab!, written);

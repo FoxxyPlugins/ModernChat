@@ -43,9 +43,9 @@ public sealed unsafe class GameChat : IDisposable
     public GameChat(Action<string> type, Action enter, Action reply, Func<PlayerId, bool> message)
     {
         (this.type, this.reply, this.message) = (type, reply, message);
-        // The command key only moves to the box, without a slash in it. So does the chat key, Enter for most, but only while no
-        // window of the game has the keyboard. Last, so that a key set for two of these does the other one.
-        actions = [("CMD_COMMAND", () => type(""), false), ("CMD_REPLY", reply, false), ("CMD_CHAT", enter, true)];
+        // The command key moves to the box and starts a command there. The chat key, Enter for most, only moves there, and only
+        // while no window of the game has the keyboard. Last, so that a key set for two of these does the other one.
+        actions = [("CMD_COMMAND", () => type("/"), false), ("CMD_REPLY", reply, false), ("CMD_CHAT", enter, true)];
         // Loading screens and cutscenes show the chat window again between two updates, so it is also caught right there.
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostShow, Parts, OnShown);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, Parts, OnShown);

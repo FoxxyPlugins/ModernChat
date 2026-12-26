@@ -29,7 +29,7 @@ A Dalamud plugin for FINAL FANTASY XIV: a small, modern chat window that takes t
 
 ## In place of the game's chat
 
-While ModernChat is open, the game's chat window is hidden and its command and reply keys (`/` and reply, or whatever you set in the game's keybinds) work in ModernChat. `/` moves to the chat line without typing a slash, so press it twice to start a command. Enter moves there too, but only while no window, menu or prompt of the game has the keyboard; there the game gets it as usual. "Send Tell" in the game's menus opens the conversation. After sending, or on Enter in an empty box, the keyboard goes back to your character. A bare `/p` or `/fc` changes where the tab sends to.
+While ModernChat is open, the game's chat window is hidden and its command and reply keys (`/` and reply, or whatever you set in the game's keybinds) work in ModernChat. `/` moves to the chat line and types the slash, so a command goes on from there; something half written there is kept as it is. Enter moves there too, but only while no window, menu or prompt of the game has the keyboard; there the game gets it as usual. "Send Tell" in the game's menus opens the conversation. After sending, or on Enter in an empty box, the keyboard goes back to your character. A bare `/p` or `/fc` changes where the tab sends to.
 
 Close ModernChat, turn the option off or unload the plugin, and the game's chat is back.
 

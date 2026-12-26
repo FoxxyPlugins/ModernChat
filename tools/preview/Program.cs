@@ -115,11 +115,12 @@ foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names",
 
 settingsOpen = false;
 
-// The game's command key: opens the box empty, also when its slash comes late or repeats while held. The next one is typed.
+// The game's command key: opens the box with one slash, also when its own comes late or repeats while held.
 var io = ImGui.GetIO();
 view.Show(host.Settings.Tabs[0]);
+Shot("keys");
 io.AddKeyEvent(ImGuiKey.Slash, true);
-view.Type();
+view.Type("/");
 io.AddInputCharacter('/');
 Shot("slash");
 io.AddInputCharacter('/');
@@ -128,7 +129,6 @@ io.AddInputCharacter('/');
 Shot("slash-held");
 io.AddKeyEvent(ImGuiKey.Slash, false);
 for (var i = 0; i < 4; i++) Shot("keys");
-io.AddInputCharacter('/');
 io.AddInputCharacter('p');
 Shot("slash-p");
 void Enter()
@@ -146,6 +146,12 @@ Shot("suggest");
 io.AddInputCharacter(' ');
 Enter();
 Console.WriteLine($"  after sending, typing {io.WantTextInput}");
+view.Type("/");
+for (var i = 0; i < 4; i++) Shot("keys");
+Shot("slash-only");
+Enter();
+Console.WriteLine($"  only a slash, typing {io.WantTextInput}");
+Shot("slash-empty");
 view.Type();
 Shot("again");
 Console.WriteLine($"  opened again, typing {io.WantTextInput}");
@@ -202,7 +208,8 @@ view.Show(Story.Nell, false);
 Shot("swap-quiet");
 view.Show(host.Settings.Tabs[1]);
 Shot("keys");
-view.Type();
+view.Type("/");
+io.AddInputCharacter('/');
 Shot("swap-end");
 Keys(ImGuiKey.Enter);
 

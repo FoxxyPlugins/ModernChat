@@ -67,6 +67,20 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
     screen.Slowest = 0;
 }
 
+// The main window is closed for a while, then a chat key opens it again: what is typed next has to land in the chat line.
+void Reopen(string name, string start, bool slash)
+{
+    for (var i = 0; i < 5; i++) screen.Frame(() => { });
+    view.Type(start, slash);
+    Shot(name);
+    // Past the time in which the key itself may still arrive.
+    for (var i = 0; i < 20; i++) Shot(name);
+    foreach (var c in "hi") ImGui.GetIO().AddInputCharacter(c);
+    Shot(name);
+    Console.WriteLine($"  {name}: active {view.Composer.Active}, \"{view.Composer.Text}\"");
+    view.Composer.Switch("");
+}
+
 var dragged = 0;
 void Drag(float x)
 {
@@ -89,6 +103,11 @@ ImGui.GetIO().BackendFlags |= ImGuiBackendFlags.HasMouseCursors;
 ImGui.GetIO().ConfigWindowsResizeFromEdges = true;
 view.Show(host.Settings.Tabs[0]);
 Shot("general");
+Shot("reopen", new Vector2(600, 200), click: true);
+Reopen("reopen-enter", "", false);
+Shot("reopen", new Vector2(600, 200), click: true);
+Reopen("reopen-slash", "/", true);
+Shot("reopen", new Vector2(600, 200), click: true);
 Shot("gear", new Vector2(62, 558), click: true);
 Shot("hover", new Vector2(600, 400));
 // Ready to resize: the corner line is bold.
@@ -100,6 +119,7 @@ Shot("recent", new Vector2(142, 558), click: true);
 Shot("recent-tab", new Vector2(200, 620), click: true);
 Shot("plus-tip", new Vector2(700, 300), click: true);
 Shot("plus-tip", new Vector2(104, 558));
+Shot("recent-tip", new Vector2(142, 558));
 Shot("add", new Vector2(104, 558), click: true);
 Shot("add-2", new Vector2(160, 590), click: true);
 // A group chat without RP mode, from the same menu.
@@ -121,7 +141,8 @@ foreach (var c in "hi you two") ImGui.GetIO().AddInputCharacter(c);
 Shot("start-typed", new Vector2(700, 300));
 Shot("start-people", new Vector2(856, 58), click: true);
 view.Composer.Text = "";
-Shot("start-people-closed", new Vector2(700, 300), click: true);
+Shot("start-people-closed", new Vector2(700, 1000), click: true);
+Shot("rp-tip", new Vector2(937, 58));
 if (started != null) host.Settings.DeleteTab(started);
 host.GroupStarted = _ => { };
 view.Show(host.Settings.Tabs[0]);

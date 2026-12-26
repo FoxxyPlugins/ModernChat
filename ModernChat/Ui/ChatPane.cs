@@ -110,7 +110,7 @@ public sealed class ChatPane
         if (conversation.Rp && !ownRow) RpOptions(conversation, group);
         if (conversation.Rp)
         {
-            if (Theme.IconButton(host, "##people", Icons.Party, group != null ? "People in this group chat" : "Add people: starts a group chat")) ImGui.OpenPopup("##peoplemenu");
+            if (Theme.IconButton(host, "##people", Icons.Party, group != null ? "People" : "Add People")) ImGui.OpenPopup("##peoplemenu");
             PeopleMenu(conversation, group);
             ImGui.SameLine(0, 0);
         }
@@ -122,9 +122,9 @@ public sealed class ChatPane
             var rule = s.Person(person)?.Alert ?? AlertRule.Default;
             var (icon, tip) = rule switch
             {
-                AlertRule.Always => (Icons.Bell, "Always alerts you. Click to mute."),
-                AlertRule.Never => (Icons.BellOff, "Muted. Click for the usual rules."),
-                _ => (Icons.Bell, "Usual alerts. Click to always be alerted."),
+                AlertRule.Always => (Icons.Bell, "Alerts: Always"),
+                AlertRule.Never => (Icons.BellOff, "Muted"),
+                _ => (Icons.Bell, "Alerts: Usual"),
             };
             if (Theme.IconButton(host, "##bell", icon, tip, rule == AlertRule.Always))
             {
@@ -134,7 +134,7 @@ public sealed class ChatPane
 
             ImGui.SameLine(0, 0);
             var rp = s.Person(person)?.RpMode == true;
-            if (Theme.IconButton(host, "##rp", Icons.Masks, rp ? "RP mode is on. Click to close it." : "RP mode: a larger window with their Say, emotes and party messages too", rp)) host.SetRpMode(person, !rp);
+            if (Theme.IconButton(host, "##rp", Icons.Masks, "RP Mode", rp)) host.SetRpMode(person, !rp);
 
             // A click on the name opens the player's options.
             if (Theme.Hit(new Vector2(left, at.Y), new Vector2(left + titleWidth, at.Y + height)) && ImGui.IsWindowHovered())
@@ -152,7 +152,7 @@ public sealed class ChatPane
                 ImGui.EndPopup();
             }
         }
-        else if (Theme.IconButton(host, "##bell", tab!.Alert ? Icons.Bell : Icons.BellOff, tab.Alert ? "Alerts for every message here. Click to stop." : "No alerts for this tab. Click to be alerted for every message here.", tab.Alert))
+        else if (Theme.IconButton(host, "##bell", tab!.Alert ? Icons.Bell : Icons.BellOff, tab.Alert ? "Alerts On" : "Alerts Off", tab.Alert))
         {
             tab.Alert = !tab.Alert;
             host.Save();
@@ -175,17 +175,17 @@ public sealed class ChatPane
             }
 
             ImGui.SameLine(0, 0);
-            if (Theme.IconButton(host, "##rp", Icons.Masks, group.RpMode ? "RP mode is on. Click to close it." : "RP mode: this group chat in a larger window", group.RpMode)) host.SetRpMode(group, !group.RpMode);
+            if (Theme.IconButton(host, "##rp", Icons.Masks, "RP Mode", group.RpMode)) host.SetRpMode(group, !group.RpMode);
         }
 
         if (canPopOut)
         {
             ImGui.SameLine(0, 0);
-            if (Theme.IconButton(host, "##popout", Icons.PopOut, "Open in its own window")) host.PopOut(conversation);
+            if (Theme.IconButton(host, "##popout", Icons.PopOut, "Pop Out")) host.PopOut(conversation);
         }
 
         ImGui.SameLine(0, 0);
-        if (Theme.IconButton(host, "##close", Icons.Close, Large ? "Close this RP chat" : popout ? "Close this window" : "Close ModernChat")) (OnClose ?? host.Close)();
+        if (Theme.IconButton(host, "##close", Icons.Close, "Close")) (OnClose ?? host.Close)();
 
         ImGui.SetCursorScreenPos(at + new Vector2(0, height));
         if (!ownRow) return;
@@ -210,7 +210,7 @@ public sealed class ChatPane
         if (over)
         {
             if (!has) Theme.Hand();
-            Theme.Tip(has ? "Has ModernChat" : s.Asked.Contains(player.Key) ? "Asked, no answer yet. Click to ask again." : "No ModernChat found. Click to ask them.");
+            Theme.Tip(has ? "Has ModernChat" : s.Asked.Contains(player.Key) ? "Asked" : "No ModernChat");
         }
 
         if (clicked && !has) ImGui.OpenPopup("##ask");
@@ -349,7 +349,7 @@ public sealed class ChatPane
         foreach (var (channel, name) in Options)
         {
             var on = group != null ? group.Channels.Contains(channel) : !hidden.HasFlag(RpStory.Kind(channel));
-            if (Chip(name, on, channel.Info().Color, on ? $"{name} is shown here. Click to leave it out." : $"{name} is left out. Click to show it here."))
+            if (Chip(name, on, channel.Info().Color, on ? "Shown" : "Hidden"))
             {
                 if (group != null)
                 {

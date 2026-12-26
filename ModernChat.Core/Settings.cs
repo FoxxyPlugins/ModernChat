@@ -230,7 +230,7 @@ public class ChatSettings
     public bool SaveHistory { get; set; } = true;
     public bool SaveChannels { get; set; } = true;
 
-    /// <summary>Hides the game's own chat while ModernChat is open, and types here instead.</summary>
+    /// <summary>Hides the game's own chat, also while ModernChat is closed, and types here instead.</summary>
     public bool ReplaceGameChat { get; set; } = true;
     /// <summary>Stay in the box after sending, instead of giving the keyboard back to the game.</summary>
     public bool KeepTyping { get; set; }

@@ -139,12 +139,10 @@ public class ChatSettings
     public HashSet<string> Listed { get; set; } = [];
     /// <summary>What the entries can be taken away with. Stays on this PC.</summary>
     public string PresenceKey { get; set; } = "";
-    public bool ToldAboutServer { get; set; }
     /// <summary>Send formatting to party, Free Company and other shared channels too, where not everyone may have ModernChat.</summary>
     public bool FormatInGroups { get; set; }
 
     public bool AlertOnDirectMessages { get; set; } = true;
-    public bool AlertPopup { get; set; }
     public bool AlertSound { get; set; } = true;
     public int Sound { get; set; } = 1;
     public bool AlertFlash { get; set; } = true;
@@ -223,8 +221,6 @@ public class ChatSettings
     {
         var given = TabsGiven;
         TabsGiven = 4;
-        // Pop-ups used to be on for everyone, and whether someone wanted them was not saved. They go off once.
-        if (given < 4) AlertPopup = false;
         // Room for one more button under the tabs.
         if (given < 3 && TabsWidth == 110) TabsWidth = 124;
         if (Tabs.Count == 0) FirstTabs();

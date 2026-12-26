@@ -5,7 +5,7 @@ namespace ModernChat.Core;
 public readonly record struct AlertContext(bool Reading, bool InCombat);
 
 /// <param name="Sound">The game's chat sound to play, 1 to 16, or 0 for none.</param>
-public sealed record Alert(int Sound, bool Popup, bool Flash);
+public sealed record Alert(int Sound, bool Flash);
 
 public static class Alerts
 {
@@ -28,7 +28,7 @@ public static class Alerts
         }
 
         var sound = person is { Sound: > 0 } ? person.Sound : settings.Sound;
-        return new(settings.AlertSound ? sound : 0, settings.AlertPopup, settings.AlertFlash);
+        return new(settings.AlertSound ? sound : 0, settings.AlertFlash);
     }
 
     /// <summary>Whether any keyword is in the text as a whole word.</summary>

@@ -9,7 +9,7 @@ A Dalamud plugin for FINAL FANTASY XIV: a small, modern chat window that takes t
 - **Line breaks.** Shift+Enter starts a new line. The game's chat has one line per message, so a break is sent as ` // ` and a blank line as ` /// `, and ModernChat turns them back.
 - **Long messages** are cut at spaces, numbered `(1/2)`, `(2/2)` and sent 1.5 seconds apart.
 - **Name colors.** A steady random color for each name, the channel's color, or your own pick for a person.
-- **Alerts** for every direct message, certain people, words, or whole tabs, with a sound, a taskbar flash, or a pop-up if you turn it on. Quiet in combat.
+- **Alerts** for every direct message, certain people, words, or whole tabs, with a sound and a taskbar flash. Quiet in combat.
 - **RP mode:** a larger window for one person, with what they say, their emotes, your direct messages and party chat in one list. Add more people for a group chat.
 - **Shared group chats.** Invite the people in a group chat who have ModernChat. Whoever joins has the same chat, and everyone's messages and reactions reach all of them, as direct messages with a short code in front that ModernChat hides. People without ModernChat get ordinary direct messages, and their answers go only to the person they answer. Only the one who started the chat can change who is in it.
 - **Also:** nicknames and notes, direct messages saved in a text file per person that you can search, the last 500 messages of every channel back after a restart, pop-out windows, streamer mode, dark and light themes.

@@ -394,9 +394,8 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             if (PersonCard.SoundCombo(host, "##sound", s.Sound, false) is { } sound) Set(() => s.Sound = sound);
         }
 
-        Toggle("Show a pop-up in the corner", s.AlertPopup, x => s.AlertPopup = x);
-        Toggle("Flash the taskbar when the game is in the background", s.AlertFlash, x => s.AlertFlash = x);
-        Toggle("Open ModernChat when a direct message arrives", s.OpenOnDirectMessage, x => s.OpenOnDirectMessage = x);
+        Toggle("Flash the taskbar", s.AlertFlash, x => s.AlertFlash = x);
+        Toggle("Open for direct messages", s.OpenOnDirectMessage, x => s.OpenOnDirectMessage = x);
         Toggle("Stay quiet in combat", s.QuietInCombat, x => s.QuietInCombat = x, "People set to \"Always alert me\" still come through.");
     }
 

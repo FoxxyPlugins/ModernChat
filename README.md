@@ -24,6 +24,8 @@ A Dalamud plugin for FINAL FANTASY XIV: a small, modern chat window that takes t
    ```
 3. Type `/xlplugins`, search for **ModernChat** and install it.
 
+**Testing versions:** to get new features early, turn on plugin testing builds in `/xlsettings` > Experimental, then right-click ModernChat in `/xlplugins` and choose **Receive plugin testing versions**. They come from the `dev` branch.
+
 ## In place of the game's chat
 
 While ModernChat is open, the game's chat window is hidden and its command and reply keys (`/` and reply, or whatever you set in the game's keybinds) work in ModernChat. `/` moves to the chat line without typing a slash, so press it twice to start a command. Enter does not open the chat box, it only sends. "Send Tell" in the game's menus opens the conversation. After sending, or on Enter in an empty box, the keyboard goes back to your character. A bare `/p` or `/fc` changes where the tab sends to.

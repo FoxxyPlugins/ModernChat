@@ -4,7 +4,7 @@ using ModernChat.Core;
 
 namespace ModernChat.Game;
 
-/// <summary>The line to the server that knows who has ModernChat, and passes on shared group chats. Its code is in the server folder.</summary>
+/// <summary>The line to the server that knows who has ModernChat, and passes on shared group chats.</summary>
 public sealed class LookupServer : IDisposable
 {
     /// <summary>With an empty one nothing is ever sent.</summary>

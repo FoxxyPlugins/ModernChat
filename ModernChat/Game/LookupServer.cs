@@ -1,9 +1,10 @@
 using System.Net.Http;
 using System.Text;
+using ModernChat.Core;
 
 namespace ModernChat.Game;
 
-/// <summary>The line to the server that knows who has ModernChat. Its code is in the server folder.</summary>
+/// <summary>The line to the server that knows who has ModernChat, and passes on shared group chats. Its code is in the server folder.</summary>
 public sealed class LookupServer : IDisposable
 {
     /// <summary>With an empty one nothing is ever sent.</summary>
@@ -12,15 +13,23 @@ public sealed class LookupServer : IDisposable
     private readonly HttpClient client = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
     {
         Timeout = TimeSpan.FromSeconds(10),
-        MaxResponseContentBufferSize = 1024,
+        MaxResponseContentBufferSize = 65536,
     };
 
     /// <summary>The answer, or null for any kind of failure.</summary>
-    public async Task<string?> Post(string request)
+    public Task<string?> Post(string request) => Post(request, null);
+
+    /// <summary>The same, but tells it apart when the server doesn't know a group chat, or this person in it.</summary>
+    public Task<string?> PostGroup(string request) => Post(request, GroupRelay.Refused);
+
+    public static IRoomLine Enter(string room, string door) => new RoomLine(new Uri(Address.Replace("https:", "wss:")), room, door);
+
+    private async Task<string?> Post(string request, string? refused)
     {
         try
         {
             using var response = await client.PostAsync(Address, new ByteArrayContent(Encoding.UTF8.GetBytes(request))).ConfigureAwait(false);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return refused;
             return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync().ConfigureAwait(false) : null;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ObjectDisposedException)

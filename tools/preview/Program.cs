@@ -56,7 +56,7 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             ImGui.SetNextWindowPos(new Vector2(300, 150));
             ImGui.Begin("Ask", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize);
             ImGui.PopStyleVar();
-            if ((invited ? AskPanel.Draw(host, new GroupInvite(Story.Aria, "K7QF2", "Harbor Nights", [Story.Nell, Story.Bram])) : AskPanel.Draw(host, Story.Aria)) is { } yes) Console.WriteLine("  answered: " + yes);
+            if ((invited ? AskPanel.Draw(host, new GroupInvite(Story.Aria, new("K7QF2", "Harbor Nights", "", "")) { Others = [Story.Nell, Story.Bram] }) : AskPanel.Draw(host, Story.Aria)) is { } yes) Console.WriteLine("  answered: " + yes);
             ImGui.End();
         });
     }
@@ -297,6 +297,7 @@ Shot("group-people", new Vector2(700, 330));
 Shot("group-close", new Vector2(100, 300), click: true);
 var plainGroup = System.Text.Json.JsonSerializer.Serialize(rpGroup);
 foreach (var who in (PlayerId[])[Story.Aria, Story.Bram]) host.Settings.SetListed(who, true);
+Shot("share-bar", new Vector2(700, 85));
 Shot("share-menu", new Vector2(850, 58), click: true);
 Shot("share-menu", new Vector2(700, 600));
 host.ShareGroup(rpGroup);
@@ -306,7 +307,16 @@ Shot("share-shared", new Vector2(700, 600));
 Shot("group-close", new Vector2(100, 300), click: true);
 host.Settings.SignIn(Story.Me);
 foreach (var (who, text) in ((PlayerId, string)[])[(Story.Aria, "made it, where is **everyone**?"), (Story.Me, "On the pier :wave:")])
-    host.Book.Add(rpGroup, new ChatLine { Channel = Channel.Tell, Player = who, With = Story.Aria, Own = who == Story.Me, Group = rpGroup.Code, Runs = [new(text)] }, out _);
+    host.Book.Add(rpGroup, new ChatLine { Channel = Channel.Tell, Player = who, With = who == Story.Me ? null : who, Own = who == Story.Me, Group = rpGroup.Code, Runs = [new(text)], Delivery = who == Story.Me ? new() : null }, out _);
+// One of each: everyone has it, one is away, and not sent yet.
+foreach (var (missing, sent, text) in ((PlayerId[], bool, string)[])[([], true, "All here"), ([Story.Aria], true, "See you there"), ([Story.Aria], false, "Last one")])
+{
+    var delivery = new Delivery();
+    typeof(Delivery).GetProperty("Sent")!.SetValue(delivery, sent);
+    typeof(Delivery).GetProperty("Missing")!.SetValue(delivery, missing.ToHashSet());
+    host.Book.Add(rpGroup, new ChatLine { Channel = Channel.Tell, Player = Story.Me, Own = true, Group = rpGroup.Code, Runs = [new(text)], Delivery = delivery }, out _);
+}
+
 host.Book.Add(new ChatLine { Channel = Channel.Tell, Player = Story.Bram, With = Story.Bram, Runs = [new("I can come later")] });
 Shot("share-chat", new Vector2(100, 300));
 rpGroup.Owner = Story.Aria.Key;
@@ -469,6 +479,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
     }
 
     public void LeaveGroup(TabSettings group) => Console.WriteLine("  left: " + group.Name);
+    public bool GroupOnline(TabSettings group) => true;
     public void GroupRenamed(TabSettings group) { }
     public void PlaySound(int sound) { }
     public void Save() { }

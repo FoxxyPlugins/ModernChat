@@ -126,7 +126,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     private string Time(ChatLine line) => host.Settings.ShowTimestamps ? Clock(line.Time) + " " : "";
 
     /// <summary>The channel, where several are mixed. The usual one goes without: Say, or what a small tab is for.</summary>
-    private string Tag(ChatLine line, bool combined) => combined && !line.Action && line.Channel != plain ? $"[{line.Channel.Info().Short}] " : "";
+    private string Tag(ChatLine line, bool combined) => combined && !line.Action && line.Channel != plain ? $"[{(line.Group != null && line.Channel == Channel.Tell ? "Group" : line.Channel.Info().Short)}] " : "";
 
     private string Name(ChatLine line, bool combined)
     {
@@ -216,7 +216,38 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         }
 
         if (line.Reactions.Count > 0) Pills(line, body + (p.PillsBelow ? new Vector2(0, p.Layout.Height + Theme.Px(1)) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - (p.Layout.LineHeight + Theme.Px(17)) / 2)), over);
+        if (line.Delivery is { } delivery) Arrived(draw, delivery, body, p, width, small, over, line);
         if (over && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) (menuLine, openMenu) = (line, true);
+    }
+
+    /// <summary>Behind an own message in a shared group chat: who doesn't have it yet, or a check mark.</summary>
+    private void Arrived(ImDrawListPtr draw, Delivery delivery, Vector2 body, Placed p, float width, float size, bool over, ChatLine line)
+    {
+        var missing = string.Join(", ", delivery.Missing.Select(m => Names.Display(host.Settings, m)));
+        var text = !delivery.Sent ? "sending" : delivery.Done ? "" : $"waiting for {missing}";
+        var x = p.Layout.End + Theme.Px(6) + (line.Reactions.Count > 0 && !p.PillsBelow ? PillsWidth(line) + Theme.Px(4) : 0);
+        var y = p.Layout.Height - p.Layout.LineHeight / 2;
+        var room = width - Gutter * 2 - x;
+        var spot = body + new Vector2(x, y - size * 0.62f);
+        var length = Theme.Px(9);
+        if (delivery.Done)
+        {
+            if (room < length) return;
+            var at = body + new Vector2(x, y);
+            draw.AddLine(at + new Vector2(0, 0), at + new Vector2(length * 0.35f, length * 0.35f), Theme.Col(Theme.Faint), Theme.Px(1.2f));
+            draw.AddLine(at + new Vector2(length * 0.35f, length * 0.35f), at + new Vector2(length, -length * 0.35f), Theme.Col(Theme.Faint), Theme.Px(1.2f));
+        }
+        else if (room > Theme.Px(40))
+        {
+            text = Theme.Fit(text, room, size);
+            length = Theme.TextWidth(text, size);
+            Theme.DrawText(draw, spot, size, Theme.Col(Theme.Faint), text);
+        }
+        else return;
+
+        if (over && Theme.Hit(spot, spot + new Vector2(length, size * 1.3f)))
+            Theme.Tip(!delivery.Sent ? "Not on the server yet. It goes out as soon as there is a connection." : delivery.Done ? "Everyone has it, and the server deleted it."
+                : $"{missing} will get it when they are back, within 7 days. Until then the server keeps it, encrypted.");
     }
 
     private void NameClick(ChatLine line, bool over, Vector2 min, Vector2 max, Vector2 textAt, float font, uint color, string name)
@@ -270,7 +301,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     /// </summary>
     private bool CanReact(ChatLine line) => line.Player != null && (line.Group == null || host.Settings.Shared(line.Group) != null) && line.Channel.IsConversation()
         && line.Channel is not (Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork)
-        && (line.With != null || line.Channel.Info().Command != null) && Reactions.Quote(line.Text).Length > 0;
+        && (line.With != null || line.Group != null || line.Channel.Info().Command != null) && Reactions.Quote(line.Text).Length > 0;
 
     private void React(ChatLine line, EmojiInfo emoji)
     {

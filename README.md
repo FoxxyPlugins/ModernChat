@@ -11,14 +11,19 @@
 
 ## Privacy
 
-Messages, reactions and everything else you write go only through the game's own chat. Direct messages and channels are saved as text files only on your PC, in the plugin's config folder, and you can turn each off.
+Messages, reactions and all other in-game channels you write in go through the game's own chat system.
+
+Direct messages and channels are saved as text files only on your PC, in the plugin's config folder, and you can turn each of them off.
+
+**Shared group chats:** these are the only chats that are relayed through the server, after being encrypted on your side, and then dumped from the server once it's confirmed all recipients got them. A message someone never picks up is deleted after 7 days. The group's name and member list are kept there too, encrypted, until everyone has left or nobody has used it for 90 days.
 
 ModernChat finds other people who have it through a small server (its code is in `server`):
 
-- It keeps whether a character has ModernChat: a scrambled ID in place of the name, a scrambled key so that only your PC can take the entry out, and the day it was last renewed. After 30 days without you it is deleted.
-- When you open a direct message or a group chat, it is asked about the people in it. It keeps no record of who asked about whom.
-- Someone who already knows a character's name and world can find out whether it has ModernChat, and could make a false entry for it. A false entry only means that they get your formatting marks as plain characters until they write back.
-- Turn it off in the settings, under Sending: your characters are taken out and nothing is sent there any more. Without the server everything else works as before.
+- It keeps whether a character has ModernChat: a scrambled ID in place of the name under a scrambled key.
+- When you open a direct message or a group chat, it is asked about the people in it to confirm they have ModernChat or not; it keeps no record of who asked about whom.
+- Turn it off in the settings, under Sending: your characters are taken out and nobody is looked up any more. Shared group chats still go through the server; everything else works as before.
+
+More details are in the plugin's settings, under About.
 
 ## Building
 
@@ -31,7 +36,7 @@ dotnet build ModernChat/ModernChat.csproj -c Release
 
 - `ModernChat.Core`: chat logic, no game references.
 - `ModernChat/Ui`: the screens, which reach the game only through `IChatHost`.
-- `server`: the Cloudflare Worker that knows who has ModernChat. `npm install`, then `npm test`.
+- `server`: the Cloudflare Worker that knows who has ModernChat and passes on shared group chats. `npm install`, then `npm test`. While `npx wrangler dev` runs it, `MC_SERVER=http://127.0.0.1:8787/` makes the group chat tests use it.
 - `tools/preview`: draws the real screens to PNG without the game (Linux). It needs `cimgui.so`, built from goatcorp/gc-cimgui at the commit Dalamud uses, and Font Awesome's `fa-solid-900.ttf`.
 
 ## Credits

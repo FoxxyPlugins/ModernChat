@@ -17,7 +17,7 @@ using Action = System.Action;
 namespace ModernChat;
 
 /// <summary>Joins the chat logic and the screens to the game.</summary>
-public sealed class PluginHost : IChatHost, IDisposable
+public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
 {
     private readonly Configuration config;
     private readonly Fonts fonts = new(Plugin.PluginInterface.UiBuilder, GameFile, (e, text) => Plugin.Log.Warning(e, text));
@@ -34,6 +34,8 @@ public sealed class PluginHost : IChatHost, IDisposable
     private readonly LookupServer server = new();
     private readonly Presence presence;
     private readonly SharedGroups shared;
+    private readonly GroupRelay relay;
+    private DateTime nextAsk;
     private readonly History history;
     private readonly ChannelLog channels;
     private DateTime nextSave;
@@ -60,6 +62,7 @@ public sealed class PluginHost : IChatHost, IDisposable
         Book = new ChatBook(config) { IsReading = IsReading };
         Book.Started += LoadHistory;
         shared = new SharedGroups(config);
+        relay = new GroupRelay(config, shared, LookupServer.Enter, server.PostGroup, this);
         presence = new Presence(config, server.Post, Save);
         Speller = new Speller(config, () => Book.Names(Friends, Me));
         Task.Run(() =>
@@ -116,6 +119,7 @@ public sealed class PluginHost : IChatHost, IDisposable
         Plugin.PluginInterface.UiBuilder.OpenConfigUi -= OpenSettings;
         gameChat.Dispose();
         friends.Dispose();
+        relay.Dispose();
         server.Dispose();
         windows.RemoveAllWindows();
         fonts.Dispose();
@@ -194,33 +198,30 @@ public sealed class PluginHost : IChatHost, IDisposable
     public void StartGroup(IReadOnlyList<PlayerId> people)
     {
         var group = config.NewGroup(people);
+        // Whoever has ModernChat gets the same chat, without a click more.
+        group.InviteAll = true;
         foreach (var player in people) LoadHistory(player);
         KeepRp();
         SetRpMode(group, true);
-        var ready = people.Where(config.HasModernChat).Select(p => Names.Display(config, p)).ToList();
-        if (ready.Count > 0) Book.Note(group, $"{string.Join(" and ", ready)} {(ready.Count == 1 ? "has" : "have")} ModernChat. Click the people button at the top to share this group chat: then everyone who joins sees every message.");
     }
 
     public void ChangeGroup(TabSettings group, PlayerId player, bool add)
     {
         if (Me is not { } me) return;
-        var owned = group.IsShared && group.Owner == me.Key && group.As == me.Key;
-        if (add)
+        if (!add) SharedGroups.Remove(group, me, player);
+        else if (group.Has(player)) return;
+        else if (!SharedGroups.HasRoom(group))
         {
-            if (group.Has(player)) return;
-            if (owned && !shared.HasRoom(group, player))
-            {
-                Book.Note(group, $"This group chat is full: {Names.Display(config, player)} was not added.");
-                return;
-            }
-
+            Book.Note(group, $"This group chat is full: {Names.Display(config, player)} was not added.");
+            return;
+        }
+        else
+        {
             config.AddTo(group, player);
+            if (group.IsShared && SharedGroups.Mine(group, me)) SharedGroups.Changed(group);
             LoadHistory(player);
             KeepRp();
-            if (owned) Say(group, [.. shared.Roster(group, me), .. config.HasModernChat(player) ? shared.Invite(group, me, [player]) : []]);
         }
-        else if (owned) Say(group, shared.Remove(group, me, player));
-        else group.People.Remove(player.Key);
 
         Book.ResetTab(group);
         Save();
@@ -230,68 +231,85 @@ public sealed class PluginHost : IChatHost, IDisposable
     public void ShareGroup(TabSettings group)
     {
         if (Me is not { } me) return;
-        var asked = group.Members().Where(p => config.HasModernChat(p) && !group.Joined.Contains(p.Key)).ToList();
-        Say(group, shared.Invite(group, me, asked));
+        group.InviteAll = true;
+        Ask(group, me, group.Members().Where(p => config.HasModernChat(p) && !group.Joined.Contains(p.Key)).ToList());
+    }
+
+    private void Ask(TabSettings group, PlayerId me, List<PlayerId> asked)
+    {
+        if (asked.Count == 0) return;
+        var message = ++groupMessages;
+        foreach (var (to, line, told) in shared.Invite(group, me, asked)) sender.Send(line, () => tells.Sent(group.Id, message, to, DateTime.UtcNow, told));
         Book.ResetTab(group);
-        if (asked.Count > 0) Book.Note(group, $"Invited {string.Join(", ", asked.Select(p => Names.Display(config, p)))}. Until they join, they get your messages as ordinary direct messages.");
+        Book.Note(group, $"Invited {string.Join(", ", asked.Select(p => Names.Display(config, p)))}. Until they join, they get your messages as ordinary direct messages.");
         Save();
+    }
+
+    /// <summary>Asks people as soon as it is known that they have ModernChat.</summary>
+    private void AskNew(PlayerId me, DateTime now)
+    {
+        if (now < nextAsk) return;
+        nextAsk = now + TimeSpan.FromSeconds(1);
+        foreach (var group in config.Tabs.Where(t => t is { Group: true, InviteAll: true } && (!t.IsShared || t.As == me.Key && SharedGroups.Mine(t, me))).ToList())
+        {
+            var open = group.Members().Where(p => !group.Joined.Contains(p.Key) && !group.Invited.Contains(p.Key)).ToList();
+            foreach (var player in open) LookUp(player);
+            Ask(group, me, open.Where(config.HasModernChat).ToList());
+        }
     }
 
     public void LeaveGroup(TabSettings group)
     {
-        if (Me is not { } me || !group.IsShared || group.As != me.Key) return;
-        Say(group, shared.Leave(group));
+        if (!group.IsShared) return;
+        shared.Leave(group);
         Book.ResetTab(group);
         Save();
     }
 
     public void GroupRenamed(TabSettings group)
     {
-        if (Me is { } me && group.IsShared && group.As == me.Key && GroupLink.Clean(group.Name) != group.SharedName) Say(group, shared.Roster(group, me));
+        if (Me is { } me && group.IsShared && SharedGroups.Mine(group, me) && GroupLink.Clean(group.Name) != group.SharedName) SharedGroups.Changed(group);
         Save();
     }
 
-    private void Say(TabSettings group, IReadOnlyList<GroupLine> lines)
-    {
-        foreach (var (to, line, told) in lines)
-        {
-            var message = ++groupMessages;
-            sender.Send(line, () => tells.Sent(group.Id, message, to, DateTime.UtcNow, told));
-        }
-    }
+    public bool GroupOnline(TabSettings group) => relay.Online(group);
 
-    /// <summary>One ModernChat told another about a shared group chat.</summary>
-    private void Heard(PlayerId from, string code, GroupWord word, PlayerId me)
+    /// <summary>Someone asks this person into a shared group chat.</summary>
+    private void Invited(PlayerId from, GroupWord word)
     {
-        if (shared.Hear(from, code, word, me) is not { } news) return;
-        if (news.Invited is { } invite)
-        {
-            if (config.Person(from)?.Alert == AlertRule.Never || asks.Any(a => a.Player == from)) return;
-            var ask = new AskWindow(this, from, invite);
-            asks.Add(ask);
-            windows.AddWindow(ask);
-            if (config.AlertSound) PlaySound(config.Sound);
-            return;
-        }
-
-        if (news.Group is not { } group) return;
-        Say(group, news.Send ?? []);
-        foreach (var player in group.Members()) LoadHistory(player);
-        KeepRp();
-        Book.ResetTab(group);
-        foreach (var note in news.Notes ?? []) Book.Note(group, note);
-        Save();
+        var invite = new GroupInvite(from, word);
+        if (config.Person(from)?.Alert == AlertRule.Never || !shared.IsNews(invite)) return;
+        // Asked again: the last one counts.
+        foreach (var old in asks.Where(a => a.Player == from && a.Invite != null)) old.IsOpen = false;
+        relay.Peek(invite);
+        var ask = new AskWindow(this, from, invite);
+        asks.Add(ask);
+        windows.AddWindow(ask);
+        if (config.AlertSound) PlaySound(config.Sound);
     }
 
     public void Join(GroupInvite invite)
     {
         if (Me is not { } me) return;
-        var (group, send) = shared.Accept(invite, me);
-        Say(group, send);
+        var group = shared.Accept(invite, me);
         foreach (var player in group.Members()) LoadHistory(player);
         KeepRp();
         Book.ResetTab(group);
         SetRpMode(group, true);
+    }
+
+    void IGroupEars.Heard(TabSettings group, PlayerId from, string text, DateTimeOffset at)
+    {
+        if (Me is { } me) InGroup(group, new ChatLine { Time = at.ToLocalTime(), Channel = Channel.Tell, Player = from, With = from, Runs = Links.Find(text).ToList(), Marked = true, Group = group.Code }, me);
+    }
+
+    void IGroupEars.Changed(TabSettings group, IReadOnlyList<string> notes)
+    {
+        foreach (var player in group.Members()) LoadHistory(player);
+        KeepRp();
+        Book.ResetTab(group);
+        foreach (var note in notes) Book.Note(group, note);
+        Save();
     }
 
     private void LoadGroup(PlayerId me, TabSettings group, string code) => OnDisk(() =>
@@ -337,6 +355,7 @@ public sealed class PluginHost : IChatHost, IDisposable
         foreach (var answered in asks.Where(a => !a.IsOpen).ToList())
         {
             asks.Remove(answered);
+            if (answered.Invite is { } invite) relay.Forget(invite);
             windows.RemoveWindow(answered);
         }
     }
@@ -401,6 +420,8 @@ public sealed class PluginHost : IChatHost, IDisposable
         if (LookupServer.Address.Length > 0)
         {
             presence.Update(Me, DateTime.UtcNow);
+            relay.Update(Me, DateTime.UtcNow);
+            if (Me is { } asking) AskNew(asking, DateTime.UtcNow);
         }
 
         if (unsaved && DateTime.UtcNow > nextSave)
@@ -464,17 +485,14 @@ public sealed class PluginHost : IChatHost, IDisposable
             // A copy for a group chat doesn't open that person's tab.
             var from = line is { Channel: Channel.Tell, Own: true, With: { } got } ? tells.Shown(got) : null;
             var copy = from != null;
-            if (shared.Sort(ref line, from) is { } word)
+            if (line.Channel == Channel.Tell && GroupLink.Read(line.Text) is { } word)
             {
-                if (line is { Own: false, With: { } partner, Group: { } code }) Heard(partner, code, word, me);
+                if (line is { Own: false, With: { } partner }) Invited(partner, word);
                 return;
             }
 
-            if (line.Group is { } own && config.Shared(own) is { } group)
-            {
-                InGroup(group, line, me);
-                return;
-            }
+            // Its message is there already, once for everyone.
+            if (from != null && config.Tabs.Any(t => t.Id == from && t.IsShared)) return;
 
             var shown = Book.Add(line);
             if (line.Channel == Channel.Error && tells.Error(line.Text, DateTime.UtcNow) is { } failed) Failed(failed);
@@ -669,6 +687,19 @@ public sealed class PluginHost : IChatHost, IDisposable
 
     public void SendAll(TabSettings group, string text)
     {
+        if (group.IsShared)
+        {
+            if (Me is not { } me) return;
+            if (group.As != me.Key)
+            {
+                Book.Note(group, $"This group chat belongs to {group.As.Split('@')[0]}. Log in with them to write here.");
+                return;
+            }
+
+            var said = SharedGroups.Text(text);
+            InGroup(group, new ChatLine { Channel = Channel.Tell, Player = me, Own = true, Runs = Links.Find(said).ToList(), Group = group.Code, Delivery = group.Joined.Count > 0 ? relay.Say(group, said) : null }, me);
+        }
+
         var message = ++groupMessages;
         foreach (var (to, line) in config.Copies(group, text)) sender.Send(line, () => tells.Sent(group.Id, message, to, DateTime.UtcNow));
     }

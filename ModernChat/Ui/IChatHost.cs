@@ -60,6 +60,8 @@ public interface IChatHost
     void ShareGroup(TabSettings group);
     /// <summary>Tells the others in a shared group chat that this person is gone. The tab stays, for them alone.</summary>
     void LeaveGroup(TabSettings group);
+    /// <summary>Whether a shared group chat is connected to the server.</summary>
+    bool GroupOnline(TabSettings group);
     /// <summary>A group chat has a new name, which is saved and told to those who share it.</summary>
     void GroupRenamed(TabSettings group);
     void ShowMain();

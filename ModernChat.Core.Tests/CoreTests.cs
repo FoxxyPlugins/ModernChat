@@ -1087,19 +1087,4 @@ public class CoreTests
         // Saved by number: these must never change, or people get another font than they picked.
         Assert.Equal([0, 1, 2, 3, 4, 5], new[] { TextFont.Inter, TextFont.Axis, TextFont.Jupiter, TextFont.Miedinger, TextFont.TrumpGothic, TextFont.Dalamud }.Select(f => (int)f));
     }
-
-    [Fact]
-    public void Corner_popups_are_off_until_someone_turns_them_on()
-    {
-        var fresh = new ChatSettings();
-        fresh.EnsureDefaults();
-        Assert.False(fresh.AlertPopup);
-
-        var older = new ChatSettings { TabsGiven = 3, AlertPopup = true };
-        older.EnsureDefaults();
-        Assert.False(older.AlertPopup);
-        older.AlertPopup = true;
-        older.EnsureDefaults();
-        Assert.True(older.AlertPopup);
-    }
 }

@@ -3,7 +3,6 @@ using System.Reflection;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
-using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Client.UI;
@@ -401,7 +400,6 @@ public sealed class PluginHost : IChatHost, IDisposable
 
         if (LookupServer.Address.Length > 0)
         {
-            if (Me != null && config is { FindOthers: true, ToldAboutServer: false }) TellAboutServer();
             presence.Update(Me, DateTime.UtcNow);
         }
 
@@ -494,11 +492,11 @@ public sealed class PluginHost : IChatHost, IDisposable
             if (line is { Channel: Channel.Tell, Own: false, With: { } other } && Handshake.Read(line.Text) is var step and not HandshakeStep.None)
             {
                 if (step == HandshakeStep.Ask) Asked(other);
-                else if (learned) Enabled(other);
+                else if (learned && config.AlertSound) PlaySound(config.Sound);
                 return;
             }
 
-            if (Alerts.For(line, config, new AlertContext(reading && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(line, alert);
+            if (Alerts.For(line, config, new AlertContext(reading && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(alert);
             if (line is { Channel: Channel.Tell, Own: false } && config.OpenOnDirectMessage && !main.IsOpen && line.With is { } writer) ShowPerson(writer);
         }
         catch (Exception e)
@@ -512,7 +510,7 @@ public sealed class PluginHost : IChatHost, IDisposable
         var news = Book.Add(group, line, out var shown);
         if (news && config.SaveHistory) OnDisk(() => history.Append(me, line.Group!, line));
         if (!news || !shown || line.Own) return;
-        if (Alerts.For(line, config, new AlertContext(IsReading(Book.Tab(group)) && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(line, alert, group);
+        if (Alerts.For(line, config, new AlertContext(IsReading(Book.Tab(group)) && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(alert);
         if (!config.OpenOnDirectMessage || main.IsOpen) return;
         main.View.Show(group);
         OpenMain();
@@ -543,21 +541,6 @@ public sealed class PluginHost : IChatHost, IDisposable
         if (LookupServer.Address.Length > 0) presence.Want(player, DateTime.UtcNow);
     }
 
-    /// <summary>Said once, because until now nothing left the game.</summary>
-    private void TellAboutServer()
-    {
-        config.ToldAboutServer = true;
-        Save();
-        Plugin.Notifications.AddNotification(new Notification
-        {
-            Title = "ModernChat finds other users by itself now",
-            Content = "A small server knows which characters have it, under scrambled IDs. Messages stay in the game. You can turn it off in the settings, under Sending.",
-            Type = NotificationType.Info,
-            Minimized = false,
-            InitialDuration = TimeSpan.FromSeconds(20),
-        });
-    }
-
     private void Asked(PlayerId player)
     {
         if (config.Person(player)?.Alert == AlertRule.Never || asks.Any(a => a.Player == player)) return;
@@ -577,14 +560,6 @@ public sealed class PluginHost : IChatHost, IDisposable
         sender.Send([Outgoing.Prefix(player) + Handshake.Enabled]);
     }
 
-    private void Enabled(PlayerId player) => Plugin.Notifications.AddNotification(new Notification
-    {
-        Title = "ModernChat enabled",
-        Content = $"Your DMs with {Names.Display(config, player)} now keep their formatting.",
-        Type = NotificationType.Success,
-        Minimized = false,
-    });
-
     /// <summary>The names only show in the game's friend list window, so they are kept, for each character.</summary>
     private void KeepGroups(Dictionary<int, string> names)
     {
@@ -595,40 +570,10 @@ public sealed class PluginHost : IChatHost, IDisposable
 
     private static unsafe bool GameInBackground() => FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance()->WindowInactive;
 
-    private void Notify(ChatLine line, Alert alert, TabSettings? group = null)
+    private void Notify(Alert alert)
     {
         if (alert.Sound > 0) PlaySound(alert.Sound);
         if (alert.Flash) Util.FlashWindow();
-        if (!alert.Popup) return;
-        var name = line.Player is { } player ? Names.Display(config, player) : line.Speaker;
-        var popup = Plugin.Notifications.AddNotification(new Notification
-        {
-            Title = group != null ? $"{name} ({group.Name})" : line.Channel == Channel.Tell ? name : $"{name} ({line.Channel.Info().Name})",
-            Content = Markdown.Plain(line),
-            Type = NotificationType.Info,
-            Minimized = false,
-        });
-        popup.Click += _ =>
-        {
-            if (group != null)
-            {
-                if (rp.IsOpen && group.RpMode) OpenRp(null, group);
-                else
-                {
-                    main.View.Show(group);
-                    OpenMain();
-                }
-            }
-            else if (line.With is { } with) ShowPerson(with);
-            else
-            {
-                if (config.Tabs.FirstOrDefault(t => t is { Alert: true, Closed: false } && t.Includes(line)) is { } tab
-                    || (tab = config.Tabs.FirstOrDefault(t => !t.Closed && t.Includes(line))) != null) main.View.Show(tab);
-                OpenMain();
-            }
-
-            popup.DismissNow();
-        };
     }
 
     private void OnDisk(Action work) => disk = disk.ContinueWith(_ =>

@@ -160,10 +160,14 @@ public sealed class Composer
 
         // A command goes out once, wherever it is typed.
         var copies = members != null && ready && written.TrimStart()[0] != '/' ? host.Settings.Copies(tab!, written) : null;
-        var lines = copies != null ? copies.Where(c => c.To == members![0]).Select(c => c.Line).ToList() : ready ? host.Settings.Lines(prefix, written) : [];
+        // Shared: one message through the server, and copies only for those who didn't join.
+        var relayed = copies != null && tab!.IsShared;
+        if (relayed) members = members!.Where(m => !tab!.Joined.Contains(m.Key)).ToList();
+        var lines = relayed ? Outgoing.Bytes(SharedGroups.Text(written)) <= GroupLock.Longest ? [""] : [] : copies != null ? copies.Where(c => c.To == members![0]).Select(c => c.Line).ToList() : ready ? host.Settings.Lines(prefix, written) : [];
         var notes = new List<string>();
         if (emote != null) notes.Add("sends as *italics*");
-        if (copies != null)
+        if (relayed && members!.Count > 0) notes.Add($"{members.Count} without this group chat {(members.Count == 1 ? "gets a tell" : "get tells")}");
+        else if (copies != null && !relayed)
         {
             var formatted = host.Settings.Copies(tab!, written, true);
             var plain = formatted.Zip(copies).Where(c => c.First.Line != c.Second.Line).Select(c => c.First.To).Distinct().Count();
@@ -171,7 +175,7 @@ public sealed class Composer
         }
         else if (ready && !lines.SequenceEqual(Outgoing.Lines(prefix, written, mark: host.Settings.SendMark ? host.Settings.Mark : null))) notes.Add("sends as plain text");
         if (lines.Count > 1) notes.Add(copies != null ? $"sends {members!.Count} people {lines.Count} messages each" : $"sends as {lines.Count} messages");
-        else if (ready && lines.Count == 0) notes.Add("too long for a command");
+        else if (ready && lines.Count == 0) notes.Add(relayed ? "too long" : "too long for a command");
         else if (ready && Outgoing.Bytes(lines[0]) is > 400 and var bytes) notes.Add($"{Outgoing.LineLimit - bytes} left");
         if (notes.Count > 0)
         {
@@ -208,7 +212,7 @@ public sealed class Composer
     private float ChannelChip(TabSettings tab, bool italics, Vector2 at)
     {
         var info = tab.SendTo.Info();
-        if (tab.SendTo == Channel.Tell) info = info with { Short = "Tell" };
+        if (tab.SendTo == Channel.Tell) info = info with { Short = tab.IsShared ? "Group" : "Tell" };
         var size = Theme.Px(14);
         var width = Theme.TextWidth(info.Short, size) + Theme.Px(10);
         var box = new Vector2(width, Theme.Px(20));

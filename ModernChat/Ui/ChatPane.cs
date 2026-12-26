@@ -49,6 +49,7 @@ public sealed class ChatPane
         if (conversation.With is { } partner) host.LookUp(partner);
         foreach (var member in conversation.Members) host.LookUp(member);
         Header(conversation, tab, popout);
+        if (tab is { Group: true, IsShared: false, InviteAll: false }) ShareBar(tab);
         var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetContentRegionAvail().Y - Composer.Height);
         var min = ImGui.GetCursorScreenPos();
         messages.Draw(conversation, tab, size);
@@ -86,7 +87,7 @@ public sealed class ChatPane
         else
         {
             title = tab!.Name;
-            below = group == null ? "" : (group.IsShared ? "Shared: " : "") + string.Join(", ", group.Members().Select(p => Names.Display(s, p)));
+            below = group == null ? "" : (!group.IsShared ? "" : host.GroupOnline(group) ? "Shared: " : "Shared, connecting: ") + string.Join(", ", group.Members().Select(p => Names.Display(s, p)));
         }
 
         var left = at.X + Theme.Px(6);
@@ -262,6 +263,27 @@ public sealed class ChatPane
         ImGui.EndPopup();
     }
 
+    private const string ShareTip = "They get a pop-up. Whoever joins has this group chat too, and sees every message.\nThe others keep getting ordinary direct messages.";
+
+    /// <summary>For a group chat from before they could be shared: says that only this person has it.</summary>
+    private void ShareBar(TabSettings group)
+    {
+        var ready = group.Members().Where(host.Settings.HasModernChat).ToList();
+        if (ready.Count == 0) return;
+        var at = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var height = Theme.Px(26);
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + new Vector2(width, height), Theme.Col(Theme.Accent, 0.12f));
+        var button = ready.Count == 1 ? $"Invite {Names.Display(host.Settings, ready[0])}" : $"Invite {ready.Count} people";
+        var side = ImGui.CalcTextSize(button).X + ImGui.GetStyle().FramePadding.X * 2;
+        Theme.DrawText(draw, at + new Vector2(Theme.Px(6), Theme.Px(5)), Theme.Px(13), Theme.Col(Theme.Text), Theme.Fit("Only you have this group chat.", width - side - Theme.Px(16), Theme.Px(13)));
+        ImGui.SetCursorScreenPos(at + new Vector2(width - side - Theme.Px(4), (height - ImGui.GetFrameHeight()) / 2));
+        if (Theme.PrimaryButton(button)) host.ShareGroup(group);
+        if (ImGui.IsItemHovered()) Theme.Tip(ShareTip);
+        ImGui.SetCursorScreenPos(at + new Vector2(0, height));
+    }
+
     /// <summary>The part of the people menu that makes a group chat the same for everyone in it.</summary>
     private void Sharing(TabSettings group, List<PlayerId> members, bool mine)
     {
@@ -271,7 +293,7 @@ public sealed class ChatPane
         {
             var again = waiting.All(p => group.Invited.Contains(p.Key));
             if (Theme.PrimaryButton(again ? "Invite again" : waiting.Count == 1 ? $"Invite {Names.Display(s, waiting[0])}" : $"Invite the {waiting.Count} with ModernChat")) host.ShareGroup(group);
-            if (ImGui.IsItemHovered()) Theme.Tip("Shares this group chat: whoever joins has it too, and sees every message.\nThe others keep getting ordinary direct messages.");
+            if (ImGui.IsItemHovered()) Theme.Tip(ShareTip);
             if (group.IsShared) ImGui.SameLine();
         }
         else if (mine && !group.IsShared) ImGui.TextDisabled("Can be shared once someone here has ModernChat.");

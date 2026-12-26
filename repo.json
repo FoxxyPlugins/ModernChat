@@ -4,7 +4,7 @@
     "Name": "ModernChat",
     "InternalName": "ModernChat",
     "AssemblyVersion": "0.13.7.0",
-    "Description": "A compact chat window in place of the game's own, that works like a messenger.\n• Tabs on the left that mix any channels, and a place of its own for every person you talk to.\n• Standard emoji, and reactions that people without the plugin can read too.\n• A color for every name, random or your pick.\n• Alerts for certain people, words or tabs.\n• Nicknames, notes, saved direct messages you can search, pop-out windows and a streamer mode.",
+    "Description": "A compact chat window in place of the game's own, that works like a messenger.\n• Tabs on the left that mix any channels, and a place of its own for every person you talk to.\n• Standard emoji, and reactions that people without the plugin can read too.\n• A color for every name, random or your pick.\n• Group chats that are the same for everyone in them.\n• Alerts for certain people, words or tabs.\n• Nicknames, notes, saved direct messages you can search, pop-out windows and a streamer mode.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/FoxxyPlugins/ModernChat",
     "IconUrl": "https://raw.githubusercontent.com/FoxxyPlugins/ModernChat/main/images/icon.png",
@@ -26,9 +26,9 @@
     "IsTestingExclusive": false,
     "DownloadLinkInstall": "https://github.com/FoxxyPlugins/ModernChat/releases/latest/download/latest.zip",
     "DownloadLinkUpdate": "https://github.com/FoxxyPlugins/ModernChat/releases/latest/download/latest.zip",
-    "DownloadLinkTesting": "https://github.com/FoxxyPlugins/ModernChat/releases/download/v0.13.7/latest.zip",
-    "LastUpdate": "1798318859",
-    "TestingAssemblyVersion": "0.13.7.0",
+    "DownloadLinkTesting": "https://github.com/FoxxyPlugins/ModernChat/releases/download/v0.14.0/latest.zip",
+    "LastUpdate": "1798320371",
+    "TestingAssemblyVersion": "0.14.0.0",
     "TestingDalamudApiLevel": 15
   }
 ]

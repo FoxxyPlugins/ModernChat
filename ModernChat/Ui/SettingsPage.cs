@@ -306,7 +306,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("People without ModernChat");
         Help("They get plain text: no Markdown, no line breaks, and only emoji the game can show. Direct messages switch to full formatting for people who have ModernChat.");
         Toggle("Find other ModernChat users automatically", s.FindOthers, x => s.FindOthers = x,
-            "A small server keeps only whether a character has ModernChat, under a scrambled ID instead of the name. When you open a direct message or a group chat, it is asked about the people in it. Messages never go there. Turn this off and your characters are taken out, and nothing is sent to it any more."
+            "A small server keeps only whether a character has ModernChat, under a scrambled ID instead of the name. When you open a direct message or a group chat, it is asked about the people in it. Turn this off and your characters are taken out, and nobody is looked up any more. Shared group chats go through the server either way, see About."
             + (s.FindOthers && host.ServerReached == false ? "\nIt can't be reached right now, so people are recognized once they write to you." : ""));
         Toggle("Let other ModernChat users recognize me", s.SendMark, x => s.SendMark = x,
             "Makes one gap between two words in your direct messages a little wider, which works without the server. Without it, others go back to plain text once you write to them."
@@ -492,6 +492,16 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     {
         Title("ModernChat");
         ImGui.TextUnformatted($"Version {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}, by Robbie");
+        Title("Your data");
+        Help("Everything except shared group chats is ordinary game chat: the FFXIV client sends and receives it, and ModernChat sends it nowhere else.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
+        Help("Messages in a shared group chat go through the ModernChat server. They are encrypted on your PC, and only the people in that chat can read them. The server deletes each message as soon as everyone has it. When someone is offline, it keeps the message for them for up to 7 days, and then deletes it.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
+        Help("Invites to a group chat are game tells, and people in it who didn't join get your messages as game tells.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
+        Help("The server also keeps: for each shared group chat, its name and members, encrypted, and which of the unnamed members joined, until everyone left or nobody used it for 90 days. And for each character with ModernChat, a scrambled code without the name, for 30 days after they last played. That one can be turned off in Sending.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
+        Help("It runs at Cloudflare, which sees IP addresses as every website does. Cloudflare can keep backup copies of what was stored for up to 30 days, encrypted in the same way. What was said is saved on your own PC only, if that is on in the settings.");
         Title("Made with");
         Credit("Emoji pictures", "Twemoji, © Twitter, Inc and other contributors", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");
         Credit("Font", "Inter, © The Inter Project Authors", "SIL Open Font License 1.1", "https://scripts.sil.org/OFL");

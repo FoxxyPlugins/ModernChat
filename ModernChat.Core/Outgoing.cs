@@ -18,12 +18,10 @@ public static partial class Outgoing
     /// A direct message for several people: everyone's own copy, in the order to send them. Long text is cut at the same
     /// places for all, so the copies can be recognized as one message.
     /// </summary>
-    /// <param name="tag">What stands in front of someone's copy.</param>
-    public static List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text, Func<string, bool> formatted, MarkKind? mark = null, Func<PlayerId, string>? tag = null)
+    public static List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text, Func<string, bool> formatted, MarkKind? mark = null)
     {
         if (people.Count == 0) return [];
-        string Front(PlayerId p) => Prefix(p) + tag?.Invoke(p);
-        var longest = people.Select(Front).MaxBy(Bytes)!;
+        var longest = people.Select(Prefix).MaxBy(Bytes)!;
         List<string> Parts(bool keep) => Lines(longest, text, _ => keep, mark).Select(l => l[longest.Length..]).ToList();
         var (rich, plain) = (Parts(true), Parts(false));
         var keeps = people.ToDictionary(p => p, p => formatted(Prefix(p)));
@@ -31,7 +29,7 @@ public static partial class Outgoing
         if (keeps.Values.Distinct().Count() > 1 && (rich.Count > 1 || plain.Count > 1)) foreach (var player in people) keeps[player] = false;
         var copies = new List<(PlayerId, string)>();
         for (var i = 0; i < Math.Max(rich.Count, plain.Count); i++)
-            copies.AddRange(people.Where(p => i < (keeps[p] ? rich : plain).Count).Select(p => (p, Front(p) + (keeps[p] ? rich : plain)[i])));
+            copies.AddRange(people.Where(p => i < (keeps[p] ? rich : plain).Count).Select(p => (p, Prefix(p) + (keeps[p] ? rich : plain)[i])));
         return copies;
     }
 

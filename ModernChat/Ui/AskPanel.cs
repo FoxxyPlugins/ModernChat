@@ -23,11 +23,11 @@ public static class AskPanel
     {
         Name(host, invite.From);
         ImGui.SameLine(0, Theme.Px(4));
-        ImGui.TextUnformatted($"invites you to \"{invite.Name}\"");
+        ImGui.TextUnformatted($"invites you to \"{invite.Word.Name}\"");
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Theme.Muted));
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + Theme.Px(320));
-        if (invite.Others.Count > 0) ImGui.TextUnformatted($"Also in it: {string.Join(", ", invite.Others.Select(p => Names.Display(host.Settings, p)))}");
-        ImGui.TextUnformatted("What you write there goes to everyone in it as a direct message.");
+        if (invite.Others is { Count: > 0 }) ImGui.TextUnformatted($"Also in it: {string.Join(", ", invite.Others.Select(p => Names.Display(host.Settings, p)))}");
+        ImGui.TextUnformatted("What is written there goes through the ModernChat server, encrypted so that only the people in it can read it.");
         ImGui.PopTextWrapPos();
         ImGui.PopStyleColor();
     });

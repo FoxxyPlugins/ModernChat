@@ -30,7 +30,7 @@ public sealed class TabSettings
     /// <summary>A group chat's larger window is open.</summary>
     public bool RpMode { get; set; }
 
-    /// <summary>What a group chat that is the same for several people goes by in their direct messages. Empty for one that only exists here.</summary>
+    /// <summary>What a group chat that is the same for several people goes by. Empty for one that only exists here.</summary>
     public string Code { get; set; } = "";
     /// <summary>The own character it is shared with, and the one who started it.</summary>
     public string As { get; set; } = "";
@@ -42,6 +42,36 @@ public sealed class TabSettings
     public string SharedName { get; set; } = "";
     /// <summary>Codes it had before it was left, to keep showing what was said then.</summary>
     public HashSet<string> OldCodes { get; set; } = [];
+
+    /// <summary>What it is found and unlocked with. See <see cref="GroupLock"/>.</summary>
+    public string Secret { get; set; } = "";
+    /// <summary>What this person comes in with.</summary>
+    public string Door { get; set; } = "";
+    /// <summary>Only for the owner: what the others come in with, and what the list on the server can be changed with.</summary>
+    public Dictionary<string, string> Doors { get; set; } = [];
+    public string WriteKey { get; set; } = "";
+    /// <summary>The number of the last list, which goes up with every change. 0 before the server knows about it.</summary>
+    public long Rev { get; set; }
+    /// <summary>The owner changed something that the server doesn't have yet.</summary>
+    public bool Unsent { get; set; }
+    /// <summary>Its owner left.</summary>
+    public bool Ended { get; set; }
+    /// <summary>Own messages that are not on their way yet.</summary>
+    public List<GroupMessage> Outbox { get; set; } = [];
+    /// <summary>Everyone in it who has ModernChat is asked to join, as soon as that is known.</summary>
+    public bool InviteAll { get; set; }
+
+    /// <summary>From here on it only exists here. The code stays with what was said under it, so that this is still shown.</summary>
+    public void Unshare()
+    {
+        if (IsShared) OldCodes.Add(Code);
+        (Code, As, Owner, SharedName, Secret, Door, WriteKey, Rev) = ("", "", "", "", "", "", "", 0);
+        Unsent = Ended = InviteAll = false;
+        Joined = [];
+        Invited = [];
+        Doors = [];
+        Outbox = [];
+    }
 
     public bool Knows(string code) => code.Length > 0 && (Code == code || OldCodes.Contains(code));
     public bool IsShared => Code.Length > 0;
@@ -139,6 +169,8 @@ public class ChatSettings
     public HashSet<string> Listed { get; set; } = [];
     /// <summary>What the entries can be taken away with. Stays on this PC.</summary>
     public string PresenceKey { get; set; } = "";
+    /// <summary>Shared group chats that were left without the server knowing yet.</summary>
+    public List<LeftGroup> LeftGroups { get; set; } = [];
     /// <summary>Send formatting to party, Free Company and other shared channels too, where not everyone may have ModernChat.</summary>
     public bool FormatInGroups { get; set; }
 
@@ -221,6 +253,8 @@ public class ChatSettings
     {
         var given = TabsGiven;
         TabsGiven = 4;
+        // Shared before 0.14, without the server. It can be shared again.
+        foreach (var tab in Tabs.Where(t => t.IsShared && t.Secret.Length == 0)) tab.Unshare();
         // Room for one more button under the tabs.
         if (given < 3 && TabsWidth == 110) TabsWidth = 124;
         if (Tabs.Count == 0) FirstTabs();
@@ -278,11 +312,10 @@ public class ChatSettings
     /// <summary>The shared group chat with this code.</summary>
     public TabSettings? Shared(string code) => Tabs.FirstOrDefault(t => t.Code == code && t.As == character);
 
-    /// <summary>The lines a message to a group chat goes out as. Those who joined a shared one get its code in front.</summary>
+    /// <summary>The direct messages a message to a group chat goes out as. Those who joined a shared one get it through the server instead.</summary>
     /// <param name="full">Pretend that everyone can see formatting.</param>
-    public List<(PlayerId To, string Line)> Copies(TabSettings group, string text, bool full = false) => Outgoing.Copies(group.Members().ToList(), text,
-        p => full || Formats(p) || group.IsShared && Outgoing.Recipient(p) is { } to && group.Joined.Contains(to.Key), SendMark ? Mark : null,
-        p => group.IsShared && group.As == character && group.Joined.Contains(p.Key) ? GroupLink.Tag(group.Code) : "");
+    public List<(PlayerId To, string Line)> Copies(TabSettings group, string text, bool full = false) => Outgoing.Copies(group.Members().Where(p => !(group.IsShared && group.Joined.Contains(p.Key))).ToList(), text,
+        p => full || Formats(p), SendMark ? Mark : null);
 
     /// <summary>The same for a direct message to several people.</summary>
     public List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text) => Outgoing.Copies(people, text, Formats, SendMark ? Mark : null);

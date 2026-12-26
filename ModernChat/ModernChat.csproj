@@ -1,11 +1,11 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.13.7.0</Version>
+    <Version>0.14.0.0</Version>
     <!-- Manifest fields read by DalamudPackager -->
     <Author>Robbie</Author>
     <Name>ModernChat</Name>
     <Punchline>A small, modern chat window that replaces the game's own.</Punchline>
-    <Description>A compact chat window in place of the game's own, that works like a messenger.&#10;• Tabs on the left that mix any channels, and a place of its own for every person you talk to.&#10;• Standard emoji, and reactions that people without the plugin can read too.&#10;• A color for every name, random or your pick.&#10;• Alerts for certain people, words or tabs.&#10;• Nicknames, notes, saved direct messages you can search, pop-out windows and a streamer mode.</Description>
+    <Description>A compact chat window in place of the game's own, that works like a messenger.&#10;• Tabs on the left that mix any channels, and a place of its own for every person you talk to.&#10;• Standard emoji, and reactions that people without the plugin can read too.&#10;• A color for every name, random or your pick.&#10;• Group chats that are the same for everyone in them.&#10;• Alerts for certain people, words or tabs.&#10;• Nicknames, notes, saved direct messages you can search, pop-out windows and a streamer mode.</Description>
     <RepoUrl>https://github.com/FoxxyPlugins/ModernChat</RepoUrl>
     <Tags>chat;messages;tells;emoji;social</Tags>
     <!-- Lets Linux CI and dev boxes build the Windows-targeted plugin. -->

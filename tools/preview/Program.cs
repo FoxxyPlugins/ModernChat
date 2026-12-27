@@ -275,6 +275,66 @@ void Type(string text)
     Shot("keys");
 }
 
+// The list of commands.
+void Clear() => view.Composer.Switch("");
+
+void Command(string text)
+{
+    view.Type();
+    for (var i = 0; i < 4; i++) Shot("keys");
+    Clear();
+    view.Type();
+    for (var i = 0; i < 4; i++) Shot("keys");
+    Type(text);
+}
+
+Command("/");
+Shot("command-all");
+Command("/li");
+Shot("command-li");
+Type(" ");
+Shot("command-li-options");
+Type("ba");
+Shot("command-li-world");
+Keys(ImGuiKey.Tab);
+Shot("command-tab");
+Enter();
+Command("/gla");
+Keys(ImGuiKey.DownArrow);
+Shot("command-down");
+Enter();
+Shot("command-picked");
+Clear();
+Command("/tidy ");
+Shot("command-help");
+Command("/li ");
+place = new Vector2(40, 480);
+Shot("command-low");
+place = new Vector2(40, 40);
+size = new Vector2(960, 200);
+Shot("command-high");
+size = new Vector2(960, 540);
+Shot("command-click", new Vector2(420, 480), click: true);
+Shot("command-clicked");
+Console.WriteLine($"  clicked: \"{view.Composer.Text}\", typing {io.WantTextInput}");
+Command("/li ");
+Shot("keys", new Vector2(420, 480));
+Shot("command-wheel", new Vector2(420, 480), () => io.AddMouseWheelEvent(0, -2));
+Clear();
+Shot("channels", new Vector2(330, 556), click: true);
+Shot("channels-shells", new Vector2(420, 917));
+Shot("channels-world", new Vector2(420, 959));
+Shot("keys", new Vector2(700, 100), click: true);
+place = new Vector2(40, 480);
+Shot("channels-low", new Vector2(330, 996), click: true);
+Shot("channels-low-world", new Vector2(420, 959));
+Shot("channels-low-world", new Vector2(600, 975));
+Shot("channels-picked", new Vector2(880, 925), click: true);
+Console.WriteLine($"  channel: {host.Settings.Tabs[0].SendTo}");
+Shot("channels-low-again", new Vector2(330, 996), click: true);
+host.Settings.Tabs[0].SendTo = Channel.Party;
+Shot("keys", new Vector2(700, 540), click: true);
+place = new Vector2(40, 40);
 view.Type();
 Shot("keys");
 Type("**Raid** tonight");
@@ -556,6 +616,8 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public ChatBook Book => field ??= new ChatBook(Settings);
     public PlayerId? Me => Story.Me;
     public Speller Speller => field ??= new Speller(Settings, () => Book.Names(Friends, Me));
+    public CommandHelp Commands => field ??= new CommandHelp(new FakeCommands());
+    public string ShellName(Channel channel) => channel switch { Channel.Linkshell1 => "Harbor Friends", Channel.Linkshell2 => "Hunt Train", Channel.CrossLinkshell1 => "Raid Static", Channel.CrossLinkshell2 => "Glam Club", Channel.CrossLinkshell4 => "Venue Staff", _ => "" };
     public ImTextureID? EmojiSheet => screen.Emoji;
     public ImTextureID? Logo => screen.Logo;
 
@@ -716,4 +778,30 @@ public static class Story
         Line(Channel.Tell, Aria, "running 5 minutes late, sorry!", Aria);
         Line(Channel.Tell, Sol, "thanks for the invite :heart:", Sol);
     }
+}
+
+/// <summary>Made-up plugins and names, for the list of commands.</summary>
+public sealed class FakeCommands : ICommandSource
+{
+    public IReadOnlyList<PluginCommand> Commands { get; } =
+    [
+        new("/xlplugins", "Dalamud", "Dalamud", "Open the plugin installer"), new("/xlsettings", "Dalamud", "Dalamud", "Change various in-game settings"),
+        new("/li", "Lifestream", "Lifestream", "Return to your home world"), new("/lifestream", "Lifestream", "Lifestream", "Alias", false),
+        new("/heels", "Simple Heels", "SimpleHeels", "Open the Simple Heels settings"), new("/glamourer", "Glamourer", "Glamourer", "Open or close the Glamourer window"),
+        new("/glamour", "Glamourer", "Glamourer", "Use Glamourer functions. Use with 'help' for extended help."), new("/penumbra", "Penumbra", "Penumbra", "Open the mod manager, or change mods without it. Use with 'help' for more."),
+        new("/customize", "Customize+", "CustomizePlus", "Toggles the main Customize+ window"), new("/honorific", "Honorific", "Honorific", "Open the title window"),
+        new("/moodle", "Moodles", "Moodles", "Put a moodle on someone"), new("/ays", "AutoRetainer", "AutoRetainer", "Open AutoRetainer\n/ays e|enable → Turn it on\n/ays d|disable → Turn it off"),
+        new("/wardrobe", "Wardrobe", "Wardrobe", "Open the wardrobe"), new("/tidy", "Tidy Bags", "Tidy", "Sorts everything in your bags the way you last did it, then says in chat what it moved."),
+    ];
+
+    public IReadOnlyList<Choice> Names(NameKind kind) => kind switch
+    {
+        NameKind.World => [new("Adamantoise", "World"), new("Cactuar", "World"), new("Faerie", "World"), new("Gilgamesh", "World, you are here"), new("Jenova", "World")],
+        NameKind.FarWorld => [new("Balmung", "World, Crystal"), new("Mateus", "World, Crystal"), new("Leviathan", "World, Primal")],
+        NameKind.DataCenter => [new("Crystal", "Any world there"), new("Primal", "Any world there")],
+        NameKind.Aetheryte => [new("Limsa Lominsa Lower Decks", "Limsa Lominsa"), new("New Gridania", "New Gridania"), new("Old Sharlayan", "Old Sharlayan")],
+        NameKind.TravelAddress => [new("club", "The Velvet Lantern")],
+        NameKind.Design => [new("Autumn Coat"), new("Raid Night"), new("Summer Dress")],
+        _ => [],
+    };
 }

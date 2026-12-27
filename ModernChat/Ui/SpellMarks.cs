@@ -39,7 +39,7 @@ public sealed class SpellMarks(IChatHost host)
         var bytes = Encoding.UTF8.GetBytes(text);
         var typed = active && typing ? Encoding.UTF8.GetString(bytes, 0, Math.Clamp(cursor, 0, bytes.Length)).Length : -1;
         var now = (text, typed, host.Settings.Words.Count, host.Settings.SpellCheck, host.Speller.IsReady);
-        if (now != seen) wrong = host.Speller.Check(text, typed);
+        if (now != seen) wrong = host.Commands.Runs(text) ? [] : host.Speller.Check(text, typed);
         seen = now;
 
         shown = [];

@@ -25,6 +25,8 @@ public sealed class Composer
     private bool active;
     private int cursor;
     private List<EmojiInfo> suggestions = [];
+    private readonly CommandPopup commands;
+    private bool stay;
 
     public Composer(IChatHost host, EmojiPicker picker)
     {
@@ -32,6 +34,7 @@ public sealed class Composer
         this.picker = picker;
         onEdit = OnEdit;
         spelling = new SpellMarks(host);
+        commands = new CommandPopup(host);
     }
 
     public string Text
@@ -125,7 +128,9 @@ public sealed class Composer
         // Enter sends. With Shift held the flag is left out, which turns it around: Enter is a new line.
         var flags = ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.CallbackAlways | ImGuiInputTextFlags.CallbackCharFilter | ImGuiInputTextFlags.CallbackCompletion;
         if (!ImGui.GetIO().KeyShift) flags |= ImGuiInputTextFlags.CtrlEnterForNewLine;
-        if (active) Older();
+        // While a command is typed, up and down go through the list of them.
+        stay = active && commands.Keys();
+        if (active && !stay) Older();
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(Theme.Px(5), Theme.Px(2)));
         room = max.X - x - Theme.Px(10) - (text.Count(c => c == '\n') >= Lines + 5 ? ImGui.GetStyle().ScrollbarSize : 0);
         if (!active) text = WrapBox.Fit(wrap, text, 0, room).Text;
@@ -135,8 +140,16 @@ public sealed class Composer
         ImGui.PopStyleColor(3);
         var was = active;
         active = ImGui.IsItemActive();
+        // A click on the list of commands takes the keyboard away, but the line goes on.
+        var pressed = commands.Pressed;
+        if (!pressed)
+        {
+            if (active) commands.Update(wrap.Plain(text), cursor >= Outgoing.Bytes(text));
+            else if (!enter) commands.Close();
+        }
+
         // Started a command and thought better of it.
-        if (was && !active && !focus && !enter && text == "/") text = "";
+        if (was && !active && !focus && !enter && !pressed && text == "/") text = "";
         if (!active) suggestions = [];
         if (spelling.Draw(draw, text, active, new Vector2(x, min.Y), max, new Vector2(x + Theme.Px(5), min.Y + Theme.Px(2))) is { } better)
         {
@@ -152,6 +165,14 @@ public sealed class Composer
             enter = false;
             FocusAtEnd();
         }
+
+        if (commands.Draw(min, max) is { } picked) Fill(picked);
+        else if (enter && commands is { Picking: true, Chosen: { } marked })
+        {
+            enter = false;
+            Fill(marked);
+        }
+        else if (pressed) FocusAtEnd();
 
         var typed = wrap.Plain(text);
         var emote = italics ? Outgoing.Italics(typed) : null;
@@ -206,7 +227,15 @@ public sealed class Composer
             focus = host.Settings.KeepTyping;
         }
 
-        Suggest(min);
+        if (!commands.Open) Suggest(min);
+    }
+
+    /// <summary>Puts a picked command in the line. It is not sent.</summary>
+    private void Fill(string command)
+    {
+        Text = command;
+        FocusAtEnd();
+        commands.Close();
     }
 
     private float ChannelChip(TabSettings tab, bool italics, Vector2 at)
@@ -235,13 +264,25 @@ public sealed class Composer
             Channel[] near = [Channel.Party, Channel.Tell, Channel.Say, Channel.Emote];
             foreach (var own in tab.Group ? (bool[])[true] : [true, false])
             {
-                foreach (var channel in tab.Group ? near.Where(c => !italics || c != Channel.Emote).Select(c => c.Info()) : Channels.Sendable.Where(c => tab.Channels.Contains(c.Channel) == own))
-                    if (ImGui.Selectable(channel.Channel == Channel.Tell ? tab.IsShared ? "This group chat" : "Tell, to each of them" : channel.Name, channel.Channel == tab.SendTo))
+                var here = (tab.Group ? near.Where(c => !italics || c != Channel.Emote).Select(c => c.Info()) : Channels.Sendable.Where(c => tab.Channels.Contains(c.Channel) == own)).ToList();
+                foreach (var kind in here.GroupBy(c => c.Group is ChannelGroup.Linkshells or ChannelGroup.CrossLinkshells ? c.Group.ToString() : c.Name))
+                {
+                    if (kind.Count() == 1)
                     {
-                        tab.SendTo = channel.Channel;
-                        host.Save();
-                        focus = true;
+                        var channel = kind.First();
+                        Pick(channel.Channel, channel.Channel == Channel.Tell ? tab.IsShared ? "This group chat" : "Tell, to each of them" : Channels.ShellName(channel, host.ShellName));
+                        continue;
                     }
+
+                    // Eight lines each would make the list very long.
+                    var on = kind.Any(c => c.Channel == tab.SendTo);
+                    if (on) ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Theme.Accent));
+                    var open = ImGui.BeginMenu(kind.First().Group == ChannelGroup.Linkshells ? "Linkshells" : "Cross-world Linkshells");
+                    if (on) ImGui.PopStyleColor();
+                    if (!open) continue;
+                    foreach (var (channel, name) in Channels.Shells(kind, host.ShellName, tab.SendTo)) Pick(channel, name);
+                    ImGui.EndMenu();
+                }
 
                 if (own && !tab.Group) ImGui.Separator();
             }
@@ -250,6 +291,14 @@ public sealed class Composer
         }
 
         return width;
+
+        void Pick(Channel channel, string name)
+        {
+            if (!ImGui.Selectable($"{name}###{channel}", channel == tab.SendTo)) return;
+            tab.SendTo = channel;
+            host.Save();
+            focus = true;
+        }
     }
 
     /// <summary>Puts an emoji at the cursor.</summary>
@@ -280,6 +329,7 @@ public sealed class Composer
         replace = sentAt == sent.Count ? "" : sent[sentAt];
         wrap.Reset();
         replaceAt = Outgoing.Bytes(replace);
+        commands.Hush(replace);
     }
 
     private static bool AnyKeyDown()
@@ -298,6 +348,14 @@ public sealed class Composer
             return 0;
         }
 
+        if (data.EventFlag == ImGuiInputTextFlags.CallbackCompletion && commands.Chosen is { } command)
+        {
+            wrap.Reset();
+            (replace, replaceAt) = (command, Outgoing.Bytes(command));
+        }
+
+        // The arrow keys moved the mark in the list, not the cursor.
+        if (stay) data.CursorPos = data.SelectionStart = data.SelectionEnd = data.BufTextLen;
         if (replace != null)
         {
             // The box keeps its own copy of the text while it has the keyboard, so changes go in through here.
@@ -308,7 +366,7 @@ public sealed class Composer
             return 0;
         }
 
-        if (data.EventFlag == ImGuiInputTextFlags.CallbackCompletion && suggestions.Count > 0) Complete(ref data, suggestions[0]);
+        if (data.EventFlag == ImGuiInputTextFlags.CallbackCompletion && suggestions.Count > 0 && !commands.Open) Complete(ref data, suggestions[0]);
 
         WrapBox.Fit(wrap, ref data, room);
         cursor = data.CursorPos;

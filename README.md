@@ -22,6 +22,7 @@ ModernChat replaces the in-game chat with a small, modern yet clean window that 
 - **Text formatting:** bold, italics, underline, strikethrough and line breaks.
 - **Long messages:** split and sent in order for you.
 - **Spell checker:** works offline, with your own dictionary.
+- **Slash Commands ( / )** list all plugin commands to quickly find.
 - **Name colors, nicknames and notes** for the people you talk to.
 - **Alerts:** a sound and a taskbar flash, set per person, word or tab.
 - **History:** your messages are saved on your PC, and you can search them.

@@ -46,7 +46,7 @@ public static class Menus
     }
 
     /// <summary>The part of the screen to stay in: the game's window, or the monitor that a chat moved out of it is on.</summary>
-    private static (Vector2 From, Vector2 To) Screen(Vector2 at)
+    public static (Vector2 From, Vector2 To) Screen(Vector2 at)
     {
         var main = ImGui.GetMainViewport();
         var game = (main.WorkPos, main.WorkPos + main.WorkSize);

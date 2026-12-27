@@ -107,6 +107,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     public FriendList Friends { get; } = new();
     public bool? MarkKept { get; private set; }
     public Speller Speller { get; }
+    public CommandHelp Commands => field ??= new CommandHelp(new PluginCommands(() => Friends.Friends, () => Me));
+    public string ShellName(Channel channel) => Linkshells.Name(channel);
 
     public ImTextureID? EmojiSheet => Picture("ModernChat.emoji.png");
     public ImTextureID? Logo => Picture("ModernChat.logo.png");

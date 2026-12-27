@@ -22,6 +22,12 @@ public interface IChatHost
 
     Speller Speller { get; }
 
+    /// <summary>The commands of other plugins, to pick from while typing.</summary>
+    CommandHelp Commands { get; }
+
+    /// <summary>What a linkshell is called. Empty when there is none in that place, or when it isn't known.</summary>
+    string ShellName(Channel channel);
+
     /// <summary>Whether the last own direct message still had the hidden mark when the game showed it. Null before the first one.</summary>
     bool? MarkKept { get; }
 

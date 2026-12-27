@@ -277,6 +277,30 @@ public static class Theme
         draw.AddRectFilled(min, min + new Vector2(width, Px(15)), strong ? Col(Accent) : Col(Raised), Px(7.5f));
         DrawText(draw, new Vector2(min.X + (width - TextWidth(text, size)) / 2, rightCenter.Y - size * 0.56f), size, strong ? Col(OnAccent) : Col(Muted), text);
     }
+
+    /// <summary>The lines a text takes in this width. A word that is too long on its own is cut.</summary>
+    public static List<string> Wrap(string text, float width, float size)
+    {
+        var lines = new List<string>();
+        foreach (var part in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var now = "";
+            foreach (var word in part.Split(' '))
+            {
+                var longer = now.Length == 0 ? word : now + " " + word;
+                if (now.Length > 0 && TextWidth(longer, size) > width)
+                {
+                    lines.Add(now);
+                    now = word;
+                }
+                else now = longer;
+            }
+
+            lines.Add(Fit(now, width, size));
+        }
+
+        return lines;
+    }
 }
 
 /// <summary>Font Awesome glyphs, as the icon font has them.</summary>

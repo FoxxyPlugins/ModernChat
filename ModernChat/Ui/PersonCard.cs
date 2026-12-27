@@ -51,6 +51,11 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
 
             ImGui.SameLine();
             if (ImGui.Button("Invite")) host.Invite(player);
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!host.Nearby.Contains(player));
+            if (ImGui.Button("Target")) host.Target(player);
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && !host.Nearby.Contains(player)) Theme.Tip("Not Nearby");
         }
 
         ImGui.Separator();
@@ -58,13 +63,14 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
         ImGui.EndPopup();
     }
 
-    /// <summary>The line in right-click menus that asks someone to turn on formatting.</summary>
-    public static void CheckItem(IChatHost host, PlayerId player)
+    /// <summary>The line in right-click menus that targets someone in the game. Grey while they are too far away.</summary>
+    /// <param name="named">With their name, where it isn't clear whose menu it is.</param>
+    public static void TargetItem(IChatHost host, PlayerId player, bool named = false)
     {
-        // Whether they have it is shown by the icon at the top of their tab.
-        if (player == host.Me || host.Settings.HasModernChat(player)) return;
-        if (ImGui.Selectable("Check for ModernChat")) host.Check(player);
-        else if (ImGui.IsItemHovered()) Theme.Tip($"Sends them \"{Handshake.Ask}\"\nWith ModernChat, they are asked to enable it with you.");
+        if (player == host.Me) return;
+        var near = host.Nearby.Contains(player);
+        if (ImGui.Selectable(named ? $"Target {Names.Display(host.Settings, player)}##{player.Key}" : "Target", false, near ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.Disabled)) host.Target(player);
+        if (!near && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) Theme.Tip("Not Nearby");
     }
 
     /// <summary>Room for the longest name of a setting, which is wider in some fonts.</summary>

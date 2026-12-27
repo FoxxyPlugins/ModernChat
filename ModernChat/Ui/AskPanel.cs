@@ -4,21 +4,10 @@ using ModernChat.Core;
 
 namespace ModernChat.Ui;
 
-/// <summary>The question that comes up when someone asks to turn on ModernChat formatting, or to join a group chat.</summary>
+/// <summary>The question that comes up when someone invites to a shared group chat.</summary>
 public static class AskPanel
 {
     /// <summary>True for yes, false for no, null while there is no answer.</summary>
-    public static bool? Draw(IChatHost host, PlayerId player) => Draw("Enable", () =>
-    {
-        ImGui.TextUnformatted("Enable ModernChat for");
-        ImGui.SameLine(0, Theme.Px(4));
-        Name(host, player);
-        ImGui.SameLine(0, 0);
-        ImGui.TextUnformatted("?");
-        ImGui.TextDisabled("Your DMs with them keep bold, line breaks and emoji.");
-    });
-
-    /// <summary>The same for an invite to a shared group chat.</summary>
     public static bool? Draw(IChatHost host, GroupInvite invite) => Draw("Join", () =>
     {
         Name(host, invite.From);

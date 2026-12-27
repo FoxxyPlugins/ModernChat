@@ -43,8 +43,6 @@ public interface IChatHost
     void Send(string prefix, string text);
     /// <summary>Sends everyone in a group chat their own copy.</summary>
     void SendAll(TabSettings group, string text);
-    /// <summary>Asks someone, with a line they can read, to turn on formatting.</summary>
-    void Check(PlayerId player);
     /// <summary>Someone's conversation is on screen: find out whether they have ModernChat.</summary>
     void LookUp(PlayerId player);
     void OpenLink(Run link);
@@ -52,6 +50,11 @@ public interface IChatHost
     /// <summary>What the tooltip says about an item or map link.</summary>
     string Describe(Run link);
     void Invite(PlayerId player);
+
+    /// <summary>The players around this one who can be targeted.</summary>
+    IEnumerable<PlayerId> Nearby { get; }
+    /// <summary>Targets someone in the game. Nothing happens when they aren't nearby.</summary>
+    void Target(PlayerId player);
     void PlaySound(int sound);
     void Save();
     void PopOut(Conversation conversation);

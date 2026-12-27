@@ -11,6 +11,10 @@ public static class Names
     public static uint Fit(ChatSettings settings, uint color) =>
         settings.Background is { } back ? Contrast.Ensure(color, back) : settings.LightTheme ? Deepen(color) : color;
 
+    /// <summary>What a channel's lines are written in. A color someone picked stays as it is, unless it can't be read on the background.</summary>
+    public static uint Tint(ChatSettings settings, Channel channel) =>
+        settings.ChannelColors.TryGetValue(channel, out var own) ? FitTo(own, settings.Back) : Fit(settings, settings.UsualColor(channel));
+
     private static readonly Dictionary<(uint, uint), uint> Fitted = [];
 
     /// <summary>A color that came with a line, changed only as far as it needs to be to be read on the background.</summary>
@@ -22,7 +26,7 @@ public static class Names
     }
 
     private static uint Automatic(ChatSettings settings, PlayerId player, Channel channel) =>
-        settings.NameColors != NameColorMode.Random ? Fit(settings, channel.Info().Color)
+        settings.NameColors != NameColorMode.Random ? Tint(settings, channel)
         : settings.Background is { } back ? Contrast.Ensure(Random(player, settings.ColorSeed, settings.IsLight), back)
         : Random(player, settings.ColorSeed, settings.LightTheme);
 

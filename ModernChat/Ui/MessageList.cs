@@ -16,6 +16,9 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     private bool stick = true;
     private bool jump;
     private ChatLine? menuLine;
+    private IReadOnlyList<PlayerId> menuPeople = [];
+    private readonly Dictionary<Mention, (IReadOnlyList<PlayerId> People, bool Whole)> mentioned = [];
+    private DateTime mentionedAt;
     private bool openMenu;
     private ChatLine? pinnedHover;
     private bool rp;
@@ -46,6 +49,9 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             (shown, look) = (conversation, now);
         }
         else if (placed.Count > conversation.Lines.Count + 500) placed.Clear();
+
+        // Who is meant by a mention changes as people come and go, but not from one picture to the next.
+        if (DateTime.UtcNow - mentionedAt > TimeSpan.FromSeconds(2)) mentioned.Clear();
 
         var lines = conversation.Lines;
         var heights = new float[lines.Count];
@@ -171,9 +177,20 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         return shown!.Members.All(got.Contains) ? $"{name} to all" : $"{name} to {string.Join(", ", got.Select(p => Names.Display(host.Settings, p)))}";
     }
 
+    /// <summary>Who a mention is about: first the people in this conversation, then those nearby, then everyone known. Never this character, who can't be messaged or usefully targeted.</summary>
+    private (IReadOnlyList<PlayerId> People, bool Whole) Who(Mention mention)
+    {
+        if (mentioned.TryGetValue(mention, out var found)) return found;
+        if (mentioned.Count == 0) mentionedAt = DateTime.UtcNow;
+        var here = shown == null ? [] : shown.Lines.Select(l => l.Player).OfType<PlayerId>().Concat(shown.With is { } with ? [with] : []);
+        var known = host.Friends.Friends.Select(f => f.Player).Concat(host.Book.Recent().Select(r => r.Player));
+        var (people, whole) = Mentions.Who(mention, here, host.Nearby, known);
+        return mentioned[mention] = host.Me is { } me && people.Contains(me) ? ([], false) : (people, whole);
+    }
+
     private uint NameColor(ChatLine line) => line.Player is { } player ? Names.Color(host.Settings, player, line.Channel) : Tint(line.Channel);
 
-    private uint Tint(Channel channel) => Names.Fit(host.Settings, channel.Info().Color);
+    private uint Tint(Channel channel) => Names.Tint(host.Settings, channel);
 
     private void DrawLine(Conversation conversation, List<ChatLine> lines, int i, bool combined, Vector2 at, float width, float font, bool over)
     {
@@ -217,12 +234,14 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             NameClick(line, over, from, x + new Vector2(0, font * 1.2f), from, font, color, name);
         }
 
-        // Mixed tabs color the words by channel, as the game does. Where everything is one channel, plain text reads best.
-        var textColor = Theme.Col(combined || !IsSaid(line) ? Tint(line.Channel) : Theme.Text);
+        // Mixed tabs color the words by channel, as the game does. Where everything is one channel, plain text reads best,
+        // unless someone picked a color for it.
+        var textColor = Theme.Col(combined || !IsSaid(line) || host.Settings.ChannelColors.ContainsKey(line.Channel) ? Tint(line.Channel) : Theme.Text);
         Run? link = null;
+        Mention? mention = null;
         if (over)
             foreach (var atom in p.Layout.Atoms)
-                if (atom.Link != null && Theme.Hit(body + atom.At, body + atom.At + new Vector2(atom.Width, p.Layout.LineHeight))) link = atom.Link;
+                if ((atom.Link != null || Named(atom) != null) && Theme.Hit(body + atom.At, body + atom.At + new Vector2(atom.Width, p.Layout.LineHeight))) (link, mention) = (atom.Link, atom.Mention);
         foreach (var atom in p.Layout.Atoms)
         {
             var spot = body + atom.At;
@@ -234,8 +253,9 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             }
 
             spot.Y += baseline;
-            Theme.DrawStyled(draw, spot, font, atom.Color is { } own ? Theme.Col(Names.FitTo(own, Theme.Back)) : atom.Link != null ? Theme.Col(Theme.Accent) : textColor, atom.Text, atom.Width, atom.Style);
+            Theme.DrawStyled(draw, spot, font, Named(atom) is { } named ? Theme.Col(Names.Color(host.Settings, named, line.Channel)) : atom.Color is { } own ? Theme.Col(Names.FitTo(own, Theme.Back)) : atom.Link != null ? Theme.Col(Theme.Accent) : textColor, atom.Text, atom.Width, atom.Style);
             if (link != null && atom.Link == link) draw.AddLine(spot + new Vector2(0, font * 1.16f), spot + new Vector2(atom.Width, font * 1.16f), Theme.Col(Theme.Accent));
+            else if (mention != null && ReferenceEquals(atom.Mention, mention) && Named(atom) is { } person) draw.AddLine(spot + new Vector2(0, font * 1.16f), spot + new Vector2(atom.Width, font * 1.16f), Theme.Col(Names.Color(host.Settings, person, line.Channel)));
         }
 
         if (link != null)
@@ -247,8 +267,23 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
 
         if (line.Reactions.Count > 0) Pills(line, body + (p.PillsBelow ? new Vector2(0, p.Layout.Height + Theme.Px(1)) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - (p.Layout.LineHeight + Theme.Px(17)) / 2)), over);
         if (line.Delivery is { } delivery) Arrived(draw, delivery, body, p, width, small, over, line);
-        if (over && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) (menuLine, openMenu) = (line, true);
+        var people = mention != null ? Who(mention).People : [];
+        if (people.Count > 0)
+        {
+            Theme.Hand();
+            // Where several share the name, the menu asks which one.
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            {
+                if (people.Count == 1) card.Open(people[0]);
+                else (menuLine, menuPeople, openMenu) = (line, people, true);
+            }
+        }
+
+        if (over && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) (menuLine, menuPeople, openMenu) = (line, people, true);
     }
+
+    /// <summary>The person a word names with an @, if there is one. The word behind a first name only counts when it is their last name.</summary>
+    private PlayerId? Named(Atom atom) => atom.Mention is { } mention && Who(mention) is { People.Count: > 0 } who && (who.Whole || atom.Text.StartsWith('@')) ? who.People[0] : null;
 
     /// <summary>Behind an own message in a shared group chat: who doesn't have it yet, or a check mark.</summary>
     private void Arrived(ImDrawListPtr draw, Delivery delivery, Vector2 body, Placed p, float width, float size, bool over, ChatLine line)
@@ -384,7 +419,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             at.X += side;
         }
 
-        if (Button("More")) (menuLine, openMenu) = (line, true);
+        if (Button("More")) (menuLine, menuPeople, openMenu) = (line, [], true);
         Theme.DrawIcon(host, draw, Icons.More, at + new Vector2(side / 2), Theme.Px(14), Theme.Col(Theme.Muted));
     }
 
@@ -393,13 +428,19 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         if (openMenu) ImGui.OpenPopup("##message");
         openMenu = false;
         if (!Menus.Begin("##message")) return;
-        if (menuLine is { } line)
+        if (menuPeople.Count > 0)
         {
+            foreach (var person in menuPeople) PersonCard.TargetItem(host, person, true);
+            foreach (var person in menuPeople)
+                if (ImGui.Selectable(menuPeople.Count == 1 ? "Player options..." : $"{person.Key}...")) card.Open(person);
+        }
+        else if (menuLine is { } line)
+        {
+            if ((line.With ?? line.Player) is { } sender) PersonCard.TargetItem(host, sender, true);
             if (ImGui.Selectable("Copy message")) ImGui.SetClipboardText(line.IsWritten ? (line.Action ? Name(line, false) + " " : "") + Markdown.Split(line.Text) : line.Text);
             if ((line.With ?? line.Player) is { } player)
             {
                 if (ImGui.Selectable($"Copy {Names.Display(host.Settings, player)}'s full name")) ImGui.SetClipboardText(player.Key);
-                PersonCard.CheckItem(host, player);
                 if (ImGui.Selectable("Player options...")) card.Open(player);
             }
 

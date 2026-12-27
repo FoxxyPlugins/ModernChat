@@ -4,7 +4,7 @@ using ModernChat.Core;
 namespace ModernChat.Ui;
 
 /// <summary>One word, emoji or link, placed relative to the top left of the message text.</summary>
-public readonly record struct Atom(Vector2 At, float Width, string Text, EmojiInfo? Emoji, Run? Link, TextStyle Style = TextStyle.None, uint? Color = null);
+public readonly record struct Atom(Vector2 At, float Width, string Text, EmojiInfo? Emoji, Run? Link, TextStyle Style = TextStyle.None, uint? Color = null, Mention? Mention = null);
 
 /// <summary>Breaks a message into words and emoji, wrapped to a width.</summary>
 public sealed class MessageLayout
@@ -24,8 +24,10 @@ public sealed class MessageLayout
         var talk = line.IsWritten;
         var pieces = talk ? Markdown.Parse(line.Runs, markdown) : line.Runs.Select(r => new StyledText(r.Text, TextStyle.None, r.Link == LinkKind.None ? null : r, r.Color)).ToList();
         var parts = pieces.SelectMany(piece => piece.Link == null && !piece.Style.HasFlag(TextStyle.Code)
-            ? Emoji.Split(piece.Text, faces && talk).Select(p => (p.Text, p.Emoji, piece.Link, piece.Style, piece.Color))
-            : [(piece.Text, null, piece.Link, piece.Style, piece.Color)]).ToList();
+            ? Emoji.Split(piece.Text, faces && talk).SelectMany(p => p.Emoji != null || !talk
+                ? [(p.Text, p.Emoji, piece.Link, piece.Style, piece.Color, (Mention?)null)]
+                : Mentions.Split(p.Text).Select(m => (m.Text, p.Emoji, piece.Link, piece.Style, piece.Color, m.Mention)))
+            : [(piece.Text, null, piece.Link, piece.Style, piece.Color, null)]).ToList();
         var count = parts.Count(p => p.Emoji != null);
         var big = bigEmoji && count is > 0 and <= 6 && parts.All(p => p.Emoji != null || string.IsNullOrWhiteSpace(p.Text));
 
@@ -40,7 +42,7 @@ public sealed class MessageLayout
             y += LineHeight;
         }
 
-        void Word(string word, Run? link, TextStyle style, uint? color)
+        void Word(string word, Run? link, TextStyle style, uint? color, Mention? mention)
         {
             var size = Theme.TextWidth(word, fontSize);
             if (x + size > width && x > 0) Break();
@@ -49,17 +51,17 @@ public sealed class MessageLayout
                 // Longer than a whole line, like a web address: cut where it runs out of room.
                 var cut = word.Length;
                 while (cut > 1 && Theme.TextWidth(word[..cut], fontSize) > width) cut = Math.Max(1, Math.Min(cut - 1, (int)(cut * width / Theme.TextWidth(word[..cut], fontSize)) + 1));
-                Atoms.Add(new(new(x, y), Theme.TextWidth(word[..cut], fontSize), word[..cut], null, link, style, color));
+                Atoms.Add(new(new(x, y), Theme.TextWidth(word[..cut], fontSize), word[..cut], null, link, style, color, mention));
                 word = word[cut..];
                 size = Theme.TextWidth(word, fontSize);
                 Break();
             }
 
-            Atoms.Add(new(new(x, y), size, word, null, link, style, color));
+            Atoms.Add(new(new(x, y), size, word, null, link, style, color, mention));
             x += size + (style.HasFlag(TextStyle.Bold) ? 1 : 0);
         }
 
-        foreach (var (text, emoji, link, style, color) in parts)
+        foreach (var (text, emoji, link, style, color, mention) in parts)
         {
             if (emoji != null)
             {
@@ -85,10 +87,10 @@ public sealed class MessageLayout
                 {
                     // Where a line or box runs through the words, the space between them has it too.
                     var gap = Theme.TextWidth(text[i..end], fontSize);
-                    if ((link != null || (style & (TextStyle.Underline | TextStyle.Strike | TextStyle.Code)) != 0) && x > 0) Atoms.Add(new(new(x, y), gap, text[i..end], null, link, style, color));
+                    if ((link != null || mention != null || (style & (TextStyle.Underline | TextStyle.Strike | TextStyle.Code)) != 0) && x > 0) Atoms.Add(new(new(x, y), gap, text[i..end], null, link, style, color, mention));
                     if (x > 0) x += gap;
                 }
-                else Word(text[i..end], link, style, color);
+                else Word(text[i..end], link, style, color, mention);
 
                 i = end;
             }

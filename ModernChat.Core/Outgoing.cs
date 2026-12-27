@@ -54,9 +54,8 @@ public static partial class Outgoing
         }
 
         // A reaction quotes a message and is only recognized word for word.
-        var check = Handshake.Read(text) != HandshakeStep.None;
-        if (!check && Reactions.Read(text) == null) text = formatted?.Invoke(prefix) == false ? Plain.Text(text) : Emoji.ToCodes(Markdown.Join(text));
-        if (check || !Direct.IsMatch(prefix)) mark = null;
+        if (Reactions.Read(text) == null) text = formatted?.Invoke(prefix) == false ? Plain.Text(text) : Emoji.ToCodes(Markdown.Join(text));
+        if (!Direct.IsMatch(prefix)) mark = null;
         string Marked(string part) => mark is { } kind ? Mark.Put(part, kind) : part;
         var limit = LineLimit - (mark == null ? 0 : Mark.Room);
         if (Bytes(prefix) + Bytes(text) <= limit) return [prefix + Marked(text)];

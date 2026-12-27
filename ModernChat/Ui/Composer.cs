@@ -248,14 +248,14 @@ public sealed class Composer
         ImGui.SetCursorScreenPos(at);
         if (ImGui.InvisibleButton("##channel", box)) ImGui.OpenPopup("##channels");
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(at, at + box, Theme.Col(ImGui.IsItemHovered() ? Theme.Raised : info.Color, ImGui.IsItemHovered() ? 1 : 0.16f), Theme.Px(3));
+        draw.AddRectFilled(at, at + box, Theme.Col(ImGui.IsItemHovered() ? Theme.Raised : host.Settings.ColorOf(info.Channel), ImGui.IsItemHovered() ? 1 : 0.16f), Theme.Px(3));
         if (ImGui.IsItemHovered())
         {
             Theme.Hand();
             Theme.Tip("Where this tab sends to");
         }
 
-        var color = host.Settings.IsLight ? Theme.Text : Names.Fit(host.Settings, info.Color);
+        var color = host.Settings.IsLight ? Theme.Text : Names.Tint(host.Settings, info.Channel);
         Theme.DrawText(draw, at + new Vector2(Theme.Px(5), (box.Y - size) / 2 - Theme.Px(1.5f)), size, Theme.Col(color), info.Short);
 
         if (Menus.Begin("##channels"))

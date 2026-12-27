@@ -15,8 +15,8 @@ public static class Theme
     public static void Use(ChatSettings s)
     {
         (Rail, Back, Surface, Raised, Line, Text, Muted, Faint, Danger, Border, Frame) = s.IsLight
-            ? (0xE9ECEFu, 0xF8F9FAu, 0xECEFF2u, 0xDDE2E7u, 0xD5DAE0u, 0x1C2127u, 0x59636Eu, 0x8A939Du, 0xC93C44u, 0xC3CAD2u, 0xFFFFFFu)
-            : (0x101317u, 0x161A1Fu, 0x20252Cu, 0x2C333Cu, 0x272D35u, 0xE4E8ECu, 0x929CA8u, 0x626C78u, 0xE5646Bu, 0x39424Du, 0x20252Cu);
+            ? (0xE9ECEFu, ChatSettings.LightBack, 0xECEFF2u, 0xDDE2E7u, 0xD5DAE0u, 0x1C2127u, 0x59636Eu, 0x8A939Du, 0xC93C44u, 0xC3CAD2u, 0xFFFFFFu)
+            : (0x101317u, ChatSettings.DarkBack, 0x20252Cu, 0x2C333Cu, 0x272D35u, 0xE4E8ECu, 0x929CA8u, 0x626C78u, 0xE5646Bu, 0x39424Du, 0x20252Cu);
         Green = Contrast.Ensure(0x4CC97Au, Back);
         if (s.Background is { } back) Around(back, s.IsLight);
         // Light colors are deepened on a light background until they can be read as text.

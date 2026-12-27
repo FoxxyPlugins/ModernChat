@@ -15,7 +15,6 @@ var view = new ChatView(host);
 var settings = new SettingsPage(host, view, () => { });
 var settingsOpen = false;
 var asking = false;
-var invited = false;
 var news = false;
 RpView? rp = null;
 Box[] holes = [];
@@ -69,7 +68,7 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             ImGui.SetNextWindowPos(new Vector2(300, 150));
             ImGui.Begin("Ask", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize);
             ImGui.PopStyleVar();
-            if ((invited ? AskPanel.Draw(host, new GroupInvite(Story.Aria, new("K7QF2", "Harbor Nights", "", "")) { Others = [Story.Nell, Story.Bram] }) : AskPanel.Draw(host, Story.Aria)) is { } yes) Console.WriteLine("  answered: " + yes);
+            if (AskPanel.Draw(host, new GroupInvite(Story.Aria, new("K7QF2", "Harbor Nights", "", "")) { Others = [Story.Nell, Story.Bram] }) is { } yes) Console.WriteLine("  answered: " + yes);
             ImGui.End();
         });
     }
@@ -190,6 +189,32 @@ foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names",
     settings.Section = section;
     Shot("settings-" + section.ToLowerInvariant());
 }
+
+// Text colors for the channels, under the tab's settings.
+settings.EditTab(host.Settings.Tabs[0]);
+var square = new Vector2(80, 850);
+Shot("tint", new Vector2(700, 750));
+Shot("tint-scrolled", new Vector2(700, 750), () => ImGui.GetIO().AddMouseWheelEvent(0, -7));
+Shot("keys", new Vector2(700, 750), () => ImGui.GetIO().AddMouseWheelEvent(0, 20));
+Shot("tint-tip", square);
+Shot("tint-open", square, click: true);
+// Green, in the bar of the picker.
+Shot("tint-picked", new Vector2(557, 562), click: true);
+Shot("tint-away", new Vector2(850, 120), click: true);
+Console.WriteLine("  picked: " + string.Join(", ", host.Settings.ChannelColors.Select(c => $"{c.Key} {c.Value:X6}")));
+Shot("tint-reset", square, click: true, button: 1);
+Console.WriteLine("  after a right click: " + host.Settings.ChannelColors.Count);
+settingsOpen = false;
+view.Show(host.Settings.Tabs[0]);
+Shot("tint-usual");
+host.Settings.ChannelColors[Channel.CrossLinkshell1] = 0x39FF14;
+host.Settings.ChannelColors[Channel.Party] = 0xFF66CC;
+Shot("tint-own");
+host.Settings.LightTheme = true;
+Shot("tint-light");
+host.Settings.LightTheme = false;
+host.Settings.ChannelColors.Clear();
+settingsOpen = true;
 
 // Deleting a tab, from its menu and by the button: nothing goes without Shift.
 var shift = (bool held) => ImGui.GetIO().AddKeyEvent(ImGuiKey.ModShift, held);
@@ -386,16 +411,13 @@ Shot("news-light");
 host.Settings.LightTheme = false;
 news = false;
 asking = true;
-Shot("ask", new Vector2(375, 288), click: true);
-asking = false;
-(asking, invited) = (true, true);
 Shot("ask-group");
-(asking, invited) = (false, false);
+asking = false;
 Shot("tab-check", new Vector2(90, 222), click: true, button: 1);
-Shot("tab-check-2", new Vector2(237, 320), click: true);
+Shot("tab-check-2", new Vector2(700, 900), click: true);
 view.Show(Story.Aria);
 Shot("name-check", new Vector2(330, 58), click: true, button: 1);
-Shot("name-check-2", new Vector2(440, 88), click: true);
+Shot("name-check-2", new Vector2(700, 900), click: true);
 view.OpenCard(Story.Aria);
 Shot("card");
 Shot("closed", new Vector2(100, 500), click: true);
@@ -610,6 +632,27 @@ host.Settings.TabsWidth = 60;
 size = new Vector2(560, 300);
 Shot("small");
 
+// Mentions: colored like the person, with a menu of their own.
+host.Settings.StreamerMode = false;
+host.Settings.TabsWidth = 150;
+size = new Vector2(960, 540);
+var talk = host.Settings.Tabs[0];
+foreach (var (who, text) in ((PlayerId, string)[])[(Story.Bram, "@Sol can you bring the food?"), (Story.Nell, "@Aria Starling@Cactuar and @Bram Please be on time"), (Story.Aria, "@Kit mail me at kit@aria.example, @nobody else")])
+    host.Book.Add(new ChatLine { Channel = Channel.Party, Player = who, Runs = Links.Find(text).ToArray() });
+view.Show(talk);
+Shot("mention");
+Shot("mention-menu", new Vector2(870, 272), click: true, button: 1);
+Shot("mention-target", new Vector2(900, 292), click: true);
+Shot("mention-far", new Vector2(500, 388), click: true, button: 1);
+Shot("mention-far-tip", new Vector2(530, 408), click: true);
+Shot("mention-close", new Vector2(700, 900), click: true);
+Shot("mention-sender", new Vector2(640, 350), click: true, button: 1);
+Shot("mention-sender-target", new Vector2(670, 370), click: true);
+Shot("mention-close", new Vector2(700, 900), click: true);
+Shot("mention-card", new Vector2(870, 272), click: true);
+Shot("mention-close", new Vector2(700, 900), click: true);
+Shot("mention-tab", new Vector2(120, 262), click: true, button: 1);
+
 public sealed class FakeHost(Screen screen) : IChatHost
 {
     public ChatSettings Settings { get; } = new();
@@ -635,13 +678,14 @@ public sealed class FakeHost(Screen screen) : IChatHost
         Book.Note(group, "Nell Ashdown didn't get your message. The game says: Message to Nell Ashdown could not be sent.");
     }
 
-    public void Check(PlayerId player) => Send(Outgoing.Prefix(player), Handshake.Ask);
     public void LookUp(PlayerId player) { }
     public bool FontFailed => screen.Fonts.Failed;
     public bool? ServerReached => false;
     public void OpenLink(Run link) => Console.WriteLine("  link: " + link.Data);
     public string Describe(Run link) => "Grade 8 Tincture of Mind\nClick to search your bags";
     public void Invite(PlayerId player) { }
+    public IEnumerable<PlayerId> Nearby => [Story.Sol, Story.Nell, Story.Me];
+    public void Target(PlayerId player) => Console.WriteLine("  target: " + player);
     public void SetRpMode(PlayerId player, bool on)
     {
         Settings.EditPerson(player, p => p.RpMode = on);

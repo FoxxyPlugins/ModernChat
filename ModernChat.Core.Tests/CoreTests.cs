@@ -290,18 +290,10 @@ public class CoreTests
     }
 
     [Fact]
-    public void Asking_turns_formatting_on_only_after_an_answer()
+    public void People_who_once_agreed_keep_full_formatting()
     {
         var s = Settings();
-        ChatLine From(string text) => new() { Channel = Channel.Tell, With = Aria, Player = Aria, Runs = [new(text)] };
-        Assert.Equal([Outgoing.Prefix(Aria) + "Lets Enable MC!"], s.Lines(Outgoing.Prefix(Aria), Handshake.Ask));
-        Assert.Equal(HandshakeStep.Ask, Handshake.Read("lets enable mc!"));
-        Assert.Equal(HandshakeStep.None, Handshake.Read("so, Lets Enable MC!"));
-        Assert.False(s.Learn(From(Handshake.Ask)));
-        Assert.False(s.Learn(From(Handshake.Enabled)));
-        Assert.False(s.Formats(Outgoing.Prefix(Aria)));
-        s.Asked.Add(Aria.Key);
-        Assert.True(s.Learn(From(Handshake.Enabled)));
+        s.Confirmed.Add(Aria.Key);
         s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Aria, Marked = false });
         Assert.True(s.Formats(Outgoing.Prefix(Aria)));
     }
@@ -354,6 +346,35 @@ public class CoreTests
             Assert.True(Contrast.Between(Names.Color(s, Aria, Channel.Tell), back) >= 4.5f);
             Assert.All(Channels.All, c => Assert.True(Contrast.Between(Names.Fit(s, c.Color), back) >= 4.5f));
         }
+    }
+
+    [Fact]
+    public void Channels_have_the_games_color_until_one_is_picked()
+    {
+        var s = Settings();
+        Assert.Equal(0xD4FF7Fu, Names.Tint(s, Channel.Linkshell1));
+        s.SetGameColors(new Dictionary<Channel, uint> { [Channel.Linkshell1] = 0x00FF00 });
+        Assert.Equal((0x00FF00u, 0xD4FF7Fu), (Names.Tint(s, Channel.Linkshell1), Names.Tint(s, Channel.Linkshell2)));
+        s.ChannelColors[Channel.Linkshell1] = 0xFF8800;
+        Assert.Equal(0xFF8800u, Names.Tint(s, Channel.Linkshell1));
+        // Saved by name and read back, without the game's.
+        var saved = System.Text.Json.JsonSerializer.Serialize(s);
+        Assert.Contains("\"Linkshell1\":16746496", saved);
+        Assert.Equal(s.ChannelColors, System.Text.Json.JsonSerializer.Deserialize<ChatSettings>(saved)!.ChannelColors);
+        s.ChannelColors.Remove(Channel.Linkshell1);
+        Assert.Equal(0x00FF00u, Names.Tint(s, Channel.Linkshell1));
+    }
+
+    [Fact]
+    public void Picked_channel_colors_stay_readable()
+    {
+        var s = Settings();
+        foreach (var light in (bool[])[false, true])
+            foreach (var color in (uint[])[0, 0x0000FF, 0x161A1F, 0xFFFFFF, 0xFFFF00])
+            {
+                (s.LightTheme, s.ChannelColors[Channel.Party]) = (light, color);
+                Assert.True(Contrast.Between(Names.Tint(s, Channel.Party), s.Back) >= 4.5f);
+            }
     }
 
     [Fact]

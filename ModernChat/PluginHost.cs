@@ -1,3 +1,4 @@
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using System.Numerics;
 using System.Reflection;
 using Dalamud.Bindings.ImGui;
@@ -35,7 +36,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     private readonly Presence presence;
     private readonly SharedGroups shared;
     private readonly GroupRelay relay;
-    private DateTime nextAsk;
+    private DateTime nextAsk, nextColors;
     private readonly History history;
     private readonly ChannelLog channels;
     private DateTime nextSave;
@@ -308,9 +309,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         var invite = new GroupInvite(from, word);
         if (config.Person(from)?.Alert == AlertRule.Never || !shared.IsNews(invite)) return;
         // Asked again: the last one counts.
-        foreach (var old in asks.Where(a => a.Player == from && a.Invite != null)) old.IsOpen = false;
+        foreach (var old in asks.Where(a => a.Invite.From == from)) old.IsOpen = false;
         relay.Peek(invite);
-        var ask = new AskWindow(this, from, invite);
+        var ask = new AskWindow(this, invite);
         asks.Add(ask);
         windows.AddWindow(ask);
         if (config.AlertSound) PlaySound(config.Sound);
@@ -459,6 +460,12 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             if (!Loading) sender.Update();
             foreach (var lost in tells.Check(DateTime.UtcNow)) Failed(lost);
             friends.Update();
+            if (DateTime.UtcNow > nextColors)
+            {
+                // Now and then, so that a change in the game's own settings shows up here too.
+                nextColors = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+                config.SetGameColors(ChannelColors.Read(Plugin.GameConfig));
+            }
         }
 
         if (LookupServer.Address.Length > 0)
@@ -554,13 +561,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             if (!copy && line is { Channel: Channel.Tell, Own: true, With: { } to }) Follow(to);
             var conversation = line.With is { } with ? Book.With(with) : null;
             var reading = conversation != null ? IsReading(conversation) : config.Tabs.Any(t => t.Includes(line) && IsReading(Book.Tab(t)));
-            if (line is { Channel: Channel.Tell, Own: false, With: { } other } && Handshake.Read(line.Text) is var step and not HandshakeStep.None)
-            {
-                if (step == HandshakeStep.Ask) Asked(other);
-                else if (learned && config.AlertSound) PlaySound(config.Sound);
-                return;
-            }
-
             if (Alerts.For(line, config, new AlertContext(reading && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(alert);
             if (line is { Channel: Channel.Tell, Own: false } && config.OpenOnDirectMessage && !main.IsOpen && line.With is { } writer) ShowPerson(writer);
         }
@@ -591,38 +591,12 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         Save();
     }
 
-    public void Check(PlayerId player)
-    {
-        config.Asked.Add(player.Key);
-        Save();
-        sender.Send([Outgoing.Prefix(player) + Handshake.Ask]);
-    }
-
     public bool FontFailed => fonts.Failed;
     public bool? ServerReached => presence.Reached;
 
     public void LookUp(PlayerId player)
     {
         if (LookupServer.Address.Length > 0) presence.Want(player, DateTime.UtcNow);
-    }
-
-    private void Asked(PlayerId player)
-    {
-        if (config.Person(player)?.Alert == AlertRule.Never || asks.Any(a => a.Player == player)) return;
-        var ask = new AskWindow(this, player);
-        asks.Add(ask);
-        windows.AddWindow(ask);
-        if (config.AlertSound) PlaySound(config.Sound);
-    }
-
-    /// <summary>Yes to someone's question: formatting is on from here, and they are told so.</summary>
-    public void Enable(PlayerId player)
-    {
-        config.Confirmed.Add(player.Key);
-        config.Asked.Remove(player.Key);
-        if (config.Person(player)?.Format == FormatRule.Never) config.EditPerson(player, p => p.Format = FormatRule.Automatic);
-        Save();
-        sender.Send([Outgoing.Prefix(player) + Handshake.Enabled]);
     }
 
     /// <summary>The names only show in the game's friend list window, so they are kept, for each character.</summary>
@@ -816,6 +790,18 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             : null;
     }
 
+    // Not in PvP, where picking out one player from a list would be an advantage.
+    private static IEnumerable<(PlayerId Id, IPlayerCharacter Character)> Around => Plugin.ClientState.IsPvP ? [] : Plugin.ObjectTable.OfType<IPlayerCharacter>()
+        .Where(p => p.IsTargetable && p.HomeWorld.IsValid)
+        .Select(p => (new PlayerId(p.Name.TextValue, p.HomeWorld.Value.Name.ExtractText()), p));
+
+    public IEnumerable<PlayerId> Nearby => Around.Select(p => p.Id);
+
+    public void Target(PlayerId player)
+    {
+        if (Around.FirstOrDefault(p => p.Id == player).Character is { } found) Plugin.TargetManager.Target = found;
+    }
+
     public unsafe void Invite(PlayerId player)
     {
         var world = Plugin.DataManager.GetExcelSheet<World>().FirstOrDefault(w => w.Name.ExtractText() == player.World);
@@ -823,7 +809,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         if (world.RowId == 0 || proxy == null) return;
 
         // Someone from another world can only be invited by their id, which the game knows while they are nearby.
-        var near = Plugin.ObjectTable.OfType<Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter>()
+        var near = Plugin.ObjectTable.OfType<IPlayerCharacter>()
             .FirstOrDefault(p => p.Name.TextValue == player.Name && p.HomeWorld.RowId == world.RowId);
         var id = near == null ? 0 : ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)near.Address)->ContentId;
         if (world.RowId == Plugin.PlayerState.HomeWorld.RowId || id == 0) proxy->InviteToParty(id, player.Name, (ushort)world.RowId);

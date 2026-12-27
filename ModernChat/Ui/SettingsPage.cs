@@ -13,6 +13,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     private PlayerId? openPerson;
     private PlayerId? deleting;
     private bool deletingChannels;
+    private bool recolored;
 
     public string Section { get; set; } = "Window";
 
@@ -186,6 +187,8 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         ImGui.EndDisabled();
         DeleteTip();
 
+        ImGui.Dummy(new Vector2(0, Theme.Px(2)));
+        Help("Click a color to change that channel's text, in every tab. Right-click it to go back to the game's color.");
         foreach (var (group, title) in ((ChannelGroup, string)[])[(ChannelGroup.Chat, "Chat"), (ChannelGroup.Linkshells, "Linkshells"), (ChannelGroup.CrossLinkshells, "Cross-world linkshells"), (ChannelGroup.Game, "From the game")])
         {
             Title(title);
@@ -201,14 +204,19 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
                 Changed(edit);
             }
 
-            var columns = Math.Max(1, (int)(ImGui.GetContentRegionAvail().X / Theme.Px(195)));
+            // The title says already which linkshells they are.
+            static string Label(ChannelInfo channel) => channel.Name.Replace("Cross-world ", "");
+            var wide = all.Max(c => ImGui.CalcTextSize(Label(c)).X) + ImGui.GetFrameHeight() * 2 + Theme.Px(24);
+            var columns = Math.Max(1, (int)(ImGui.GetContentRegionAvail().X / wide));
             if (ImGui.BeginTable("##channels", columns))
             {
                 foreach (var channel in all)
                 {
                     ImGui.TableNextColumn();
+                    ChannelColor(channel.Channel);
+                    ImGui.SameLine(0, Theme.Px(5));
                     var on = edit.Channels.Contains(channel.Channel);
-                    if (!ImGui.Checkbox(channel.Name, ref on)) continue;
+                    if (!ImGui.Checkbox(Label(channel), ref on)) continue;
                     if (on) edit.Channels.Add(channel.Channel);
                     else edit.Channels.Remove(channel.Channel);
                     Changed(edit);
@@ -220,7 +228,32 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             ImGui.PopID();
         }
 
+        ImGui.Dummy(new Vector2(0, Theme.Px(4)));
+        ImGui.BeginDisabled(s.ChannelColors.Count == 0);
+        if (ImGui.Button("Use the game's colors for all")) Set(s.ChannelColors.Clear);
+        ImGui.EndDisabled();
         ImGui.PopID();
+        // Once the mouse lets go, and not for every step of a drag through the colors.
+        if (!recolored || ImGui.IsAnyItemActive()) return;
+        recolored = false;
+        host.Save();
+    }
+
+    /// <summary>A small square with a channel's text color, which opens the color picker.</summary>
+    private void ChannelColor(Channel channel)
+    {
+        var s = host.Settings;
+        var now = Theme.Vec(s.ColorOf(channel));
+        var rgb = new Vector3(now.X, now.Y, now.Z);
+        if (ImGui.ColorEdit3($"##color{channel}", ref rgb, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel | ImGuiColorEditFlags.NoTooltip | ImGuiColorEditFlags.NoOptions))
+        {
+            s.ChannelColors[channel] = Theme.FromVec(rgb);
+            recolored = true;
+        }
+
+        if (!ImGui.IsItemHovered()) return;
+        Theme.Tip("Text Color");
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Right) && s.ChannelColors.Remove(channel)) recolored = true;
     }
 
     /// <summary>Only with Shift held, so that no tab goes by a stray click.</summary>
@@ -332,7 +365,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             + (s.FindOthers && host.ServerReached == false ? "\nIt can't be reached right now, so people are recognized once they write to you." : ""));
         Toggle("Let other ModernChat users recognize me", s.SendMark, x => s.SendMark = x,
             "Makes one gap between two words in your direct messages a little wider, which works without the server. Without it, others go back to plain text once you write to them."
-            + host.MarkKept switch { true => "\nThe game kept it in your last message.", false => "\nThe game took it out of your last message. Right-click a name and use Check for ModernChat instead.", null => "" });
+            + host.MarkKept switch { true => "\nThe game kept it in your last message.", false => "\nThe game took it out of your last message." + (s.FindOthers ? " Others still find you through the server." : ""), null => "" });
         Toggle("Full formatting in party and other shared channels", s.FormatInGroups, x => s.FormatInGroups = x, "For groups where everyone has ModernChat. Say, yell and shout always stay plain.");
 
         Title("Commands");

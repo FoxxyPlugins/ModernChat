@@ -159,10 +159,8 @@ public class ChatSettings
     public bool SendMark { get; set; } = true;
     /// <summary>The mark in use: the first one the game is known to keep.</summary>
     public MarkKind Mark { get; set; }
-    /// <summary>People it was turned on with through a <see cref="Handshake"/>. Both agreed, so unlike the mark this stays.</summary>
+    /// <summary>People who agreed to it before 0.55.0, when that took a question and an answer. Unlike the mark this stays.</summary>
     public HashSet<string> Confirmed { get; set; } = [];
-    /// <summary>People who were asked and have not answered yet.</summary>
-    public HashSet<string> Asked { get; set; } = [];
     /// <summary>Find out through the server who has ModernChat, and let others find out about you. See <see cref="Presence"/>.</summary>
     public bool FindOthers { get; set; } = true;
     /// <summary>This PC's own characters the server may have an entry for.</summary>
@@ -182,6 +180,8 @@ public class ChatSettings
     public bool OpenOnDirectMessage { get; set; }
 
     public NameColorMode NameColors { get; set; } = NameColorMode.Random;
+    /// <summary>Text colors someone picked for channels, 0xRRGGBB. The others have the game's.</summary>
+    public Dictionary<Channel, uint> ChannelColors { get; set; } = [];
     /// <summary>Changes which random color each name gets.</summary>
     public int ColorSeed { get; set; }
     public NameStyle NameStyle { get; set; } = NameStyle.Full;
@@ -197,6 +197,9 @@ public class ChatSettings
     public bool LightTheme { get; set; }
     /// <summary>A background color of one's own, instead of the theme's. The other colors follow it.</summary>
     public uint? Background { get; set; }
+    public const uint DarkBack = 0x161A1F, LightBack = 0xF8F9FA;
+    /// <summary>The background in use.</summary>
+    public uint Back => Background ?? (LightTheme ? LightBack : DarkBack);
     public bool IsLight => Background is { } back ? Contrast.IsLight(back) : LightTheme;
     public uint Accent { get; set; } = DefaultAccent;
     public float Opacity { get; set; } = 0.96f;
@@ -311,6 +314,17 @@ public class ChatSettings
 
     public PersonSettings? Person(PlayerId player) => People.GetValueOrDefault(player.Key);
 
+    // Read from the game each time, so they are not saved.
+    private IReadOnlyDictionary<Channel, uint> gameColors = new Dictionary<Channel, uint>();
+
+    /// <summary>The text colors set in the game's own chat settings.</summary>
+    public void SetGameColors(IReadOnlyDictionary<Channel, uint> colors) => gameColors = colors;
+
+    /// <summary>A channel's color without one of one's own: what the game has for it.</summary>
+    public uint UsualColor(Channel channel) => gameColors.TryGetValue(channel, out var color) ? color : channel.Info().Color;
+
+    public uint ColorOf(Channel channel) => ChannelColors.TryGetValue(channel, out var own) ? own : UsualColor(channel);
+
     public void EditPerson(PlayerId player, Action<PersonSettings> edit)
     {
         var person = Person(player) ?? new PersonSettings();
@@ -381,13 +395,6 @@ public class ChatSettings
     public bool Learn(ChatLine line)
     {
         if (line is not { Channel: Channel.Tell, Own: false, With: { } player }) return false;
-        switch (Handshake.Read(line.Text))
-        {
-            case HandshakeStep.Ask: return false;
-            // Only as an answer: anyone can type these words.
-            case HandshakeStep.Enabled: return Asked.Remove(player.Key) && Confirmed.Add(player.Key);
-        }
-
         if (line.Marked == false) unmarked.Add(player);
         else if (line.Marked == true) unmarked.Remove(player);
         return line.Marked switch

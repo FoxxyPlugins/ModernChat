@@ -28,14 +28,13 @@ public interface IChatHost
     /// <summary>What a linkshell is called. Empty when there is none in that place, or when it isn't known.</summary>
     string ShellName(Channel channel);
 
-    /// <summary>Whether the last own direct message still had the hidden mark when the game showed it. Null before the first one.</summary>
-    bool? MarkKept { get; }
-
-    /// <summary>Whether the server that knows who has ModernChat answered last time. Null before it was asked.</summary>
-    bool? ServerReached { get; }
-
     /// <summary>The chosen font could not be used, so the text is in Inter.</summary>
     bool FontFailed { get; }
+
+    /// <summary>LinkPearl, the chat app in the Aetherphone plugin.</summary>
+    LinkPearlState LinkPearl { get; }
+    void TurnOffLinkPearl(bool off);
+    void OpenLinkPearl();
 
     IDisposable IconFont();
 
@@ -43,8 +42,6 @@ public interface IChatHost
     void Send(string prefix, string text);
     /// <summary>Sends everyone in a group chat their own copy.</summary>
     void SendAll(TabSettings group, string text);
-    /// <summary>Asks someone, with a line they can read, to turn on formatting.</summary>
-    void Check(PlayerId player);
     /// <summary>Someone's conversation is on screen: find out whether they have ModernChat.</summary>
     void LookUp(PlayerId player);
     void OpenLink(Run link);
@@ -52,6 +49,11 @@ public interface IChatHost
     /// <summary>What the tooltip says about an item or map link.</summary>
     string Describe(Run link);
     void Invite(PlayerId player);
+
+    /// <summary>The players around this one who can be targeted.</summary>
+    IEnumerable<PlayerId> Nearby { get; }
+    /// <summary>Targets someone in the game. Nothing happens when they aren't nearby.</summary>
+    void Target(PlayerId player);
     void PlaySound(int sound);
     void Save();
     void PopOut(Conversation conversation);
@@ -81,4 +83,13 @@ public interface IChatHost
     void DeleteHistory(PlayerId player);
     void DeleteChannels();
     void OpenHistoryFolder();
+    /// <summary>The folder with the saved messages.</summary>
+    string HistoryFolder { get; }
+    /// <summary>What there is to say about it, such as how moving it went.</summary>
+    string HistoryNote { get; }
+    bool HistoryMoving { get; }
+    /// <summary>Asks for another folder, and moves everything there.</summary>
+    void PickHistoryFolder();
+    /// <summary>Moves everything back to the plugin's own folder.</summary>
+    void ResetHistoryFolder();
 }

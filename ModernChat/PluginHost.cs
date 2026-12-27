@@ -1,8 +1,10 @@
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using System.Numerics;
 using System.Reflection;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
+using Dalamud.Interface.ImGuiFileDialog;
 using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Client.UI;
@@ -35,7 +37,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     private readonly Presence presence;
     private readonly SharedGroups shared;
     private readonly GroupRelay relay;
-    private DateTime nextAsk;
+    private DateTime nextAsk, nextColors;
     private readonly History history;
     private readonly ChannelLog channels;
     private DateTime nextSave;
@@ -48,7 +50,13 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     private readonly List<PopoutWindow> popouts = [];
     private readonly List<AskWindow> asks = [];
     private NewsWindow? news;
-    private readonly string historyFolder;
+    private readonly string usualFolder;
+    private volatile string historyFolder;
+    private readonly FileDialogManager folders = new();
+    private volatile MovedHistory? moved;
+
+    /// <summary>What came of moving the history: the folder now in use and the old files to delete, or what went wrong.</summary>
+    private sealed record MovedHistory(string From, string To, List<string> Old, string? Error);
 
     // History is read and written in order, one job after another, away from the game's thread.
     private Task disk = Task.CompletedTask;
@@ -57,9 +65,11 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     {
         config = Plugin.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         config.EnsureDefaults();
-        historyFolder = Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "history");
+        usualFolder = Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "history");
+        historyFolder = config.HistoryFolder.Length > 0 ? config.HistoryFolder : usualFolder;
         history = new History(historyFolder);
         channels = new ChannelLog(historyFolder);
+        if (config.HistoryFolder.Length > 0) OnDisk(OpenPicked);
         Book = new ChatBook(config) { IsReading = IsReading };
         Book.Started += LoadHistory;
         shared = new SharedGroups(config);
@@ -105,10 +115,18 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     public ChatBook Book { get; }
     public PlayerId? Me { get; private set; }
     public FriendList Friends { get; } = new();
-    public bool? MarkKept { get; private set; }
     public Speller Speller { get; }
     public CommandHelp Commands => field ??= new CommandHelp(new PluginCommands(() => Friends.Friends, () => Me));
     public string ShellName(Channel channel) => Linkshells.Name(channel);
+    private Aetherphone Phone => field ??= new Aetherphone(config.LinkPearlBefore);
+    public LinkPearlState LinkPearl => Phone.State;
+    public void TurnOffLinkPearl(bool off)
+    {
+        Phone.Set(off);
+        Save();
+    }
+
+    public void OpenLinkPearl() => Aetherphone.Open();
 
     public ImTextureID? EmojiSheet => Picture("ModernChat.emoji.png");
     public ImTextureID? Logo => Picture("ModernChat.logo.png");
@@ -132,6 +150,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         rpFonts.Dispose();
         Save();
         OnDisk(channels.Flush);
+        disk.Wait(TimeSpan.FromSeconds(HistoryMoving ? 30 : 2));
+        FinishMove();
         disk.Wait(TimeSpan.FromSeconds(2));
     }
 
@@ -308,9 +328,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         var invite = new GroupInvite(from, word);
         if (config.Person(from)?.Alert == AlertRule.Never || !shared.IsNews(invite)) return;
         // Asked again: the last one counts.
-        foreach (var old in asks.Where(a => a.Player == from && a.Invite != null)) old.IsOpen = false;
+        foreach (var old in asks.Where(a => a.Invite.From == from)) old.IsOpen = false;
         relay.Peek(invite);
-        var ask = new AskWindow(this, from, invite);
+        var ask = new AskWindow(this, invite);
         asks.Add(ask);
         windows.AddWindow(ask);
         if (config.AlertSound) PlaySound(config.Sound);
@@ -373,6 +393,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         }
 
         windows.Draw();
+        folders.Draw();
         if (config.BehindGame) Behind.Cut(windows.Windows.OfType<ChatWindow>().Where(w => w.IsOpen && w is not (AskWindow or NewsWindow)).Select(w => w.Id).ToHashSet(), GameWindows.Read(ImGui.GetMainViewport().Pos));
         foreach (var closed in popouts.Where(p => !p.IsOpen).ToList())
         {
@@ -417,6 +438,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
 
     private void OnUpdate(Dalamud.Plugin.Services.IFramework framework)
     {
+        FinishMove();
         var player = Plugin.PlayerState;
         PlayerId? now = Plugin.ClientState.IsLoggedIn && player.IsLoaded && player.HomeWorld.ValueNullable is { } world
             ? new PlayerId(player.CharacterName, world.Name.ExtractText())
@@ -459,6 +481,13 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             if (!Loading) sender.Update();
             foreach (var lost in tells.Check(DateTime.UtcNow)) Failed(lost);
             friends.Update();
+            if (DateTime.UtcNow > nextParty) ReadParty();
+            if (DateTime.UtcNow > nextColors)
+            {
+                // Now and then, so that a change in the game's own settings shows up here too.
+                nextColors = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+                config.SetGameColors(ChannelColors.Read(Plugin.GameConfig));
+            }
         }
 
         if (LookupServer.Address.Length > 0)
@@ -554,13 +583,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             if (!copy && line is { Channel: Channel.Tell, Own: true, With: { } to }) Follow(to);
             var conversation = line.With is { } with ? Book.With(with) : null;
             var reading = conversation != null ? IsReading(conversation) : config.Tabs.Any(t => t.Includes(line) && IsReading(Book.Tab(t)));
-            if (line is { Channel: Channel.Tell, Own: false, With: { } other } && Handshake.Read(line.Text) is var step and not HandshakeStep.None)
-            {
-                if (step == HandshakeStep.Ask) Asked(other);
-                else if (learned && config.AlertSound) PlaySound(config.Sound);
-                return;
-            }
-
             if (Alerts.For(line, config, new AlertContext(reading && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(alert);
             if (line is { Channel: Channel.Tell, Own: false } && config.OpenOnDirectMessage && !main.IsOpen && line.With is { } writer) ShowPerson(writer);
         }
@@ -582,47 +604,33 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     }
 
     /// <summary>The game shows an own message the way it went out. A mark that is missing there is given up for the next kind.</summary>
+    private bool? markKept;
+
     private void CheckMark(bool kept)
     {
-        if (MarkKept != kept || !kept) Plugin.Log.Information("The {Mark} mark in direct messages is {State}", config.Mark, kept ? "kept" : "taken out by the game");
-        MarkKept = kept;
+        if (markKept != kept || !kept) Plugin.Log.Information("The {Mark} mark in direct messages is {State}", config.Mark, kept ? "kept" : "taken out by the game");
+        markKept = kept;
         if (kept || config.Mark == Enum.GetValues<MarkKind>()[^1]) return;
         config.Mark++;
         Save();
     }
 
-    public void Check(PlayerId player)
+    private DateTime nextParty;
+
+    /// <summary>Party chat keeps its formatting while everyone in the party has ModernChat, so they are looked up.</summary>
+    private void ReadParty()
     {
-        config.Asked.Add(player.Key);
-        Save();
-        sender.Send([Outgoing.Prefix(player) + Handshake.Ask]);
+        nextParty = DateTime.UtcNow + TimeSpan.FromSeconds(0.5);
+        var party = Party.Read(Me);
+        config.SetParty(party);
+        foreach (var player in party ?? []) LookUp(player);
     }
 
     public bool FontFailed => fonts.Failed;
-    public bool? ServerReached => presence.Reached;
 
     public void LookUp(PlayerId player)
     {
         if (LookupServer.Address.Length > 0) presence.Want(player, DateTime.UtcNow);
-    }
-
-    private void Asked(PlayerId player)
-    {
-        if (config.Person(player)?.Alert == AlertRule.Never || asks.Any(a => a.Player == player)) return;
-        var ask = new AskWindow(this, player);
-        asks.Add(ask);
-        windows.AddWindow(ask);
-        if (config.AlertSound) PlaySound(config.Sound);
-    }
-
-    /// <summary>Yes to someone's question: formatting is on from here, and they are told so.</summary>
-    public void Enable(PlayerId player)
-    {
-        config.Confirmed.Add(player.Key);
-        config.Asked.Remove(player.Key);
-        if (config.Person(player)?.Format == FormatRule.Never) config.EditPerson(player, p => p.Format = FormatRule.Automatic);
-        Save();
-        sender.Send([Outgoing.Prefix(player) + Handshake.Enabled]);
     }
 
     /// <summary>The names only show in the game's friend list window, so they are kept, for each character.</summary>
@@ -729,8 +737,107 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         Util.OpenLink(historyFolder);
     }
 
+    public string HistoryFolder => historyFolder;
+    public string HistoryNote { get; private set; } = "";
+    public bool HistoryMoving { get; private set; }
+
+    public void PickHistoryFolder() => folders.OpenFolderDialog("Where to save your messages", (picked, folder) =>
+    {
+        if (picked && folder.Length > 0) MoveHistory(folder);
+    }, Directory.Exists(historyFolder) ? historyFolder : null);
+
+    public void ResetHistoryFolder() => MoveHistory(null);
+
+    private void MoveHistory(string? picked)
+    {
+        if (HistoryMoving) return;
+        (HistoryMoving, HistoryNote) = (true, "");
+        OnDisk(() =>
+        {
+            var from = historyFolder;
+            var to = from;
+            try
+            {
+                to = picked == null ? usualFolder : HistoryPlace.In(picked);
+                if (HistoryPlace.Same(from, to)) moved = new(from, from, [], null);
+                else if (HistoryPlace.Inside(to, from)) moved = new(from, from, [], "That folder is inside the one your messages are in now. Pick another one.");
+                else if (!Directory.Exists(from) && !HistoryPlace.Same(from, usualFolder)) moved = new(from, from, [], $"Nothing was moved: {from} can't be reached now.");
+                else if (!HistoryPlace.Ready(to)) moved = new(from, from, [], $"Nothing was moved: ModernChat can't write to {to}");
+                else
+                {
+                    channels.Flush();
+                    var old = HistoryPlace.Copy(from, to);
+                    UseFolder(to);
+                    moved = new(from, to, old, null);
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.Error(e, "Could not move the message history");
+                moved = new(from, from, [], $"Nothing was moved, your messages are still where they were. {e.Message}");
+                if (!HistoryPlace.Same(historyFolder, from)) UseFolder(from);
+            }
+        });
+    }
+
+    /// <summary>The new folder is remembered before the old files are deleted, so that there is always one that is whole.</summary>
+    private void FinishMove()
+    {
+        if (moved is not { } done) return;
+        (moved, HistoryMoving) = (null, false);
+        if (done.Error != null)
+        {
+            HistoryNote = done.Error;
+            return;
+        }
+
+        // Also without a move: the picked folder can't be reached now, and the usual one is chosen for good.
+        config.HistoryFolder = HistoryPlace.Same(done.To, usualFolder) ? "" : done.To;
+        Save();
+        if (HistoryPlace.Same(done.From, done.To))
+        {
+            HistoryNote = "Your messages are saved here already.";
+            return;
+        }
+
+        HistoryNote = "Your messages have been moved.";
+        OnDisk(() =>
+        {
+            if (HistoryPlace.Clear(done.From, done.Old)) return;
+            Plugin.Log.Warning("Some old history files could not be deleted");
+            Plugin.Framework.RunOnFrameworkThread(() => HistoryNote = $"Your messages have been moved, but some old copies could not be deleted from {done.From}");
+        });
+    }
+
+    private void UseFolder(string folder)
+    {
+        historyFolder = folder;
+        history.Use(folder);
+        channels.Use(folder);
+    }
+
+    /// <summary>While the picked folder can't be reached, such as on a drive that isn't plugged in, messages go to the usual one. They join the others at the next start.</summary>
+    private void OpenPicked()
+    {
+        var picked = historyFolder;
+        if (!HistoryPlace.Ready(picked))
+        {
+            UseFolder(usualFolder);
+            Plugin.Log.Warning("The history folder can't be reached, using the usual one");
+            Plugin.Framework.RunOnFrameworkThread(() => HistoryNote = $"{picked} can't be reached. New messages are saved here until ModernChat starts with it again, and are then moved there.");
+            return;
+        }
+
+        HistoryPlace.Clear(usualFolder, HistoryPlace.Copy(usualFolder, picked));
+    }
+
     public void Save() => Plugin.PluginInterface.SavePluginConfig(config);
-    public void Send(string prefix, string text) => sender.Send(config.Lines(prefix, text));
+    public void Send(string prefix, string text)
+    {
+        // Someone may have joined a moment ago.
+        ReadParty();
+        sender.Send(config.Lines(prefix, text));
+    }
 
     public void SendAll(TabSettings group, string text)
     {
@@ -816,6 +923,18 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             : null;
     }
 
+    // Not in PvP, where picking out one player from a list would be an advantage.
+    private static IEnumerable<(PlayerId Id, IPlayerCharacter Character)> Around => Plugin.ClientState.IsPvP ? [] : Plugin.ObjectTable.OfType<IPlayerCharacter>()
+        .Where(p => p.IsTargetable && p.HomeWorld.IsValid)
+        .Select(p => (new PlayerId(p.Name.TextValue, p.HomeWorld.Value.Name.ExtractText()), p));
+
+    public IEnumerable<PlayerId> Nearby => Around.Select(p => p.Id);
+
+    public void Target(PlayerId player)
+    {
+        if (Around.FirstOrDefault(p => p.Id == player).Character is { } found) Plugin.TargetManager.Target = found;
+    }
+
     public unsafe void Invite(PlayerId player)
     {
         var world = Plugin.DataManager.GetExcelSheet<World>().FirstOrDefault(w => w.Name.ExtractText() == player.World);
@@ -823,7 +942,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         if (world.RowId == 0 || proxy == null) return;
 
         // Someone from another world can only be invited by their id, which the game knows while they are nearby.
-        var near = Plugin.ObjectTable.OfType<Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter>()
+        var near = Plugin.ObjectTable.OfType<IPlayerCharacter>()
             .FirstOrDefault(p => p.Name.TextValue == player.Name && p.HomeWorld.RowId == world.RowId);
         var id = near == null ? 0 : ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)near.Address)->ContentId;
         if (world.RowId == Plugin.PlayerState.HomeWorld.RowId || id == 0) proxy->InviteToParty(id, player.Name, (ushort)world.RowId);

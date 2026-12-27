@@ -20,10 +20,13 @@ public sealed class SearchPage(IChatHost host, ChatView view)
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Theme.Px(6), Theme.Px(5)));
         ImGui.BeginChild("##search", Vector2.Zero, false, ImGuiWindowFlags.AlwaysUseWindowPadding);
         ImGui.PopStyleVar();
-        ImGui.SetNextItemWidth(-Theme.Px(62));
+        // The button is as wide as its text, which depends on the font. In a very narrow window it goes below the box.
+        var room = ImGui.GetContentRegionAvail().X - ButtonWidth("Search") - ImGui.GetStyle().ItemSpacing.X;
+        var beside = room >= Theme.Px(60);
+        ImGui.SetNextItemWidth(beside ? room : -1);
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
         var go = ImGui.InputTextWithHint("##text", "Words to look for", ref text, 100, ImGuiInputTextFlags.EnterReturnsTrue);
-        ImGui.SameLine();
+        if (beside) ImGui.SameLine();
         if ((Theme.PrimaryButton("Search") || go) && text.Trim().Length > 0 && !searching)
         {
             searching = true;
@@ -33,9 +36,12 @@ public sealed class SearchPage(IChatHost host, ChatView view)
 
         if (Only is { } only)
         {
-            ImGui.TextDisabled($"Only messages with {Names.Display(host.Settings, only)}.");
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextDisabled($"Only messages with {Names.Full(host.Settings, only)}.");
+            ImGui.PopTextWrapPos();
             ImGui.SameLine();
-            if (ImGui.SmallButton("Search everyone")) Only = null;
+            if (ImGui.GetContentRegionAvail().X < ButtonWidth("Search everyone")) ImGui.NewLine();
+            if (ImGui.SmallButton(ImGui.GetContentRegionAvail().X < ButtonWidth("Search everyone") ? "Everyone" : "Search everyone")) Only = null;
         }
 
         if (searching) ImGui.TextDisabled("Searching...");
@@ -44,6 +50,8 @@ public sealed class SearchPage(IChatHost host, ChatView view)
             for (var i = 0; i < hits.Count; i++) Hit(hits[i], i);
         ImGui.EndChild();
     }
+
+    private static float ButtonWidth(string label) => ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
 
     private void Hit(HistoryHit hit, int index)
     {
@@ -54,7 +62,7 @@ public sealed class SearchPage(IChatHost host, ChatView view)
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(at, at + size, Theme.Col(ImGui.IsItemHovered() ? Theme.Raised : Theme.Surface), Theme.Px(4));
         if (ImGui.IsItemHovered()) Theme.Tip(Markdown.Split(hit.Line.Text));
-        var name = Names.Display(s, hit.With);
+        var name = Names.Full(s, hit.With);
         Theme.DrawText(draw, at + new Vector2(Theme.Px(6), 0), Theme.Px(15), Theme.Col(Names.Color(s, hit.With, Channel.Tell)), name);
         var when = hit.Line.Time.LocalDateTime.ToString(s.Clock24 ? "d MMM yyyy HH:mm" : "d MMM yyyy h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
         Theme.DrawText(draw, at + new Vector2(size.X - Theme.TextWidth(when, Theme.Px(13)) - Theme.Px(6), Theme.Px(2)), Theme.Px(13), Theme.Col(Theme.Faint), when);

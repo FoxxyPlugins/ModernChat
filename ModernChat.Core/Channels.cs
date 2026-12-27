@@ -12,6 +12,7 @@ public enum Channel
 public enum ChannelGroup { Chat, Linkshells, CrossLinkshells, Game }
 
 /// <param name="Command">What to put in front of a message to send it there, or null when nobody can type in it.</param>
+/// <param name="Color">What the game starts with for it. See <see cref="ChatSettings.ColorOf"/> for the one in use.</param>
 public sealed record ChannelInfo(Channel Channel, string Name, string Short, ChannelGroup Group, string? Command, uint Color);
 
 public static class Channels
@@ -100,34 +101,34 @@ public static class Channels
     {
         var list = new List<ChannelInfo>
         {
-            new(Channel.Say, "Say", "Say", ChannelGroup.Chat, "/say", 0xE6E8EC),
-            new(Channel.Yell, "Yell", "Yell", ChannelGroup.Chat, "/yell", 0xF2DC6B),
-            new(Channel.Shout, "Shout", "Shout", ChannelGroup.Chat, "/shout", 0xF5A66B),
-            new(Channel.Tell, "Direct messages", "DM", ChannelGroup.Chat, null, 0xF29BC4),
-            new(Channel.Party, "Party", "Party", ChannelGroup.Chat, "/party", 0x6FC3F2),
-            new(Channel.Alliance, "Alliance", "Alliance", ChannelGroup.Chat, "/alliance", 0xF2935C),
-            new(Channel.FreeCompany, "Free Company", "FC", ChannelGroup.Chat, "/freecompany", 0x8CD6C4),
-            new(Channel.PvpTeam, "PvP Team", "PvP", ChannelGroup.Chat, "/pvpteam", 0x9CC8F0),
-            new(Channel.NoviceNetwork, "Novice Network", "Novice", ChannelGroup.Chat, "/novice", 0xB5D977),
-            new(Channel.Emote, "Emotes", "Emote", ChannelGroup.Chat, null, 0x9FD9BE),
+            new(Channel.Say, "Say", "Say", ChannelGroup.Chat, "/say", 0xF8F8F8),
+            new(Channel.Yell, "Yell", "Yell", ChannelGroup.Chat, "/yell", 0xFFFF00),
+            new(Channel.Shout, "Shout", "Shout", ChannelGroup.Chat, "/shout", 0xFFA666),
+            new(Channel.Tell, "Direct messages", "DM", ChannelGroup.Chat, null, 0xFFB8E0),
+            new(Channel.Party, "Party", "Party", ChannelGroup.Chat, "/party", 0x66E6FF),
+            new(Channel.Alliance, "Alliance", "Alliance", ChannelGroup.Chat, "/alliance", 0xFF8000),
+            new(Channel.FreeCompany, "Free Company", "FC", ChannelGroup.Chat, "/freecompany", 0xACDCE6),
+            new(Channel.PvpTeam, "PvP Team", "PvP", ChannelGroup.Chat, "/pvpteam", 0xACDCE6),
+            new(Channel.NoviceNetwork, "Novice Network", "Novice", ChannelGroup.Chat, "/novice", 0xD4FF7F),
+            new(Channel.Emote, "Emotes", "Emote", ChannelGroup.Chat, null, 0xBCFFF0),
         };
         for (var i = 0; i < 8; i++)
-            list.Add(new(Channel.Linkshell1 + i, $"Linkshell {i + 1}", $"LS{i + 1}", ChannelGroup.Linkshells, $"/linkshell{i + 1}", 0xBFDc7A));
+            list.Add(new(Channel.Linkshell1 + i, $"Linkshell {i + 1}", $"LS{i + 1}", ChannelGroup.Linkshells, $"/linkshell{i + 1}", 0xD4FF7F));
         for (var i = 0; i < 8; i++)
-            list.Add(new(Channel.CrossLinkshell1 + i, $"Cross-world Linkshell {i + 1}", $"CWLS{i + 1}", ChannelGroup.CrossLinkshells, $"/cwlinkshell{i + 1}", 0xA6D98A));
+            list.Add(new(Channel.CrossLinkshell1 + i, $"Cross-world Linkshell {i + 1}", $"CWLS{i + 1}", ChannelGroup.CrossLinkshells, $"/cwlinkshell{i + 1}", 0xD4FF7F));
         list.AddRange(
         [
             new(Channel.GameMaster, "Game Masters", "GM", ChannelGroup.Game, null, 0xFF7A7A),
-            new(Channel.Echo, "Echo", "Echo", ChannelGroup.Game, "/echo", 0xB3B8C2),
-            new(Channel.System, "System messages", "System", ChannelGroup.Game, null, 0xB3B8C2),
-            new(Channel.Error, "Errors", "Error", ChannelGroup.Game, null, 0xF07F7F),
-            new(Channel.Announcement, "Announcements and logins", "Notice", ChannelGroup.Game, null, 0x8CD6C4),
-            new(Channel.Npc, "NPC dialogue", "NPC", ChannelGroup.Game, null, 0xB9D68B),
-            new(Channel.Loot, "Loot", "Loot", ChannelGroup.Game, null, 0xE8D58A),
-            new(Channel.Roll, "Rolls", "Roll", ChannelGroup.Game, null, 0xE8D58A),
-            new(Channel.Progress, "Experience and progress", "Progress", ChannelGroup.Game, null, 0xE0C97A),
-            new(Channel.Crafting, "Crafting and gathering", "Craft", ChannelGroup.Game, null, 0xC9BEDB),
-            new(Channel.Battle, "Battle log", "Battle", ChannelGroup.Game, null, 0xC79A9A),
+            new(Channel.Echo, "Echo", "Echo", ChannelGroup.Game, "/echo", 0xCCCCCC),
+            new(Channel.System, "System messages", "System", ChannelGroup.Game, null, 0xCCCCCC),
+            new(Channel.Error, "Errors", "Error", ChannelGroup.Game, null, 0xFF4C4C),
+            new(Channel.Announcement, "Announcements and logins", "Notice", ChannelGroup.Game, null, 0xACDCE6),
+            new(Channel.Npc, "NPC dialogue", "NPC", ChannelGroup.Game, null, 0xACD848),
+            new(Channel.Loot, "Loot", "Loot", ChannelGroup.Game, null, 0xFFFFB2),
+            new(Channel.Roll, "Rolls", "Roll", ChannelGroup.Game, null, 0xC8C0A0),
+            new(Channel.Progress, "Experience and progress", "Progress", ChannelGroup.Game, null, 0xFFDE73),
+            new(Channel.Crafting, "Crafting and gathering", "Craft", ChannelGroup.Game, null, 0xE0C0F8),
+            new(Channel.Battle, "Battle log", "Battle", ChannelGroup.Game, null, 0xFF7F7F),
         ]);
         return list;
     }

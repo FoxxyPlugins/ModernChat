@@ -155,14 +155,10 @@ public class ChatSettings
 
     /// <summary>People whose last direct message came with ModernChat's mark.</summary>
     public HashSet<string> HaveModernChat { get; set; } = [];
-    /// <summary>Put the mark on direct messages, so that others with ModernChat know.</summary>
-    public bool SendMark { get; set; } = true;
     /// <summary>The mark in use: the first one the game is known to keep.</summary>
     public MarkKind Mark { get; set; }
-    /// <summary>People it was turned on with through a <see cref="Handshake"/>. Both agreed, so unlike the mark this stays.</summary>
+    /// <summary>People who agreed to it before 0.55.0, when that took a question and an answer. Unlike the mark this stays.</summary>
     public HashSet<string> Confirmed { get; set; } = [];
-    /// <summary>People who were asked and have not answered yet.</summary>
-    public HashSet<string> Asked { get; set; } = [];
     /// <summary>Find out through the server who has ModernChat, and let others find out about you. See <see cref="Presence"/>.</summary>
     public bool FindOthers { get; set; } = true;
     /// <summary>This PC's own characters the server may have an entry for.</summary>
@@ -171,7 +167,7 @@ public class ChatSettings
     public string PresenceKey { get; set; } = "";
     /// <summary>Shared group chats that were left without the server knowing yet.</summary>
     public List<LeftGroup> LeftGroups { get; set; } = [];
-    /// <summary>Send formatting to party, Free Company and other shared channels too, where not everyone may have ModernChat.</summary>
+    /// <summary>Send formatting to Free Company, linkshells and other shared channels too, where not everyone may have ModernChat.</summary>
     public bool FormatInGroups { get; set; }
 
     public bool AlertOnDirectMessages { get; set; } = true;
@@ -180,11 +176,18 @@ public class ChatSettings
     public bool AlertFlash { get; set; } = true;
     public bool QuietInCombat { get; set; } = true;
     public bool OpenOnDirectMessage { get; set; }
+    /// <summary>LinkPearl's own settings from before it was turned off here, to put them back.</summary>
+    public Dictionary<string, bool> LinkPearlBefore { get; set; } = [];
 
     public NameColorMode NameColors { get; set; } = NameColorMode.Random;
+    /// <summary>Text colors someone picked for channels, 0xRRGGBB. The others have the game's.</summary>
+    public Dictionary<Channel, uint> ChannelColors { get; set; } = [];
     /// <summary>Changes which random color each name gets.</summary>
     public int ColorSeed { get; set; }
     public NameStyle NameStyle { get; set; } = NameStyle.Full;
+
+    /// <summary>Settings and menus show the whole name, also when the chat shows it shorter.</summary>
+    public bool FullNamesInMenus { get; set; } = true;
     public bool ShowWorld { get; set; }
     public bool StreamerMode { get; set; }
 
@@ -197,6 +200,9 @@ public class ChatSettings
     public bool LightTheme { get; set; }
     /// <summary>A background color of one's own, instead of the theme's. The other colors follow it.</summary>
     public uint? Background { get; set; }
+    public const uint DarkBack = 0x161A1F, LightBack = 0xF8F9FA;
+    /// <summary>The background in use.</summary>
+    public uint Back => Background ?? (LightTheme ? LightBack : DarkBack);
     public bool IsLight => Background is { } back ? Contrast.IsLight(back) : LightTheme;
     public uint Accent { get; set; } = DefaultAccent;
     public float Opacity { get; set; } = 0.96f;
@@ -232,6 +238,8 @@ public class ChatSettings
     public float RpTabsWidth { get; set; } = 110f;
     public bool SaveHistory { get; set; } = true;
     public bool SaveChannels { get; set; } = true;
+    /// <summary>The folder someone picked for saved messages. Empty: the usual one, in the plugin's own folder.</summary>
+    public string HistoryFolder { get; set; } = "";
 
     /// <summary>Hides the game's own chat, also while ModernChat is closed, and types here instead.</summary>
     public bool ReplaceGameChat { get; set; } = true;
@@ -311,6 +319,17 @@ public class ChatSettings
 
     public PersonSettings? Person(PlayerId player) => People.GetValueOrDefault(player.Key);
 
+    // Read from the game each time, so they are not saved.
+    private IReadOnlyDictionary<Channel, uint> gameColors = new Dictionary<Channel, uint>();
+
+    /// <summary>The text colors set in the game's own chat settings.</summary>
+    public void SetGameColors(IReadOnlyDictionary<Channel, uint> colors) => gameColors = colors;
+
+    /// <summary>A channel's color without one of one's own: what the game has for it.</summary>
+    public uint UsualColor(Channel channel) => gameColors.TryGetValue(channel, out var color) ? color : channel.Info().Color;
+
+    public uint ColorOf(Channel channel) => ChannelColors.TryGetValue(channel, out var own) ? own : UsualColor(channel);
+
     public void EditPerson(PlayerId player, Action<PersonSettings> edit)
     {
         var person = Person(player) ?? new PersonSettings();
@@ -320,7 +339,13 @@ public class ChatSettings
     }
 
     /// <summary>The lines a text goes out as, with formatting only for those who can see it.</summary>
-    public List<string> Lines(string prefix, string text) => Outgoing.Lines(prefix, text, Formats, SendMark ? Mark : null);
+    public List<string> Lines(string prefix, string text) => Outgoing.Lines(prefix, text, Formats, SentMark());
+
+    /// <summary>
+    /// What direct messages are marked with. Up to 0.57.0 one without it counted as written without ModernChat, whatever the server
+    /// said, so it is still sent for those versions.
+    /// </summary>
+    public MarkKind? SentMark() => FindOthers ? Mark : null;
 
     private string character = "";
 
@@ -333,32 +358,39 @@ public class ChatSettings
     /// <summary>The direct messages a message to a group chat goes out as. Those who joined a shared one get it through the server instead.</summary>
     /// <param name="full">Pretend that everyone can see formatting.</param>
     public List<(PlayerId To, string Line)> Copies(TabSettings group, string text, bool full = false) => Outgoing.Copies(group.Members().Where(p => !(group.IsShared && group.Joined.Contains(p.Key))).ToList(), text,
-        p => full || Formats(p), SendMark ? Mark : null);
+        p => full || Formats(p), SentMark());
 
     /// <summary>The same for a direct message to several people.</summary>
-    public List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text) => Outgoing.Copies(people, text, Formats, SendMark ? Mark : null);
+    public List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text) => Outgoing.Copies(people, text, Formats, SentMark());
 
     /// <summary>Whether what is sent with this prefix keeps its formatting.</summary>
     public bool Formats(string prefix)
     {
-        if (Outgoing.Recipient(prefix) is { } player) return Person(player)?.Format switch
-        {
-            FormatRule.Always => true,
-            FormatRule.Never => false,
-            _ => HasModernChat(player),
-        };
+        if (Outgoing.Recipient(prefix) is { } player) return Formats(player);
         return Channels.FromCommand(prefix.Trim()) switch
         {
             Channel.Echo => true,
             // Strangers read these.
             null or Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork => false,
+            Channel.Party => party is { Count: > 0 } && party.All(Formats),
             _ => FormatInGroups,
         };
     }
 
+    private bool Formats(PlayerId player) => Person(player)?.Format switch
+    {
+        FormatRule.Always => true,
+        FormatRule.Never => false,
+        _ => HasModernChat(player),
+    };
+
+    private IReadOnlyCollection<PlayerId>? party;
+
+    /// <summary>Everyone else in the party, or null when that isn't known.</summary>
+    public void SetParty(IReadOnlyCollection<PlayerId>? members) => party = members;
+
     // Only until the game closes: the server knows it better than an old settings file.
     private readonly HashSet<PlayerId> found = [];
-    private readonly HashSet<PlayerId> unmarked = [];
 
     /// <summary>What the server said about someone.</summary>
     public void SetListed(PlayerId player, bool has)
@@ -369,27 +401,16 @@ public class ChatSettings
 
     public void Unlist() => found.Clear();
 
-    /// <summary>
-    /// The server says they have ModernChat, and their last direct message doesn't say otherwise. It can, when they play
-    /// somewhere without plugins today, or when someone else made the entry for them.
-    /// </summary>
-    public bool IsListed(PlayerId player) => FindOthers && found.Contains(player) && !unmarked.Contains(player);
+    /// <summary>The server says they have ModernChat.</summary>
+    public bool IsListed(PlayerId player) => FindOthers && found.Contains(player);
 
-    public bool HasModernChat(PlayerId player) => Confirmed.Contains(player.Key) || HaveModernChat.Contains(player.Key) || IsListed(player);
+    /// <summary>Known by the server, by their messages, or set by hand to "ModernChat Enabled".</summary>
+    public bool HasModernChat(PlayerId player) => Person(player)?.Format == FormatRule.Always || Confirmed.Contains(player.Key) || HaveModernChat.Contains(player.Key) || IsListed(player);
 
     /// <summary>Learns from a direct message whether its writer has ModernChat. True when that is news.</summary>
     public bool Learn(ChatLine line)
     {
         if (line is not { Channel: Channel.Tell, Own: false, With: { } player }) return false;
-        switch (Handshake.Read(line.Text))
-        {
-            case HandshakeStep.Ask: return false;
-            // Only as an answer: anyone can type these words.
-            case HandshakeStep.Enabled: return Asked.Remove(player.Key) && Confirmed.Add(player.Key);
-        }
-
-        if (line.Marked == false) unmarked.Add(player);
-        else if (line.Marked == true) unmarked.Remove(player);
         return line.Marked switch
         {
             true => HaveModernChat.Add(player.Key),

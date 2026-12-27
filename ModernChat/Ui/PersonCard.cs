@@ -35,9 +35,9 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
         var color = Names.Color(s, player, Channel.Tell);
         var at = ImGui.GetCursorScreenPos();
         var draw = ImGui.GetWindowDrawList();
-        var name = Names.Display(s, player);
+        var name = Names.Full(s, player);
         Theme.DrawText(draw, at, Theme.Px(16), Theme.Col(color), name);
-        var full = s.StreamerMode ? "" : name == player.Name ? player.World : player.Key;
+        var full = s.StreamerMode || name.Contains(player.Key) ? "" : name.Contains(player.Name) ? player.World : player.Key;
         Theme.DrawText(draw, at + new Vector2(Theme.TextWidth(name, Theme.Px(16)) + Theme.Px(6), Theme.Px(2)), Theme.Px(13), Theme.Col(Theme.Muted), full);
         ImGui.Dummy(new Vector2(0, Theme.Px(17)));
 
@@ -51,6 +51,11 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
 
             ImGui.SameLine();
             if (ImGui.Button("Invite")) host.Invite(player);
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!host.Nearby.Contains(player));
+            if (ImGui.Button("Target")) host.Target(player);
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && !host.Nearby.Contains(player)) Theme.Tip("Not Nearby");
         }
 
         ImGui.Separator();
@@ -58,13 +63,14 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
         ImGui.EndPopup();
     }
 
-    /// <summary>The line in right-click menus that asks someone to turn on formatting.</summary>
-    public static void CheckItem(IChatHost host, PlayerId player)
+    /// <summary>The line in right-click menus that targets someone in the game. Grey while they are too far away.</summary>
+    /// <param name="named">With their name, where it isn't clear whose menu it is.</param>
+    public static void TargetItem(IChatHost host, PlayerId player, bool named = false)
     {
-        // Whether they have it is shown by the icon at the top of their tab.
-        if (player == host.Me || host.Settings.HasModernChat(player)) return;
-        if (ImGui.Selectable("Check for ModernChat")) host.Check(player);
-        else if (ImGui.IsItemHovered()) Theme.Tip($"Sends them \"{Handshake.Ask}\"\nWith ModernChat, they are asked to enable it with you.");
+        if (player == host.Me) return;
+        var near = host.Nearby.Contains(player);
+        if (ImGui.Selectable(named ? $"Target {Names.Full(host.Settings, player)}##{player.Key}" : "Target", false, near ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.Disabled)) host.Target(player);
+        if (!near && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) Theme.Tip("Not Nearby");
     }
 
     /// <summary>Room for the longest name of a setting, which is wider in some fonts.</summary>
@@ -84,10 +90,21 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
         var label = Labels;
         void Row(string text)
         {
+            // From where the name starts: the People page indents these.
+            var start = ImGui.GetCursorPosX();
             ImGui.AlignTextToFramePadding();
             ImGui.TextDisabled(text);
-            ImGui.SameLine(label + ImGui.GetStyle().WindowPadding.X);
+            ImGui.SameLine(start + label);
             ImGui.SetNextItemWidth(-1);
+        }
+
+        // Stays on the line, or goes to the next one where the window is too narrow.
+        void Beside(float width, float gap)
+        {
+            ImGui.SameLine(0, gap);
+            if (ImGui.GetContentRegionAvail().X >= width) return;
+            ImGui.NewLine();
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + label);
         }
 
         ImGui.PushID(player.Key);
@@ -98,13 +115,13 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
         if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
         foreach (var swatch in (uint[])[0xF28B82, 0xF5B971, 0xE6D36F, 0x86D49A, 0x6CCBD9, 0x86B4F7, 0xF29BC4])
         {
-            ImGui.SameLine(0, Theme.Px(3));
+            Beside(Theme.Px(17), Theme.Px(3));
             if (ImGui.ColorButton($"##{swatch:X}", Theme.Vec(swatch), ImGuiColorEditFlags.NoTooltip, new Vector2(Theme.Px(17), ImGui.GetFrameHeight()))) Edit(p => p.Color = swatch);
         }
 
         if (person.Color != null)
         {
-            ImGui.SameLine(0, Theme.Px(6));
+            Beside(ImGui.CalcTextSize("Auto").X + ImGui.GetStyle().FramePadding.X * 2, Theme.Px(6));
             if (ImGui.SmallButton("Auto")) Edit(p => p.Color = null);
         }
 
@@ -129,7 +146,7 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
         }
 
         Row("Sends");
-        var formats = new[] { s.HasModernChat(player) ? "Formatted (automatic)" : "Plain text (automatic)", "Always formatted", "Always plain text" };
+        var formats = new[] { s.HasModernChat(player) ? "Formatted (automatic)" : "Plain text (automatic)", "ModernChat Enabled", "Always plain text" };
         if (ImGui.BeginCombo("##format", formats[(int)person.Format]))
         {
             for (var i = 0; i < formats.Length; i++)

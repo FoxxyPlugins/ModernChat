@@ -251,7 +251,8 @@ public class CoreTests
         Assert.Equal(["/r hi  you two"], s.Lines("/p ", "/r " + text));
         Assert.Equal(["/party hi you two"], s.Lines(Outgoing.Prefix(Channel.Party), text));
         s.FormatInGroups = true;
-        Assert.Equal(["/party **hi** // you two"], s.Lines(Outgoing.Prefix(Channel.Party), text));
+        Assert.Equal(["/freecompany **hi** // you two"], s.Lines(Outgoing.Prefix(Channel.FreeCompany), text));
+        Assert.Equal(["/party hi you two"], s.Lines(Outgoing.Prefix(Channel.Party), text));
         Assert.Equal(["/say hi you two"], s.Lines(Outgoing.Prefix(Channel.Say), text));
         s.EditPerson(Aria, p => p.Format = FormatRule.Never);
         Assert.Equal(["/tell Aria Starling@Cactuar hi  you two"], s.Lines(Outgoing.Prefix(Aria), text));
@@ -266,9 +267,45 @@ public class CoreTests
         }
 
         // A quote is only recognized word for word, so it is not made plain a second time.
-        s.SendMark = false;
+        s.FindOthers = false;
         var reaction = Reactions.Write("tada", "\"_a_\" ***", false);
         Assert.Equal([Outgoing.Prefix(Aria) + reaction], s.Lines(Outgoing.Prefix(Aria), reaction));
+    }
+
+    [Fact]
+    public void Party_chat_keeps_its_formatting_only_while_everyone_there_has_ModernChat()
+    {
+        var s = Settings();
+        bool Party(params PlayerId[]? people)
+        {
+            s.SetParty(people);
+            return s.Formats(Outgoing.Prefix(Channel.Party)) && s.Formats("/p ");
+        }
+
+        s.SetListed(Aria, true);
+        Assert.True(Party(Aria));
+        Assert.False(Party(Aria, Nell));
+        Assert.False(Party());
+        Assert.False(Party(null));
+        s.EditPerson(Nell, p => p.Format = FormatRule.Always);
+        Assert.True(s.HasModernChat(Nell));
+        Assert.True(Party(Aria, Nell));
+        s.EditPerson(Aria, p => p.Format = FormatRule.Never);
+        Assert.False(Party(Aria, Nell));
+        s.EditPerson(Aria, p => p.Format = FormatRule.Automatic);
+        // Without looking anyone up, only those set by hand count.
+        s.FindOthers = false;
+        Assert.False(Party(Aria, Nell));
+        Assert.True(Party(Nell));
+    }
+
+    [Fact]
+    public void The_mark_is_sent_for_older_versions_unless_finding_others_is_off()
+    {
+        var s = Settings();
+        Assert.Equal(["/tell Aria Starling@Cactuar hi  there"], s.Lines(Outgoing.Prefix(Aria), "hi there"));
+        s.FindOthers = false;
+        Assert.Equal(["/tell Aria Starling@Cactuar hi there"], s.Lines(Outgoing.Prefix(Aria), "hi there"));
     }
 
     [Fact]
@@ -290,18 +327,10 @@ public class CoreTests
     }
 
     [Fact]
-    public void Asking_turns_formatting_on_only_after_an_answer()
+    public void People_who_once_agreed_keep_full_formatting()
     {
         var s = Settings();
-        ChatLine From(string text) => new() { Channel = Channel.Tell, With = Aria, Player = Aria, Runs = [new(text)] };
-        Assert.Equal([Outgoing.Prefix(Aria) + "Lets Enable MC!"], s.Lines(Outgoing.Prefix(Aria), Handshake.Ask));
-        Assert.Equal(HandshakeStep.Ask, Handshake.Read("lets enable mc!"));
-        Assert.Equal(HandshakeStep.None, Handshake.Read("so, Lets Enable MC!"));
-        Assert.False(s.Learn(From(Handshake.Ask)));
-        Assert.False(s.Learn(From(Handshake.Enabled)));
-        Assert.False(s.Formats(Outgoing.Prefix(Aria)));
-        s.Asked.Add(Aria.Key);
-        Assert.True(s.Learn(From(Handshake.Enabled)));
+        s.Confirmed.Add(Aria.Key);
         s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Aria, Marked = false });
         Assert.True(s.Formats(Outgoing.Prefix(Aria)));
     }
@@ -357,6 +386,35 @@ public class CoreTests
     }
 
     [Fact]
+    public void Channels_have_the_games_color_until_one_is_picked()
+    {
+        var s = Settings();
+        Assert.Equal(0xD4FF7Fu, Names.Tint(s, Channel.Linkshell1));
+        s.SetGameColors(new Dictionary<Channel, uint> { [Channel.Linkshell1] = 0x00FF00 });
+        Assert.Equal((0x00FF00u, 0xD4FF7Fu), (Names.Tint(s, Channel.Linkshell1), Names.Tint(s, Channel.Linkshell2)));
+        s.ChannelColors[Channel.Linkshell1] = 0xFF8800;
+        Assert.Equal(0xFF8800u, Names.Tint(s, Channel.Linkshell1));
+        // Saved by name and read back, without the game's.
+        var saved = System.Text.Json.JsonSerializer.Serialize(s);
+        Assert.Contains("\"Linkshell1\":16746496", saved);
+        Assert.Equal(s.ChannelColors, System.Text.Json.JsonSerializer.Deserialize<ChatSettings>(saved)!.ChannelColors);
+        s.ChannelColors.Remove(Channel.Linkshell1);
+        Assert.Equal(0x00FF00u, Names.Tint(s, Channel.Linkshell1));
+    }
+
+    [Fact]
+    public void Picked_channel_colors_stay_readable()
+    {
+        var s = Settings();
+        foreach (var light in (bool[])[false, true])
+            foreach (var color in (uint[])[0, 0x0000FF, 0x161A1F, 0xFFFFFF, 0xFFFF00])
+            {
+                (s.LightTheme, s.ChannelColors[Channel.Party]) = (light, color);
+                Assert.True(Contrast.Between(Names.Tint(s, Channel.Party), s.Back) >= 4.5f);
+            }
+    }
+
+    [Fact]
     public void Font_size_starts_from_the_old_setting()
     {
         var s = Settings();
@@ -399,6 +457,26 @@ public class CoreTests
         Assert.Equal("Ari", Names.Display(s, Aria));
         s.StreamerMode = true;
         Assert.Equal("A. S.", Names.Display(s, Aria));
+        Assert.Equal("A. S.", Names.Full(s, Aria));
+    }
+
+    [Theory]
+    [InlineData(NameStyle.Full)]
+    [InlineData(NameStyle.First)]
+    [InlineData(NameStyle.Initials)]
+    public void Menus_show_the_full_name_in_every_style(NameStyle style)
+    {
+        var s = Settings();
+        (s.NameStyle, s.ShowWorld) = (style, false);
+        Assert.Equal(Aria.Name, Names.Full(s, Aria));
+        s.ShowWorld = true;
+        Assert.Equal(Aria.Key, Names.Full(s, Aria));
+        s.EditPerson(Aria, p => p.Nickname = "Ari");
+        Assert.Equal($"Ari ({Aria.Key})", Names.Full(s, Aria));
+        s.FullNamesInMenus = false;
+        Assert.Equal("Ari", Names.Full(s, Aria));
+        s.EditPerson(Aria, p => p.Nickname = "");
+        Assert.Equal(Names.Display(s, Aria), Names.Full(s, Aria));
     }
 
     [Fact]
@@ -591,7 +669,7 @@ public class CoreTests
     public void Tell_to_a_group_is_one_message_with_a_copy_each()
     {
         var s = Settings();
-        s.SendMark = false;
+        s.FindOthers = false;
         s.EditPerson(Aria, p => p.Format = FormatRule.Always);
         var group = s.NewGroup([Aria, Nell]);
         var book = new ChatBook(s);

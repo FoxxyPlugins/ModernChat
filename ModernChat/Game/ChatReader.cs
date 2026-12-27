@@ -32,7 +32,7 @@ public static class ChatReader
         }
 
         var runs = Runs(message.Message);
-        var marked = channel.IsConversation() && Handshake.Read(string.Concat(runs.Select(r => r.Text))) == HandshakeStep.None ? Mark.Take(runs) : null;
+        var marked = channel.IsConversation() ? Mark.Take(runs) : null;
         // Only ModernChat writes those.
         if (channel == Channel.Tell && GroupLink.Read(string.Concat(runs.Select(r => r.Text))) != null) marked = true;
         return new ChatLine

@@ -147,7 +147,7 @@ public sealed class ChatPane
 
             if (Menus.Begin("##name"))
             {
-                PersonCard.CheckItem(host, person);
+                PersonCard.TargetItem(host, person);
                 if (ImGui.Selectable("Player options...")) card.Open(person);
                 ImGui.EndPopup();
             }
@@ -195,29 +195,15 @@ public sealed class ChatPane
         ImGui.SetCursorScreenPos(at + new Vector2(0, height * 2));
     }
 
-    /// <summary>ModernChat's own icon: green for someone who has it. Grey opens the question to them, so that a stray click sends nothing.</summary>
+    /// <summary>ModernChat's own icon: green for someone who has it.</summary>
     private void HasIt(PlayerId player)
     {
-        var s = host.Settings;
-        var has = s.HasModernChat(player);
+        var has = host.Settings.HasModernChat(player);
         var side = new Vector2(Theme.Px(20));
         var at = ImGui.GetCursorScreenPos();
-        var clicked = ImGui.InvisibleButton("##has", side);
-        var over = ImGui.IsItemHovered();
-        var draw = ImGui.GetWindowDrawList();
-        if (over && !has) draw.AddRectFilled(at, at + side, Theme.Col(Theme.Raised), Theme.Px(4));
-        Theme.DrawLogo(draw, at + side / 2, Theme.Px(13), Theme.Col(has ? Theme.Green : over ? Theme.Text : Theme.Muted));
-        if (over)
-        {
-            if (!has) Theme.Hand();
-            Theme.Tip(has ? "Has ModernChat" : s.Asked.Contains(player.Key) ? "Asked" : "No ModernChat");
-        }
-
-        if (clicked && !has) ImGui.OpenPopup("##ask");
-        if (!Menus.Begin("##ask")) return;
-        if (has) ImGui.CloseCurrentPopup();
-        PersonCard.CheckItem(host, player);
-        ImGui.EndPopup();
+        ImGui.Dummy(side);
+        Theme.DrawLogo(ImGui.GetWindowDrawList(), at + side / 2, Theme.Px(13), Theme.Col(has ? Theme.Green : Theme.Muted));
+        if (ImGui.IsItemHovered()) Theme.Tip(has ? "Has ModernChat" : "No ModernChat");
     }
 
     private const string Lead = "ModernChat - RP Mode - ";
@@ -256,7 +242,7 @@ public sealed class ChatPane
                 if (Theme.IconButton(host, "##remove", Icons.Close, "Take out of this group chat")) host.ChangeGroup(group, player, false);
                 ImGui.EndDisabled();
                 ImGui.SameLine(0, Theme.Px(2));
-                ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Display(host.Settings, player));
+                ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Full(host.Settings, player));
                 if (group.IsShared)
                 {
                     ImGui.SameLine(0, Theme.Px(6));
@@ -274,7 +260,7 @@ public sealed class ChatPane
                 return;
             }
         }
-        else ImGui.TextDisabled($"Start a group chat with {Names.Display(host.Settings, conversation.With!.Value)} and...");
+        else ImGui.TextDisabled($"Start a group chat with {Names.Full(host.Settings, conversation.With!.Value)} and...");
 
         if (people.Choose("Add", p => p == host.Me || p == conversation.With || group?.Has(p) == true) is { } who && who != host.Me && who != conversation.With)
         {
@@ -319,12 +305,12 @@ public sealed class ChatPane
         if (mine && waiting.Count > 0)
         {
             var again = waiting.All(p => group.Invited.Contains(p.Key));
-            if (Theme.PrimaryButton(again ? "Invite again" : waiting.Count == 1 ? $"Invite {Names.Display(s, waiting[0])}" : $"Invite the {waiting.Count} with ModernChat")) host.ShareGroup(group);
+            if (Theme.PrimaryButton(again ? "Invite again" : waiting.Count == 1 ? $"Invite {Names.Full(s, waiting[0])}" : $"Invite the {waiting.Count} with ModernChat")) host.ShareGroup(group);
             if (ImGui.IsItemHovered()) Theme.Tip(ShareTip);
             if (group.IsShared) ImGui.SameLine();
         }
         else if (mine && !group.IsShared) ImGui.TextDisabled("Can be shared once someone here has ModernChat.");
-        else if (!mine) ImGui.TextDisabled(group.Has(PlayerId.Parse(group.Owner) ?? default) ? $"Only {Names.Display(s, PlayerId.Parse(group.Owner)!.Value)} can change who is here." : "The one who started it left.");
+        else if (!mine) ImGui.TextDisabled(group.Has(PlayerId.Parse(group.Owner) ?? default) ? $"Only {Names.Full(s, PlayerId.Parse(group.Owner)!.Value)} can change who is here." : "The one who started it left.");
 
         if (group.IsShared && ImGui.Button("Leave"))
         {
@@ -349,7 +335,7 @@ public sealed class ChatPane
         foreach (var (channel, name) in Options)
         {
             var on = group != null ? group.Channels.Contains(channel) : !hidden.HasFlag(RpStory.Kind(channel));
-            if (Chip(name, on, channel.Info().Color, on ? "Shown" : "Hidden"))
+            if (Chip(name, on, host.Settings.ColorOf(channel), on ? "Shown" : "Hidden"))
             {
                 if (group != null)
                 {

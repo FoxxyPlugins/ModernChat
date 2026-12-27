@@ -194,7 +194,7 @@ public sealed class Composer
             var plain = formatted.Zip(copies).Where(c => c.First.Line != c.Second.Line).Select(c => c.First.To).Distinct().Count();
             if (plain > 0) notes.Add(plain == members!.Count ? "sends as plain text" : $"plain text for {plain} of {members.Count}");
         }
-        else if (ready && !lines.SequenceEqual(Outgoing.Lines(prefix, written, mark: host.Settings.SendMark ? host.Settings.Mark : null))) notes.Add("sends as plain text");
+        else if (ready && !lines.SequenceEqual(Outgoing.Lines(prefix, written, mark: host.Settings.SentMark()))) notes.Add("sends as plain text");
         if (lines.Count > 1) notes.Add(copies != null ? $"sends {members!.Count} people {lines.Count} messages each" : $"sends as {lines.Count} messages");
         else if (ready && lines.Count == 0) notes.Add(relayed ? "too long" : "too long for a command");
         else if (ready && Outgoing.Bytes(lines[0]) is > 400 and var bytes) notes.Add($"{Outgoing.LineLimit - bytes} left");
@@ -248,14 +248,14 @@ public sealed class Composer
         ImGui.SetCursorScreenPos(at);
         if (ImGui.InvisibleButton("##channel", box)) ImGui.OpenPopup("##channels");
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(at, at + box, Theme.Col(ImGui.IsItemHovered() ? Theme.Raised : info.Color, ImGui.IsItemHovered() ? 1 : 0.16f), Theme.Px(3));
+        draw.AddRectFilled(at, at + box, Theme.Col(ImGui.IsItemHovered() ? Theme.Raised : host.Settings.ColorOf(info.Channel), ImGui.IsItemHovered() ? 1 : 0.16f), Theme.Px(3));
         if (ImGui.IsItemHovered())
         {
             Theme.Hand();
             Theme.Tip("Where this tab sends to");
         }
 
-        var color = host.Settings.IsLight ? Theme.Text : Names.Fit(host.Settings, info.Color);
+        var color = host.Settings.IsLight ? Theme.Text : Names.Tint(host.Settings, info.Channel);
         Theme.DrawText(draw, at + new Vector2(Theme.Px(5), (box.Y - size) / 2 - Theme.Px(1.5f)), size, Theme.Col(color), info.Short);
 
         if (Menus.Begin("##channels"))

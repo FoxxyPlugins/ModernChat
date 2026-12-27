@@ -190,6 +190,14 @@ foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names",
     Shot("settings-" + section.ToLowerInvariant());
 }
 
+// What the switch for LinkPearl looks like when on, with another Aetherphone, and without one.
+settings.Section = "Alerts";
+foreach (var state in new[] { LinkPearlState.On, LinkPearlState.On, LinkPearlState.Off, LinkPearlState.Unknown, LinkPearlState.Missing })
+{
+    host.LinkPearl = state;
+    Shot("linkpearl-" + state.ToString().ToLowerInvariant(), new Vector2(700, 750), () => ImGui.GetIO().AddMouseWheelEvent(0, -7));
+}
+
 // Text colors for the channels, under the tab's settings.
 settings.EditTab(host.Settings.Tabs[0]);
 var square = new Vector2(80, 850);
@@ -661,6 +669,9 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public Speller Speller => field ??= new Speller(Settings, () => Book.Names(Friends, Me));
     public CommandHelp Commands => field ??= new CommandHelp(new FakeCommands());
     public string ShellName(Channel channel) => channel switch { Channel.Linkshell1 => "Harbor Friends", Channel.Linkshell2 => "Hunt Train", Channel.CrossLinkshell1 => "Raid Static", Channel.CrossLinkshell2 => "Glam Club", Channel.CrossLinkshell4 => "Venue Staff", _ => "" };
+    public LinkPearlState LinkPearl { get; set; } = LinkPearlState.On;
+    public void TurnOffLinkPearl(bool off) => LinkPearl = off ? LinkPearlState.Off : LinkPearlState.On;
+    public void OpenLinkPearl() => Console.WriteLine("  opened LinkPearl");
     public ImTextureID? EmojiSheet => screen.Emoji;
     public ImTextureID? Logo => screen.Logo;
 

@@ -110,6 +110,15 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     public Speller Speller { get; }
     public CommandHelp Commands => field ??= new CommandHelp(new PluginCommands(() => Friends.Friends, () => Me));
     public string ShellName(Channel channel) => Linkshells.Name(channel);
+    private Aetherphone Phone => field ??= new Aetherphone(config.LinkPearlBefore);
+    public LinkPearlState LinkPearl => Phone.State;
+    public void TurnOffLinkPearl(bool off)
+    {
+        Phone.Set(off);
+        Save();
+    }
+
+    public void OpenLinkPearl() => Aetherphone.Open();
 
     public ImTextureID? EmojiSheet => Picture("ModernChat.emoji.png");
     public ImTextureID? Logo => Picture("ModernChat.logo.png");

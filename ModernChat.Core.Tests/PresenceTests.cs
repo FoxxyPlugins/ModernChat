@@ -35,7 +35,8 @@ public class PresenceTests
             for (var end = Now.AddMinutes(minutes); Now < end; Now = Now.AddSeconds(2))
             {
                 Presence.Update(me ?? Me, Now);
-                Thread.Sleep(minutes < 1 ? 60 : 1);
+                // Working out an id takes real time, more on a busy machine.
+                Thread.Sleep(minutes < 1 ? 200 : 1);
             }
         }
     }

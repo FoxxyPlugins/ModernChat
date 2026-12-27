@@ -455,6 +455,27 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Flash the taskbar", s.AlertFlash, x => s.AlertFlash = x);
         Toggle("Open for direct messages", s.OpenOnDirectMessage, x => s.OpenOnDirectMessage = x);
         Toggle("Stay quiet in combat", s.QuietInCombat, x => s.QuietInCombat = x, "People set to \"Always alert me\" still come through.");
+        LinkPearl();
+    }
+
+    /// <summary>Only for those who have Aetherphone, since it would mean nothing to anyone else.</summary>
+    private void LinkPearl()
+    {
+        var state = host.LinkPearl;
+        if (state == LinkPearlState.Missing) return;
+        Title("LinkPearl in Aetherphone");
+        if (state == LinkPearlState.Unknown)
+        {
+            Help("This version of Aetherphone can't be changed from here. In LinkPearl's own settings, turn on \"Pause notifications\".");
+            if (ImGui.Button("Open LinkPearl")) host.OpenLinkPearl();
+            return;
+        }
+
+        var off = state == LinkPearlState.Off;
+        if (ImGui.Button(off ? "Turn LinkPearl back on" : "Turn off LinkPearl")) host.TurnOffLinkPearl(!off);
+        Help(off
+            ? "LinkPearl is off. Turning it back on brings back the settings you had."
+            : "Stops its notifications, sounds, pop-ups, unread number, hotkey and right-click entry, and it can't hide messages from ModernChat. The rest of the phone stays as it is, and you can turn it back on here.");
     }
 
     private void People()

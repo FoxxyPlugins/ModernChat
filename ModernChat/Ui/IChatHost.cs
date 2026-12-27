@@ -37,6 +37,11 @@ public interface IChatHost
     /// <summary>The chosen font could not be used, so the text is in Inter.</summary>
     bool FontFailed { get; }
 
+    /// <summary>LinkPearl, the chat app in the Aetherphone plugin.</summary>
+    LinkPearlState LinkPearl { get; }
+    void TurnOffLinkPearl(bool off);
+    void OpenLinkPearl();
+
     IDisposable IconFont();
 
     /// <summary>Sends text with a channel command in front. Long text goes out in several lines.</summary>

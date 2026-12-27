@@ -178,6 +178,8 @@ public class ChatSettings
     public bool AlertFlash { get; set; } = true;
     public bool QuietInCombat { get; set; } = true;
     public bool OpenOnDirectMessage { get; set; }
+    /// <summary>LinkPearl's own settings from before it was turned off here, to put them back.</summary>
+    public Dictionary<string, bool> LinkPearlBefore { get; set; } = [];
 
     public NameColorMode NameColors { get; set; } = NameColorMode.Random;
     /// <summary>Text colors someone picked for channels, 0xRRGGBB. The others have the game's.</summary>

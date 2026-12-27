@@ -242,7 +242,7 @@ public sealed class ChatPane
                 if (Theme.IconButton(host, "##remove", Icons.Close, "Take out of this group chat")) host.ChangeGroup(group, player, false);
                 ImGui.EndDisabled();
                 ImGui.SameLine(0, Theme.Px(2));
-                ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Display(host.Settings, player));
+                ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Full(host.Settings, player));
                 if (group.IsShared)
                 {
                     ImGui.SameLine(0, Theme.Px(6));
@@ -260,7 +260,7 @@ public sealed class ChatPane
                 return;
             }
         }
-        else ImGui.TextDisabled($"Start a group chat with {Names.Display(host.Settings, conversation.With!.Value)} and...");
+        else ImGui.TextDisabled($"Start a group chat with {Names.Full(host.Settings, conversation.With!.Value)} and...");
 
         if (people.Choose("Add", p => p == host.Me || p == conversation.With || group?.Has(p) == true) is { } who && who != host.Me && who != conversation.With)
         {
@@ -305,12 +305,12 @@ public sealed class ChatPane
         if (mine && waiting.Count > 0)
         {
             var again = waiting.All(p => group.Invited.Contains(p.Key));
-            if (Theme.PrimaryButton(again ? "Invite again" : waiting.Count == 1 ? $"Invite {Names.Display(s, waiting[0])}" : $"Invite the {waiting.Count} with ModernChat")) host.ShareGroup(group);
+            if (Theme.PrimaryButton(again ? "Invite again" : waiting.Count == 1 ? $"Invite {Names.Full(s, waiting[0])}" : $"Invite the {waiting.Count} with ModernChat")) host.ShareGroup(group);
             if (ImGui.IsItemHovered()) Theme.Tip(ShareTip);
             if (group.IsShared) ImGui.SameLine();
         }
         else if (mine && !group.IsShared) ImGui.TextDisabled("Can be shared once someone here has ModernChat.");
-        else if (!mine) ImGui.TextDisabled(group.Has(PlayerId.Parse(group.Owner) ?? default) ? $"Only {Names.Display(s, PlayerId.Parse(group.Owner)!.Value)} can change who is here." : "The one who started it left.");
+        else if (!mine) ImGui.TextDisabled(group.Has(PlayerId.Parse(group.Owner) ?? default) ? $"Only {Names.Full(s, PlayerId.Parse(group.Owner)!.Value)} can change who is here." : "The one who started it left.");
 
         if (group.IsShared && ImGui.Button("Leave"))
         {

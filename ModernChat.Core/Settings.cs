@@ -187,6 +187,9 @@ public class ChatSettings
     /// <summary>Changes which random color each name gets.</summary>
     public int ColorSeed { get; set; }
     public NameStyle NameStyle { get; set; } = NameStyle.Full;
+
+    /// <summary>Settings and menus show the whole name, also when the chat shows it shorter.</summary>
+    public bool FullNamesInMenus { get; set; } = true;
     public bool ShowWorld { get; set; }
     public bool StreamerMode { get; set; }
 
@@ -237,6 +240,8 @@ public class ChatSettings
     public float RpTabsWidth { get; set; } = 110f;
     public bool SaveHistory { get; set; } = true;
     public bool SaveChannels { get; set; } = true;
+    /// <summary>The folder someone picked for saved messages. Empty: the usual one, in the plugin's own folder.</summary>
+    public string HistoryFolder { get; set; } = "";
 
     /// <summary>Hides the game's own chat, also while ModernChat is closed, and types here instead.</summary>
     public bool ReplaceGameChat { get; set; } = true;

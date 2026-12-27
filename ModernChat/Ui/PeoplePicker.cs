@@ -133,7 +133,12 @@ public sealed class PeoplePicker(IChatHost host)
         var font = Theme.Px(15);
         var left = Theme.Px(groups ? 20 : 4);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-        ImGui.BeginChild("##people", new Vector2(Theme.Px(250), MathF.Min(count, 10) * height));
+        var small = Theme.Px(12.5f);
+        float NoteWidth(string note) => note.Length > 0 ? Theme.TextWidth(note, small) + Theme.Px(8) : 0;
+        // As wide as the longest name, so that none is cut off.
+        var widest = Enumerable.Range(0, count).Select(row).Max(r => left + Theme.TextWidth(Names.Full(host.Settings, r.Player), font) + NoteWidth(r.Note)) + Theme.Px(6);
+        if (count > 10) widest += ImGui.GetStyle().ScrollbarSize;
+        ImGui.BeginChild("##people", new Vector2(Math.Clamp(widest, Theme.Px(250), Theme.Px(480)), MathF.Min(count, 10) * height));
         var top = ImGui.GetScrollY();
         // Only the rows in view: a friend list can have two hundred.
         var first = Math.Max(0, (int)(top / height));
@@ -154,11 +159,10 @@ public sealed class PeoplePicker(IChatHost host)
                 else if (!host.Settings.StreamerMode) Theme.Tip(player.Key);
             }
 
-            var small = Theme.Px(12.5f);
-            var noteWidth = note.Length > 0 ? Theme.TextWidth(note, small) + Theme.Px(8) : 0;
+            var noteWidth = NoteWidth(note);
             if (group > 0) Theme.DrawGroup(draw, group, at + new Vector2(left / 2, height / 2), Theme.Px(10), Theme.Col(Theme.Muted));
 
-            Theme.DrawText(draw, at + new Vector2(left, 0), font, Theme.Col(color), Theme.Fit(Names.Display(host.Settings, player), width - noteWidth - left - Theme.Px(4), font));
+            Theme.DrawText(draw, at + new Vector2(left, 0), font, Theme.Col(color), Theme.Fit(Names.Full(host.Settings, player), width - noteWidth - left - Theme.Px(4), font));
             if (note.Length > 0) Theme.DrawText(draw, at + new Vector2(width - noteWidth + Theme.Px(2), Theme.Px(2)), small, Theme.Col(Theme.Faint), note);
             if (clicked) picked = player;
         }

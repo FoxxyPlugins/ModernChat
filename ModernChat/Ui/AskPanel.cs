@@ -15,13 +15,13 @@ public static class AskPanel
         ImGui.TextUnformatted($"invites you to \"{invite.Word.Name}\"");
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Theme.Muted));
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + Theme.Px(320));
-        if (invite.Others is { Count: > 0 }) ImGui.TextUnformatted($"Also in it: {string.Join(", ", invite.Others.Select(p => Names.Display(host.Settings, p)))}");
+        if (invite.Others is { Count: > 0 }) ImGui.TextUnformatted($"Also in it: {string.Join(", ", invite.Others.Select(p => Names.Full(host.Settings, p)))}");
         ImGui.TextUnformatted("What is written there goes through the ModernChat server, encrypted so that only the people in it can read it.");
         ImGui.PopTextWrapPos();
         ImGui.PopStyleColor();
     });
 
-    private static void Name(IChatHost host, PlayerId player) => ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Display(host.Settings, player));
+    private static void Name(IChatHost host, PlayerId player) => ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Full(host.Settings, player));
 
     private static bool? Draw(string agree, Action question)
     {

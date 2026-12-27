@@ -190,6 +190,12 @@ foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names",
     Shot("settings-" + section.ToLowerInvariant());
 }
 
+// After another place for the history was picked.
+settings.Section = "History";
+host.PickHistoryFolder();
+Shot("history-moved");
+host.ResetHistoryFolder();
+
 // What the switch for LinkPearl looks like when on, with another Aetherphone, and without one.
 settings.Section = "Alerts";
 foreach (var state in new[] { LinkPearlState.On, LinkPearlState.On, LinkPearlState.Off, LinkPearlState.Unknown, LinkPearlState.Missing })
@@ -759,6 +765,11 @@ public sealed class FakeHost(Screen screen) : IChatHost
     }
 
     public void OpenHistoryFolder() { }
+    public string HistoryFolder => Settings.HistoryFolder.Length > 0 ? Settings.HistoryFolder : @"C:\Users\Rowan\AppData\Roaming\XIVLauncher\pluginConfigs\ModernChat\history";
+    public string HistoryNote { get; private set; } = "";
+    public bool HistoryMoving => false;
+    public void PickHistoryFolder() => (Settings.HistoryFolder, HistoryNote) = (@"D:\Chats\ModernChat history", "Your messages have been moved.");
+    public void ResetHistoryFolder() => (Settings.HistoryFolder, HistoryNote) = ("", "Your messages have been moved.");
 }
 
 /// <summary>Made-up people saying made-up things.</summary>

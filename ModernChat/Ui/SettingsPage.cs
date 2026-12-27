@@ -171,7 +171,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Alert me for every message here", edit.Alert, v => edit.Alert = v);
         Toggle("Count unread messages", edit.ShowUnread, v => edit.ShowUnread = v);
 
-        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Display(s, p)))} and your own." + (edit.IsShared ? " It is shared: deleting it tells the others that you left." : "") + " Change who is in it at the top of the chat.");
+        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Full(s, p)))} and your own." + (edit.IsShared ? " It is shared: deleting it tells the others that you left." : "") + " Change who is in it at the top of the chat.");
 
         var index = s.Tabs.IndexOf(edit);
         ImGui.BeginDisabled(index == 0);
@@ -413,8 +413,10 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         }
 
         ImGui.NewLine();
+        Toggle("Show full name in Settings and Menus", s.FullNamesInMenus, x => s.FullNamesInMenus = x);
         Toggle("Show the home world", s.ShowWorld, x => s.ShowWorld = x);
-        Toggle("Streamer mode", s.StreamerMode, x => s.StreamerMode = x, "Shows every name as initials, nicknames and alert pop-ups included. Names inside messages are not changed.");
+        Toggle("Streamer mode", s.StreamerMode, x => s.StreamerMode = x);
+        Help("Streamer mode shows only initials, except for names inside messages.");
     }
 
     private void AlertsSection()
@@ -482,7 +484,8 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     {
         var s = host.Settings;
         Help("Everyone you gave a color, alert, nickname or note.");
-        ImGui.SetNextItemWidth(Theme.Px(240));
+        var add = ImGui.CalcTextSize("Add").X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;
+        ImGui.SetNextItemWidth(MathF.Min(Theme.Px(240), ImGui.GetContentRegionAvail().X - add));
         ImGui.InputTextWithHint("##person", "First Last@World", ref newPerson, 60);
         ImGui.SameLine();
         var typed = PlayerId.Parse(newPerson);
@@ -500,7 +503,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         foreach (var player in list)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Names.Color(s, player, Channel.Tell)));
-            var open = ImGui.Selectable($"{Names.Display(s, player)}##{player.Key}", openPerson == player);
+            var open = ImGui.Selectable($"{Names.Full(s, player)}##{player.Key}", openPerson == player);
             ImGui.PopStyleColor();
             if (open) openPerson = openPerson == player ? null : player;
             if (openPerson != player) continue;
@@ -517,13 +520,28 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("Saved on this PC");
         Toggle("Direct messages", s.SaveHistory, x => s.SaveHistory = x, "Everything, in one text file for each person.");
         Toggle("Channels", s.SaveChannels, x => s.SaveChannels = x, "The last 500 messages of each, in one text file for each channel. Say and emotes of people you used RP mode with stay longer. They are back in your tabs when you log in.");
-        Help("The files stay on your computer and are never uploaded.");
-        if (ImGui.Button("Open the folder")) host.OpenHistoryFolder();
-        ImGui.SameLine();
+        Help("ModernChat never uploads these files.");
         if (ImGui.Button("Search")) {
             view.OpenSearch(null);
             host.ShowMain();
         }
+
+        Title("Location");
+        ImGui.PushTextWrapPos(0);
+        ImGui.TextUnformatted(host.HistoryFolder);
+        ImGui.PopTextWrapPos();
+        if (ImGui.Button("Open")) host.OpenHistoryFolder();
+        ImGui.BeginDisabled(host.HistoryMoving);
+        ImGui.SameLine();
+        if (ImGui.Button("Change location")) host.PickHistoryFolder();
+        if (s.HistoryFolder.Length > 0)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Use default")) host.ResetHistoryFolder();
+        }
+
+        ImGui.EndDisabled();
+        Help(host.HistoryMoving ? "Moving your messages..." : host.HistoryNote.Length > 0 ? host.HistoryNote : "Changing it also moves everything saved so far.");
 
         Title("Delete saved channels");
         if (deletingChannels)
@@ -558,7 +576,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             else if (ImGui.Button("Delete")) deleting = player;
 
             ImGui.SameLine();
-            ImGui.TextUnformatted(Names.Display(s, player));
+            ImGui.TextUnformatted(Names.Full(s, player));
             ImGui.PopID();
         }
     }

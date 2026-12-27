@@ -420,6 +420,26 @@ public class CoreTests
         Assert.Equal("Ari", Names.Display(s, Aria));
         s.StreamerMode = true;
         Assert.Equal("A. S.", Names.Display(s, Aria));
+        Assert.Equal("A. S.", Names.Full(s, Aria));
+    }
+
+    [Theory]
+    [InlineData(NameStyle.Full)]
+    [InlineData(NameStyle.First)]
+    [InlineData(NameStyle.Initials)]
+    public void Menus_show_the_full_name_in_every_style(NameStyle style)
+    {
+        var s = Settings();
+        (s.NameStyle, s.ShowWorld) = (style, false);
+        Assert.Equal(Aria.Name, Names.Full(s, Aria));
+        s.ShowWorld = true;
+        Assert.Equal(Aria.Key, Names.Full(s, Aria));
+        s.EditPerson(Aria, p => p.Nickname = "Ari");
+        Assert.Equal($"Ari ({Aria.Key})", Names.Full(s, Aria));
+        s.FullNamesInMenus = false;
+        Assert.Equal("Ari", Names.Full(s, Aria));
+        s.EditPerson(Aria, p => p.Nickname = "");
+        Assert.Equal(Names.Display(s, Aria), Names.Full(s, Aria));
     }
 
     [Fact]

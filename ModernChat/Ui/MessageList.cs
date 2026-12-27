@@ -440,7 +440,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             if (ImGui.Selectable("Copy message")) ImGui.SetClipboardText(line.IsWritten ? (line.Action ? Name(line, false) + " " : "") + Markdown.Split(line.Text) : line.Text);
             if ((line.With ?? line.Player) is { } player)
             {
-                if (ImGui.Selectable($"Copy {Names.Display(host.Settings, player)}'s full name")) ImGui.SetClipboardText(player.Key);
+                if (ImGui.Selectable($"Copy {Names.Full(host.Settings, player)}'s full name")) ImGui.SetClipboardText(player.Key);
                 if (ImGui.Selectable("Player options...")) card.Open(player);
             }
 

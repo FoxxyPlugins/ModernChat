@@ -12,6 +12,9 @@ public sealed record HistoryHit(PlayerId With, ChatLine Line);
 /// </summary>
 public sealed class History(string root)
 {
+    internal const string Direct = "Direct messages";
+    internal const string Groups = "Group chats";
+
     private static readonly JsonSerializerOptions Json = new()
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
@@ -20,6 +23,12 @@ public sealed class History(string root)
     };
 
     private readonly Lock gate = new();
+
+    /// <summary>Uses another folder from now on. The files are moved by <see cref="HistoryPlace"/>.</summary>
+    public void Use(string folder)
+    {
+        lock (gate) root = folder;
+    }
 
     public void Append(PlayerId me, ChatLine line)
     {
@@ -139,10 +148,10 @@ public sealed class History(string root)
     }
 
     internal static string Folder(string root, PlayerId me) => Path.Combine(root, Safe(me.Key));
-    private string Folder(PlayerId me) => Path.Combine(Folder(root, me), "Direct messages");
+    private string Folder(PlayerId me) => Path.Combine(Folder(root, me), Direct);
     private string PathFor(PlayerId me, PlayerId with) => Path.Combine(Folder(me), Safe(with.Key) + ".txt");
 
-    private string PathFor(PlayerId me, string code) => Path.Combine(Folder(root, me), "Group chats", Safe(code) + ".txt");
+    private string PathFor(PlayerId me, string code) => Path.Combine(Folder(root, me), Groups, Safe(code) + ".txt");
 
     internal static string Safe(string name) => string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '\'' or '-' or '@' ? c : '_'));
 }

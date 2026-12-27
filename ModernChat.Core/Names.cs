@@ -70,6 +70,14 @@ public static class Names
         return settings.ShowWorld && player.World.Length > 0 ? $"{name}@{player.World}" : name;
     }
 
+    /// <summary>For settings and menus: the whole name, however names look in chat. Not in streamer mode, or when that is turned off.</summary>
+    public static string Full(ChatSettings settings, PlayerId player)
+    {
+        if (settings.StreamerMode || !settings.FullNamesInMenus) return Display(settings, player);
+        var name = settings.ShowWorld && player.World.Length > 0 ? $"{player.Name}@{player.World}" : player.Name;
+        return settings.Person(player)?.Nickname is { } nickname && !string.IsNullOrWhiteSpace(nickname) ? $"{nickname} ({name})" : name;
+    }
+
     public static string Initials(PlayerId player) => string.Join(' ', player.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p => p[0] + "."));
 
     private static uint FromHsl(float hue, float s, float l)

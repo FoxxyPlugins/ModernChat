@@ -89,4 +89,13 @@ public interface IChatHost
     void DeleteHistory(PlayerId player);
     void DeleteChannels();
     void OpenHistoryFolder();
+    /// <summary>The folder with the saved messages.</summary>
+    string HistoryFolder { get; }
+    /// <summary>What there is to say about it, such as how moving it went.</summary>
+    string HistoryNote { get; }
+    bool HistoryMoving { get; }
+    /// <summary>Asks for another folder, and moves everything there.</summary>
+    void PickHistoryFolder();
+    /// <summary>Moves everything back to the plugin's own folder.</summary>
+    void ResetHistoryFolder();
 }

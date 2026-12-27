@@ -178,7 +178,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
             if (Theme.IconButton(host, "##remove", Icons.Close, "Leave out")) chosen.Remove(player);
             ImGui.PopID();
             ImGui.SameLine(0, Theme.Px(2));
-            ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Display(host.Settings, player));
+            ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Full(host.Settings, player));
         }
 
         ImGui.BeginDisabled(chosen.Count == 0);

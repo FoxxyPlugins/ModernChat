@@ -4,6 +4,7 @@ using System.Reflection;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
+using Dalamud.Interface.ImGuiFileDialog;
 using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Client.UI;
@@ -49,7 +50,13 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     private readonly List<PopoutWindow> popouts = [];
     private readonly List<AskWindow> asks = [];
     private NewsWindow? news;
-    private readonly string historyFolder;
+    private readonly string usualFolder;
+    private volatile string historyFolder;
+    private readonly FileDialogManager folders = new();
+    private volatile MovedHistory? moved;
+
+    /// <summary>What came of moving the history: the folder now in use and the old files to delete, or what went wrong.</summary>
+    private sealed record MovedHistory(string From, string To, List<string> Old, string? Error);
 
     // History is read and written in order, one job after another, away from the game's thread.
     private Task disk = Task.CompletedTask;
@@ -58,9 +65,11 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     {
         config = Plugin.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         config.EnsureDefaults();
-        historyFolder = Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "history");
+        usualFolder = Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "history");
+        historyFolder = config.HistoryFolder.Length > 0 ? config.HistoryFolder : usualFolder;
         history = new History(historyFolder);
         channels = new ChannelLog(historyFolder);
+        if (config.HistoryFolder.Length > 0) OnDisk(OpenPicked);
         Book = new ChatBook(config) { IsReading = IsReading };
         Book.Started += LoadHistory;
         shared = new SharedGroups(config);
@@ -142,6 +151,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         rpFonts.Dispose();
         Save();
         OnDisk(channels.Flush);
+        disk.Wait(TimeSpan.FromSeconds(HistoryMoving ? 30 : 2));
+        FinishMove();
         disk.Wait(TimeSpan.FromSeconds(2));
     }
 
@@ -383,6 +394,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         }
 
         windows.Draw();
+        folders.Draw();
         if (config.BehindGame) Behind.Cut(windows.Windows.OfType<ChatWindow>().Where(w => w.IsOpen && w is not (AskWindow or NewsWindow)).Select(w => w.Id).ToHashSet(), GameWindows.Read(ImGui.GetMainViewport().Pos));
         foreach (var closed in popouts.Where(p => !p.IsOpen).ToList())
         {
@@ -427,6 +439,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
 
     private void OnUpdate(Dalamud.Plugin.Services.IFramework framework)
     {
+        FinishMove();
         var player = Plugin.PlayerState;
         PlayerId? now = Plugin.ClientState.IsLoggedIn && player.IsLoaded && player.HomeWorld.ValueNullable is { } world
             ? new PlayerId(player.CharacterName, world.Name.ExtractText())
@@ -710,6 +723,100 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     {
         Directory.CreateDirectory(historyFolder);
         Util.OpenLink(historyFolder);
+    }
+
+    public string HistoryFolder => historyFolder;
+    public string HistoryNote { get; private set; } = "";
+    public bool HistoryMoving { get; private set; }
+
+    public void PickHistoryFolder() => folders.OpenFolderDialog("Where to save your messages", (picked, folder) =>
+    {
+        if (picked && folder.Length > 0) MoveHistory(folder);
+    }, Directory.Exists(historyFolder) ? historyFolder : null);
+
+    public void ResetHistoryFolder() => MoveHistory(null);
+
+    private void MoveHistory(string? picked)
+    {
+        if (HistoryMoving) return;
+        (HistoryMoving, HistoryNote) = (true, "");
+        OnDisk(() =>
+        {
+            var from = historyFolder;
+            var to = from;
+            try
+            {
+                to = picked == null ? usualFolder : HistoryPlace.In(picked);
+                if (HistoryPlace.Same(from, to)) moved = new(from, from, [], null);
+                else if (HistoryPlace.Inside(to, from)) moved = new(from, from, [], "That folder is inside the one your messages are in now. Pick another one.");
+                else if (!Directory.Exists(from) && !HistoryPlace.Same(from, usualFolder)) moved = new(from, from, [], $"Nothing was moved: {from} can't be reached now.");
+                else if (!HistoryPlace.Ready(to)) moved = new(from, from, [], $"Nothing was moved: ModernChat can't write to {to}");
+                else
+                {
+                    channels.Flush();
+                    var old = HistoryPlace.Copy(from, to);
+                    UseFolder(to);
+                    moved = new(from, to, old, null);
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.Error(e, "Could not move the message history");
+                moved = new(from, from, [], $"Nothing was moved, your messages are still where they were. {e.Message}");
+                if (!HistoryPlace.Same(historyFolder, from)) UseFolder(from);
+            }
+        });
+    }
+
+    /// <summary>The new folder is remembered before the old files are deleted, so that there is always one that is whole.</summary>
+    private void FinishMove()
+    {
+        if (moved is not { } done) return;
+        (moved, HistoryMoving) = (null, false);
+        if (done.Error != null)
+        {
+            HistoryNote = done.Error;
+            return;
+        }
+
+        // Also without a move: the picked folder can't be reached now, and the usual one is chosen for good.
+        config.HistoryFolder = HistoryPlace.Same(done.To, usualFolder) ? "" : done.To;
+        Save();
+        if (HistoryPlace.Same(done.From, done.To))
+        {
+            HistoryNote = "Your messages are saved here already.";
+            return;
+        }
+
+        HistoryNote = "Your messages have been moved.";
+        OnDisk(() =>
+        {
+            if (HistoryPlace.Clear(done.From, done.Old)) return;
+            Plugin.Log.Warning("Some old history files could not be deleted");
+            Plugin.Framework.RunOnFrameworkThread(() => HistoryNote = $"Your messages have been moved, but some old copies could not be deleted from {done.From}");
+        });
+    }
+
+    private void UseFolder(string folder)
+    {
+        historyFolder = folder;
+        history.Use(folder);
+        channels.Use(folder);
+    }
+
+    /// <summary>While the picked folder can't be reached, such as on a drive that isn't plugged in, messages go to the usual one. They join the others at the next start.</summary>
+    private void OpenPicked()
+    {
+        var picked = historyFolder;
+        if (!HistoryPlace.Ready(picked))
+        {
+            UseFolder(usualFolder);
+            Plugin.Log.Warning("The history folder can't be reached, using the usual one");
+            Plugin.Framework.RunOnFrameworkThread(() => HistoryNote = $"{picked} can't be reached. New messages are saved here until ModernChat starts with it again, and are then moved there.");
+            return;
+        }
+
+        HistoryPlace.Clear(usualFolder, HistoryPlace.Copy(usualFolder, picked));
     }
 
     public void Save() => Plugin.PluginInterface.SavePluginConfig(config);

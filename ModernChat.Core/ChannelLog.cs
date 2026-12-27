@@ -4,6 +4,7 @@ namespace ModernChat.Core;
 public sealed class ChannelLog(string root)
 {
     public const int Kept = 500;
+    internal const string Folder = "Channels";
 
     /// <summary>The most lines of a channel that stay because of who wrote them.</summary>
     private const int KeptAlways = 10000;
@@ -66,6 +67,13 @@ public sealed class ChannelLog(string root)
         changed.Add(line.Channel);
     }
 
+    /// <summary>Uses another folder from now on, with what is saved there. The files are moved by <see cref="HistoryPlace"/>, after a <see cref="Flush"/>.</summary>
+    public void Use(string folder)
+    {
+        root = folder;
+        if (me is { } who) Open(who);
+    }
+
     /// <summary>Writes the channels with something new in them.</summary>
     public void Flush()
     {
@@ -86,5 +94,5 @@ public sealed class ChannelLog(string root)
             if (File.Exists(PathFor(who, channel.Channel))) File.Delete(PathFor(who, channel.Channel));
     }
 
-    private string PathFor(PlayerId who, Channel channel) => Path.Combine(History.Folder(root, who), "Channels", History.Safe(channel.Info().Name) + ".txt");
+    private string PathFor(PlayerId who, Channel channel) => Path.Combine(History.Folder(root, who), Folder, History.Safe(channel.Info().Name) + ".txt");
 }

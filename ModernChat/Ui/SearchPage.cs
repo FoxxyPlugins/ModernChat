@@ -33,7 +33,7 @@ public sealed class SearchPage(IChatHost host, ChatView view)
 
         if (Only is { } only)
         {
-            ImGui.TextDisabled($"Only messages with {Names.Display(host.Settings, only)}.");
+            ImGui.TextDisabled($"Only messages with {Names.Full(host.Settings, only)}.");
             ImGui.SameLine();
             if (ImGui.SmallButton("Search everyone")) Only = null;
         }
@@ -54,7 +54,7 @@ public sealed class SearchPage(IChatHost host, ChatView view)
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(at, at + size, Theme.Col(ImGui.IsItemHovered() ? Theme.Raised : Theme.Surface), Theme.Px(4));
         if (ImGui.IsItemHovered()) Theme.Tip(Markdown.Split(hit.Line.Text));
-        var name = Names.Display(s, hit.With);
+        var name = Names.Full(s, hit.With);
         Theme.DrawText(draw, at + new Vector2(Theme.Px(6), 0), Theme.Px(15), Theme.Col(Names.Color(s, hit.With, Channel.Tell)), name);
         var when = hit.Line.Time.LocalDateTime.ToString(s.Clock24 ? "d MMM yyyy HH:mm" : "d MMM yyyy h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
         Theme.DrawText(draw, at + new Vector2(size.X - Theme.TextWidth(when, Theme.Px(13)) - Theme.Px(6), Theme.Px(2)), Theme.Px(13), Theme.Col(Theme.Faint), when);

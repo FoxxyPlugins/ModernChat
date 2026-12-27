@@ -1,5 +1,7 @@
 <h1><img src="images/icon.png" width="48" height="48" align="center" alt=""> ModernChat</h1>
 
+Help, bugs and ideas: [join the FoxxyMods Discord](https://discord.gg/xQrtDr2V7z)
+
 ## Install
 
 1. In the game, type `/xlsettings` and open the **Experimental** tab.

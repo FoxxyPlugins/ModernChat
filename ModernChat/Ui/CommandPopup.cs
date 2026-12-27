@@ -98,7 +98,7 @@ public sealed class CommandPopup(IChatHost host)
         var (from, to) = Menus.Screen(min);
         var (row, text, small, pad) = (Theme.Px(19), Theme.Px(14), Theme.Px(12), Theme.Px(3));
         var width = MathF.Min(Math.Clamp(max.X - min.X, Theme.Px(300), Theme.Px(460)), to.X - from.X);
-        var notes = rows.Count == 0 ? Wrap(found!.Note, width - Theme.Px(14), small) : [];
+        var notes = rows.Count == 0 ? Theme.Wrap(found!.Note, width - Theme.Px(14), small) : [];
         var count = Math.Max(rows.Count, notes.Count);
         // Above the line, or below it where there is more room.
         var gap = Theme.Px(3);
@@ -188,28 +188,5 @@ public sealed class CommandPopup(IChatHost host)
         ImGui.End();
         if (tip != null) Theme.Tip(tip);
         return picked;
-    }
-
-    private static List<string> Wrap(string text, float width, float size)
-    {
-        var lines = new List<string>();
-        foreach (var part in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var now = "";
-            foreach (var word in part.Split(' '))
-            {
-                var longer = now.Length == 0 ? word : now + " " + word;
-                if (now.Length > 0 && Theme.TextWidth(longer, size) > width)
-                {
-                    lines.Add(now);
-                    now = word;
-                }
-                else now = longer;
-            }
-
-            lines.Add(Theme.Fit(now, width, size));
-        }
-
-        return lines;
     }
 }

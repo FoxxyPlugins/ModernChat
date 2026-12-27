@@ -18,8 +18,10 @@ public static class NewsPanel
         var text = ImGui.GetFontSize();
         var title = MathF.Round(text * 1.35f);
         var (pad, inside, row, dot) = (Theme.Px(18), Theme.Px(14), MathF.Round(text * 1.5f), Theme.Px(14));
-        var width = MathF.Max(Theme.Px(270), News.Lines.Max(l => ImGui.CalcTextSize(l).X) + dot + inside * 2);
-        width = MathF.Max(width, ImGui.CalcTextSize(News.Help).X);
+        var width = MathF.Max(Theme.Px(270), ImGui.CalcTextSize(News.Help).X);
+        // A line under another of the same news stands closer to it.
+        var tight = MathF.Round(text * 1.2f);
+        var lines = News.Lines.Select(l => Theme.Wrap(l, width - dot - inside * 2, text)).ToList();
         var left = start.X + pad;
         var y = start.Y + Theme.Px(18);
 
@@ -35,15 +37,19 @@ public static class NewsPanel
         Theme.DrawText(draw, new Vector2(left + (width - Theme.TextWidth("ModernChat", title)) / 2, y), title, Theme.Col(Theme.Text), "ModernChat");
         y += title + Theme.Px(14);
 
-        var card = inside * 2 + row * (News.Lines.Count + 1) - (row - text);
+        var card = inside * 2 + text + lines.Sum(l => row + tight * (l.Count - 1));
         draw.AddRectFilled(new Vector2(left, y), new Vector2(left + width, y + card), Theme.Col(Theme.Surface), Theme.Px(6));
         var line = y + inside;
-        Theme.DrawText(draw, new Vector2(left + inside, line), text, Theme.Col(Theme.Muted), "Updates");
-        foreach (var news in News.Lines)
+        Theme.DrawText(draw, new Vector2(left + inside, line), text, Theme.Col(Theme.Muted), News.Heading);
+        foreach (var news in lines)
         {
             line += row;
             draw.AddCircleFilled(new Vector2(left + inside + Theme.Px(3), line + text * 0.56f), Theme.Px(2.5f), Theme.Col(Theme.Accent), 16);
-            Theme.DrawText(draw, new Vector2(left + inside + dot, line), text, Theme.Col(Theme.Text), news);
+            for (var i = 0; i < news.Count; i++)
+            {
+                if (i > 0) line += tight;
+                Theme.DrawText(draw, new Vector2(left + inside + dot, line), text, Theme.Col(Theme.Text), news[i]);
+            }
         }
 
         y += card + Theme.Px(14);

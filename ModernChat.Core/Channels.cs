@@ -28,6 +28,24 @@ public static class Channels
     /// <summary>Channels a message can be sent to from a combined tab. Tells go to a person instead.</summary>
     public static IEnumerable<ChannelInfo> Sendable => All.Where(c => c.Command != null);
 
+    /// <summary>A linkshell's number and what it is called, or the usual name of any other channel.</summary>
+    /// <param name="named">What the game calls it, or nothing.</param>
+    public static string ShellName(ChannelInfo channel, Func<Channel, string> named) => channel.Group switch
+    {
+        ChannelGroup.Linkshells when named(channel.Channel) is { Length: > 0 } name => $"{channel.Channel - Channel.Linkshell1 + 1}  {name}",
+        ChannelGroup.CrossLinkshells when named(channel.Channel) is { Length: > 0 } name => $"{channel.Channel - Channel.CrossLinkshell1 + 1}  {name}",
+        _ => channel.Name,
+    };
+
+    /// <summary>The linkshells to pick from: those someone is in. All of them when none has a name, because then the names could not be read.</summary>
+    /// <param name="now">The one in use, which always stays.</param>
+    public static List<(Channel Channel, string Name)> Shells(IEnumerable<ChannelInfo> all, Func<Channel, string> named, Channel now)
+    {
+        var shells = all.ToList();
+        var some = shells.Any(c => named(c.Channel).Length > 0);
+        return shells.Where(c => !some || c.Channel == now || named(c.Channel).Length > 0).Select(c => (c.Channel, ShellName(c, named))).ToList();
+    }
+
     /// <summary>The channel a bare command such as "/p" switches to, or null for any other text.</summary>
     public static Channel? FromCommand(string text)
     {

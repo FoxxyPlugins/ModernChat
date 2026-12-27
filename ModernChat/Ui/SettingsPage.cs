@@ -335,6 +335,9 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             + host.MarkKept switch { true => "\nThe game kept it in your last message.", false => "\nThe game took it out of your last message. Right-click a name and use Check for ModernChat instead.", null => "" });
         Toggle("Full formatting in party and other shared channels", s.FormatInGroups, x => s.FormatInGroups = x, "For groups where everyone has ModernChat. Say, yell and shout always stay plain.");
 
+        Title("Commands");
+        Toggle("Suggest plugin commands after a /", s.SuggestCommands, x => s.SuggestCommands = x, "Tab or a click fills one in. Nothing runs until you send it.");
+
         Title("Spelling");
         Toggle("Underline misspelled words", s.SpellCheck, x => s.SpellCheck = x, "English only. Right-click an underlined word for better ones, or to add it to your dictionary. Checked on your PC, nothing is sent anywhere.");
         if (s.Words.Count == 0) return;

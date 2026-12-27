@@ -238,6 +238,8 @@ public class ChatSettings
     /// <summary>Stay in the box after sending, instead of giving the keyboard back to the game.</summary>
     public bool KeepTyping { get; set; }
     public bool SpellCheck { get; set; } = true;
+    /// <summary>Shows plugin commands to pick from after a slash.</summary>
+    public bool SuggestCommands { get; set; } = true;
     /// <summary>Words someone added to their own dictionary.</summary>
     public List<string> Words { get; set; } = [];
 

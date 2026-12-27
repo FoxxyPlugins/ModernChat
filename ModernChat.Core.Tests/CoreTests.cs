@@ -251,7 +251,8 @@ public class CoreTests
         Assert.Equal(["/r hi  you two"], s.Lines("/p ", "/r " + text));
         Assert.Equal(["/party hi you two"], s.Lines(Outgoing.Prefix(Channel.Party), text));
         s.FormatInGroups = true;
-        Assert.Equal(["/party **hi** // you two"], s.Lines(Outgoing.Prefix(Channel.Party), text));
+        Assert.Equal(["/freecompany **hi** // you two"], s.Lines(Outgoing.Prefix(Channel.FreeCompany), text));
+        Assert.Equal(["/party hi you two"], s.Lines(Outgoing.Prefix(Channel.Party), text));
         Assert.Equal(["/say hi you two"], s.Lines(Outgoing.Prefix(Channel.Say), text));
         s.EditPerson(Aria, p => p.Format = FormatRule.Never);
         Assert.Equal(["/tell Aria Starling@Cactuar hi  you two"], s.Lines(Outgoing.Prefix(Aria), text));
@@ -266,9 +267,45 @@ public class CoreTests
         }
 
         // A quote is only recognized word for word, so it is not made plain a second time.
-        s.SendMark = false;
+        s.FindOthers = false;
         var reaction = Reactions.Write("tada", "\"_a_\" ***", false);
         Assert.Equal([Outgoing.Prefix(Aria) + reaction], s.Lines(Outgoing.Prefix(Aria), reaction));
+    }
+
+    [Fact]
+    public void Party_chat_keeps_its_formatting_only_while_everyone_there_has_ModernChat()
+    {
+        var s = Settings();
+        bool Party(params PlayerId[]? people)
+        {
+            s.SetParty(people);
+            return s.Formats(Outgoing.Prefix(Channel.Party)) && s.Formats("/p ");
+        }
+
+        s.SetListed(Aria, true);
+        Assert.True(Party(Aria));
+        Assert.False(Party(Aria, Nell));
+        Assert.False(Party());
+        Assert.False(Party(null));
+        s.EditPerson(Nell, p => p.Format = FormatRule.Always);
+        Assert.True(s.HasModernChat(Nell));
+        Assert.True(Party(Aria, Nell));
+        s.EditPerson(Aria, p => p.Format = FormatRule.Never);
+        Assert.False(Party(Aria, Nell));
+        s.EditPerson(Aria, p => p.Format = FormatRule.Automatic);
+        // Without looking anyone up, only those set by hand count.
+        s.FindOthers = false;
+        Assert.False(Party(Aria, Nell));
+        Assert.True(Party(Nell));
+    }
+
+    [Fact]
+    public void The_mark_is_sent_for_older_versions_unless_finding_others_is_off()
+    {
+        var s = Settings();
+        Assert.Equal(["/tell Aria Starling@Cactuar hi  there"], s.Lines(Outgoing.Prefix(Aria), "hi there"));
+        s.FindOthers = false;
+        Assert.Equal(["/tell Aria Starling@Cactuar hi there"], s.Lines(Outgoing.Prefix(Aria), "hi there"));
     }
 
     [Fact]
@@ -632,7 +669,7 @@ public class CoreTests
     public void Tell_to_a_group_is_one_message_with_a_copy_each()
     {
         var s = Settings();
-        s.SendMark = false;
+        s.FindOthers = false;
         s.EditPerson(Aria, p => p.Format = FormatRule.Always);
         var group = s.NewGroup([Aria, Nell]);
         var book = new ChatBook(s);

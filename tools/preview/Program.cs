@@ -697,7 +697,6 @@ public sealed class FakeHost(Screen screen) : IChatHost
 
     public void LookUp(PlayerId player) { }
     public bool FontFailed => screen.Fonts.Failed;
-    public bool? ServerReached => false;
     public void OpenLink(Run link) => Console.WriteLine("  link: " + link.Data);
     public string Describe(Run link) => "Grade 8 Tincture of Mind\nClick to search your bags";
     public void Invite(PlayerId player) { }
@@ -753,7 +752,6 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public void SearchHistory(string text, PlayerId? only, Action<List<HistoryHit>> done) { }
     public void DeleteHistory(PlayerId player) { }
     public void DeleteChannels() { }
-    public bool? MarkKept => true;
     public FriendList Friends { get; } = MakeFriends();
 
     private static FriendList MakeFriends()

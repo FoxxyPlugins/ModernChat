@@ -194,7 +194,7 @@ public sealed class Composer
             var plain = formatted.Zip(copies).Where(c => c.First.Line != c.Second.Line).Select(c => c.First.To).Distinct().Count();
             if (plain > 0) notes.Add(plain == members!.Count ? "sends as plain text" : $"plain text for {plain} of {members.Count}");
         }
-        else if (ready && !lines.SequenceEqual(Outgoing.Lines(prefix, written, mark: host.Settings.SendMark ? host.Settings.Mark : null))) notes.Add("sends as plain text");
+        else if (ready && !lines.SequenceEqual(Outgoing.Lines(prefix, written, mark: host.Settings.SentMark()))) notes.Add("sends as plain text");
         if (lines.Count > 1) notes.Add(copies != null ? $"sends {members!.Count} people {lines.Count} messages each" : $"sends as {lines.Count} messages");
         else if (ready && lines.Count == 0) notes.Add(relayed ? "too long" : "too long for a command");
         else if (ready && Outgoing.Bytes(lines[0]) is > 400 and var bytes) notes.Add($"{Outgoing.LineLimit - bytes} left");

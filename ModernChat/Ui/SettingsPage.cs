@@ -67,16 +67,30 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
 
     private void Toggle(string label, bool value, Action<bool> set, string? help = null)
     {
-        if (ImGui.Checkbox(label, ref value))
+        var beside = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X;
+        var wraps = beside + ImGui.CalcTextSize(label).X > ImGui.GetContentRegionAvail().X;
+        var clicked = ImGui.Checkbox(wraps ? $"##{label}" : label, ref value);
+        if (wraps)
+        {
+            // A checkbox's own label would be cut off.
+            ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+            ImGui.AlignTextToFramePadding();
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextUnformatted(label);
+            ImGui.PopTextWrapPos();
+            if (ImGui.IsItemClicked()) (clicked, value) = (true, !value);
+        }
+
+        if (clicked)
         {
             set(value);
             host.Save();
         }
 
         if (help == null) return;
-        ImGui.Indent(ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X);
+        ImGui.Indent(beside);
         Help(help);
-        ImGui.Unindent(ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X);
+        ImGui.Unindent(beside);
     }
 
     private static void Help(string text)
@@ -100,14 +114,14 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     {
         var s = host.Settings;
         Title("The game's chat window");
-        Toggle("Use ModernChat instead of it", s.ReplaceGameChat, x => s.ReplaceGameChat = x,
-            "The game's chat stays hidden, also when you close ModernChat. / moves to the chat line here and starts a command. Enter moves there too, but not while a window or prompt of the game has the keyboard. Both open ModernChat again when it is closed. Turn this off to have the game's chat back.");
-        Toggle("Stay up in cutscenes and group pose", s.ShowInCutscenes, x => s.ShowInCutscenes = x);
+        Toggle("Disable In-Game Chat", s.ReplaceGameChat, x => s.ReplaceGameChat = x,
+            "The game's chat stays hidden, also when you close ModernChat. Turn this off to have the game's chat back.");
+        Toggle("Stay Open in Cutscenes and GPose", s.ShowInCutscenes, x => s.ShowInCutscenes = x);
         Title("Typing");
         Toggle("Keep typing after sending", s.KeepTyping, x => s.KeepTyping = x, "Otherwise the keyboard goes back to your character. Enter in an empty box does the same.");
         Title("Window");
         Toggle("Stay behind the game's windows", s.BehindGame, x => s.BehindGame = x, "The game's windows and menus cover the chat where they overlap.");
-        Toggle("Lock its place and size", s.LockWindow, x => s.LockWindow = x);
+        Toggle("Lock Main Window current Place and Size", s.LockWindow, x => s.LockWindow = x);
     }
 
     private void Tabs()
@@ -171,7 +185,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Alert me for every message here", edit.Alert, v => edit.Alert = v);
         Toggle("Count unread messages", edit.ShowUnread, v => edit.ShowUnread = v);
 
-        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Full(s, p)))} and your own." + (edit.IsShared ? " It is shared: deleting it tells the others that you left." : "") + " Change who is in it at the top of the chat.");
+        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Full(s, p)))} and your own." + (edit.IsShared ? " It is shared: deleting it tells the others that you left." : ""));
 
         var index = s.Tabs.IndexOf(edit);
         ImGui.BeginDisabled(index == 0);
@@ -188,7 +202,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         DeleteTip();
 
         ImGui.Dummy(new Vector2(0, Theme.Px(2)));
-        Help("Click a color to change that channel's text, in every tab. Right-click it to go back to the game's color.");
+        Help("Click a color to change that channel's text, in every tab.\nRight-click the color to go back to the game's default color.");
         foreach (var (group, title) in ((ChannelGroup, string)[])[(ChannelGroup.Chat, "Chat"), (ChannelGroup.Linkshells, "Linkshells"), (ChannelGroup.CrossLinkshells, "Cross-world linkshells"), (ChannelGroup.Game, "From the game")])
         {
             Title(title);
@@ -345,28 +359,24 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
 
         if (host.FontFailed) Help("This font could not be shown, so the text is in Inter.");
         FontSize("Font size", s.FontSize, x => s.FontSize = x);
-        FontSize("Font size in RP mode", s.RpFontSize, x => s.RpFontSize = x);
+        FontSize("Font size in RP-Mode", s.RpFontSize, x => s.RpFontSize = x);
 
         Title("Messages");
         Toggle("Show the time", s.ShowTimestamps, x => s.ShowTimestamps = x);
         Toggle("24-hour clock", s.Clock24, x => s.Clock24 = x);
         Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
-        Toggle("Show Markdown", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
-        Toggle("Show messages that are only emoji larger", s.BigEmoji, x => s.BigEmoji = x);
+        Toggle("Show Markdown (works on your side for all players)", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
+        Toggle("Show messages that contain only an Emoji larger", s.BigEmoji, x => s.BigEmoji = x);
     }
 
     private void Sending()
     {
         var s = host.Settings;
         Title("People without ModernChat");
-        Help("They get plain text: no Markdown, no line breaks, and only emoji the game can show. Direct messages switch to full formatting for people who have ModernChat.");
+        Help("They get plain text: no Markdown, no line breaks, and only emoji that the game can show.");
         Toggle("Find other ModernChat users automatically", s.FindOthers, x => s.FindOthers = x,
-            "A small server keeps only whether a character has ModernChat, under a scrambled ID instead of the name. When you open a direct message or a group chat, it is asked about the people in it. Turn this off and your characters are taken out, and nobody is looked up any more. Shared group chats go through the server either way, see About."
-            + (s.FindOthers && host.ServerReached == false ? "\nIt can't be reached right now, so people are recognized once they write to you." : ""));
-        Toggle("Let other ModernChat users recognize me", s.SendMark, x => s.SendMark = x,
-            "Makes one gap between two words in your direct messages a little wider, which works without the server. Without it, others go back to plain text once you write to them."
-            + host.MarkKept switch { true => "\nThe game kept it in your last message.", false => "\nThe game took it out of your last message." + (s.FindOthers ? " Others still find you through the server." : ""), null => "" });
-        Toggle("Full formatting in party and other shared channels", s.FormatInGroups, x => s.FormatInGroups = x, "For groups where everyone has ModernChat. Say, yell and shout always stay plain.");
+            "ModernChat checks whether a character has it, under a scrambled ID instead of the name. When you open a DM or GroupChat, or are in a party, the server is asked about the people in it. Turn this off and your characters are taken out, and nobody is looked up any more. Shared group chats go through the server either way.");
+        Toggle("Full formatting in other shared channels", s.FormatInGroups, x => s.FormatInGroups = x, "For groups where everyone has ModernChat. Party chat does this by itself. Say, yell and shout always stay plain.");
 
         Title("Commands");
         Toggle("Suggest plugin commands after a /", s.SuggestCommands, x => s.SuggestCommands = x, "Tab or a click fills one in. Nothing runs until you send it.");
@@ -403,7 +413,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         }
 
         if (ImGui.RadioButton("The channel's color", s.NameColors == NameColorMode.Channel)) Set(() => s.NameColors = NameColorMode.Channel);
-        Help("Click anyone's name in chat to pick a color just for them. That one always wins.");
+        Help("Click anyone's name in chat to pick a color just for them to override these settings.");
 
         Title("How names look");
         foreach (var (style, label) in ((NameStyle, string)[])[(NameStyle.Full, "Full name"), (NameStyle.First, "First name"), (NameStyle.Initials, "Initials")])
@@ -424,7 +434,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         var s = host.Settings;
         Title("Alert me about");
         Toggle("Every direct message", s.AlertOnDirectMessages, x => s.AlertOnDirectMessages = x);
-        Help("For certain people only: turn this off, then click their name and choose \"Always alert me\". Tabs have their own bell too.");
+        Help("For certain people only: turn this off, then click their name and choose \"Always alert me\".");
         ImGui.TextUnformatted("Words, such as your name");
         ImGui.SetNextItemWidth(Theme.Px(220));
         var add = ImGui.InputTextWithHint("##keyword", "Add a word", ref newKeyword, 40, ImGuiInputTextFlags.EnterReturnsTrue);
@@ -474,16 +484,18 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         }
 
         var off = state == LinkPearlState.Off;
-        if (ImGui.Button(off ? "Turn LinkPearl back on" : "Turn off LinkPearl")) host.TurnOffLinkPearl(!off);
+        if (ImGui.Button(off ? "Turn LinkPearl On" : "Turn off LinkPearl")) host.TurnOffLinkPearl(!off);
         Help(off
             ? "LinkPearl is off. Turning it back on brings back the settings you had."
-            : "Stops its notifications, sounds, pop-ups, unread number, hotkey and right-click entry, and it can't hide messages from ModernChat. The rest of the phone stays as it is, and you can turn it back on here.");
+            : "Stops the notifications, sounds, pop-ups, unread number, hotkey and right-click entry. The rest of your Aetherphone stays as is. Click Turn On to re-enable.");
     }
 
     private void People()
     {
         var s = host.Settings;
-        Help("Everyone you gave a color, alert, nickname or note.");
+        Help("This list contains Everyone you have given: a Color, Alert, Nickname or Note.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(6)));
+        ImGui.TextUnformatted("Manually Add Person to List:");
         var add = ImGui.CalcTextSize("Add").X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;
         ImGui.SetNextItemWidth(MathF.Min(Theme.Px(240), ImGui.GetContentRegionAvail().X - add));
         ImGui.InputTextWithHint("##person", "First Last@World", ref newPerson, 60);
@@ -517,14 +529,17 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     private void HistorySection()
     {
         var s = host.Settings;
-        Title("Saved on this PC");
-        Toggle("Direct messages", s.SaveHistory, x => s.SaveHistory = x, "Everything, in one text file for each person.");
-        Toggle("Channels", s.SaveChannels, x => s.SaveChannels = x, "The last 500 messages of each, in one text file for each channel. Say and emotes of people you used RP mode with stay longer. They are back in your tabs when you log in.");
-        Help("ModernChat never uploads these files.");
-        if (ImGui.Button("Search")) {
+        ImGui.Dummy(new Vector2(0, Theme.Px(4)));
+        if (ImGui.Button("Search"))
+        {
             view.OpenSearch(null);
             host.ShowMain();
         }
+
+        Help("Opens the Chat's Search Feature.");
+        Title("Saved on this PC");
+        Toggle("Direct messages", s.SaveHistory, x => s.SaveHistory = x, "One plain text file for each person.");
+        Toggle("Channels", s.SaveChannels, x => s.SaveChannels = x, "The last 500 messages of each, in one text file for each channel. Messages from your RP partners are kept longer up to 10,000 lines of the general chat logs. (This is to help keep those RP chats complete as they aren't copied, just filtered.)");
 
         Title("Location");
         ImGui.PushTextWrapPos(0);
@@ -586,13 +601,17 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("ModernChat");
         ImGui.TextUnformatted($"Version {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}, by Robbie");
         Title("Your data");
+        Help("Chat logs and data are never loaded or read by anything except ModernChat on your own PC. Nobody from the development team would ever ask to see them for any reason.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("Everything except shared group chats is ordinary game chat: the FFXIV client sends and receives it, and ModernChat sends it nowhere else.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("Messages in a shared group chat go through the ModernChat server. They are encrypted on your PC, and only the people in that chat can read them. The server deletes each message as soon as everyone has it. When someone is offline, it keeps the message for them for up to 7 days, and then deletes it.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("Invites to a group chat are game tells, and people in it who didn't join get your messages as game tells.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
-        Help("The server also keeps: for each shared group chat, its name and members, encrypted, and which of the unnamed members joined, until everyone left or nobody used it for 90 days. And for each character with ModernChat, a scrambled code without the name, for 30 days after they last played. That one can be turned off in Sending.");
+        Help("The server also keeps: for each shared group chat, its name and members, encrypted, and which of the unnamed members joined, until everyone left or nobody used it for 90 days. And for each character with ModernChat, a scrambled code without the name, for 30 days after they last played.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
+        Help("To know who has ModernChat, the server is asked about the people in your direct messages, group chats and party, also by scrambled codes. It keeps no record of who asked about whom. You can turn this off in Sending.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("It runs at Cloudflare, which sees IP addresses as every website does. Cloudflare can keep backup copies of what was stored for up to 30 days, encrypted in the same way. What was said is saved on your own PC only, if that is on in the settings.");
         Title("Made with");

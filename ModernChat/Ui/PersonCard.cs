@@ -146,7 +146,7 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
         }
 
         Row("Sends");
-        var formats = new[] { s.HasModernChat(player) ? "Formatted (automatic)" : "Plain text (automatic)", "Always formatted", "Always plain text" };
+        var formats = new[] { s.HasModernChat(player) ? "Formatted (automatic)" : "Plain text (automatic)", "ModernChat Enabled", "Always plain text" };
         if (ImGui.BeginCombo("##format", formats[(int)person.Format]))
         {
             for (var i = 0; i < formats.Length; i++)

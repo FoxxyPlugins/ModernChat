@@ -115,7 +115,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     public ChatBook Book { get; }
     public PlayerId? Me { get; private set; }
     public FriendList Friends { get; } = new();
-    public bool? MarkKept { get; private set; }
     public Speller Speller { get; }
     public CommandHelp Commands => field ??= new CommandHelp(new PluginCommands(() => Friends.Friends, () => Me));
     public string ShellName(Channel channel) => Linkshells.Name(channel);
@@ -482,6 +481,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             if (!Loading) sender.Update();
             foreach (var lost in tells.Check(DateTime.UtcNow)) Failed(lost);
             friends.Update();
+            if (DateTime.UtcNow > nextParty) ReadParty();
             if (DateTime.UtcNow > nextColors)
             {
                 // Now and then, so that a change in the game's own settings shows up here too.
@@ -604,17 +604,29 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     }
 
     /// <summary>The game shows an own message the way it went out. A mark that is missing there is given up for the next kind.</summary>
+    private bool? markKept;
+
     private void CheckMark(bool kept)
     {
-        if (MarkKept != kept || !kept) Plugin.Log.Information("The {Mark} mark in direct messages is {State}", config.Mark, kept ? "kept" : "taken out by the game");
-        MarkKept = kept;
+        if (markKept != kept || !kept) Plugin.Log.Information("The {Mark} mark in direct messages is {State}", config.Mark, kept ? "kept" : "taken out by the game");
+        markKept = kept;
         if (kept || config.Mark == Enum.GetValues<MarkKind>()[^1]) return;
         config.Mark++;
         Save();
     }
 
+    private DateTime nextParty;
+
+    /// <summary>Party chat keeps its formatting while everyone in the party has ModernChat, so they are looked up.</summary>
+    private void ReadParty()
+    {
+        nextParty = DateTime.UtcNow + TimeSpan.FromSeconds(0.5);
+        var party = Party.Read(Me);
+        config.SetParty(party);
+        foreach (var player in party ?? []) LookUp(player);
+    }
+
     public bool FontFailed => fonts.Failed;
-    public bool? ServerReached => presence.Reached;
 
     public void LookUp(PlayerId player)
     {
@@ -820,7 +832,12 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     }
 
     public void Save() => Plugin.PluginInterface.SavePluginConfig(config);
-    public void Send(string prefix, string text) => sender.Send(config.Lines(prefix, text));
+    public void Send(string prefix, string text)
+    {
+        // Someone may have joined a moment ago.
+        ReadParty();
+        sender.Send(config.Lines(prefix, text));
+    }
 
     public void SendAll(TabSettings group, string text)
     {

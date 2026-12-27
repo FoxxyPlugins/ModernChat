@@ -28,12 +28,6 @@ public interface IChatHost
     /// <summary>What a linkshell is called. Empty when there is none in that place, or when it isn't known.</summary>
     string ShellName(Channel channel);
 
-    /// <summary>Whether the last own direct message still had the hidden mark when the game showed it. Null before the first one.</summary>
-    bool? MarkKept { get; }
-
-    /// <summary>Whether the server that knows who has ModernChat answered last time. Null before it was asked.</summary>
-    bool? ServerReached { get; }
-
     /// <summary>The chosen font could not be used, so the text is in Inter.</summary>
     bool FontFailed { get; }
 

@@ -155,8 +155,6 @@ public class ChatSettings
 
     /// <summary>People whose last direct message came with ModernChat's mark.</summary>
     public HashSet<string> HaveModernChat { get; set; } = [];
-    /// <summary>Put the mark on direct messages, so that others with ModernChat know.</summary>
-    public bool SendMark { get; set; } = true;
     /// <summary>The mark in use: the first one the game is known to keep.</summary>
     public MarkKind Mark { get; set; }
     /// <summary>People who agreed to it before 0.55.0, when that took a question and an answer. Unlike the mark this stays.</summary>
@@ -169,7 +167,7 @@ public class ChatSettings
     public string PresenceKey { get; set; } = "";
     /// <summary>Shared group chats that were left without the server knowing yet.</summary>
     public List<LeftGroup> LeftGroups { get; set; } = [];
-    /// <summary>Send formatting to party, Free Company and other shared channels too, where not everyone may have ModernChat.</summary>
+    /// <summary>Send formatting to Free Company, linkshells and other shared channels too, where not everyone may have ModernChat.</summary>
     public bool FormatInGroups { get; set; }
 
     public bool AlertOnDirectMessages { get; set; } = true;
@@ -341,7 +339,13 @@ public class ChatSettings
     }
 
     /// <summary>The lines a text goes out as, with formatting only for those who can see it.</summary>
-    public List<string> Lines(string prefix, string text) => Outgoing.Lines(prefix, text, Formats, SendMark ? Mark : null);
+    public List<string> Lines(string prefix, string text) => Outgoing.Lines(prefix, text, Formats, SentMark());
+
+    /// <summary>
+    /// What direct messages are marked with. Up to 0.57.0 one without it counted as written without ModernChat, whatever the server
+    /// said, so it is still sent for those versions.
+    /// </summary>
+    public MarkKind? SentMark() => FindOthers ? Mark : null;
 
     private string character = "";
 
@@ -354,32 +358,39 @@ public class ChatSettings
     /// <summary>The direct messages a message to a group chat goes out as. Those who joined a shared one get it through the server instead.</summary>
     /// <param name="full">Pretend that everyone can see formatting.</param>
     public List<(PlayerId To, string Line)> Copies(TabSettings group, string text, bool full = false) => Outgoing.Copies(group.Members().Where(p => !(group.IsShared && group.Joined.Contains(p.Key))).ToList(), text,
-        p => full || Formats(p), SendMark ? Mark : null);
+        p => full || Formats(p), SentMark());
 
     /// <summary>The same for a direct message to several people.</summary>
-    public List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text) => Outgoing.Copies(people, text, Formats, SendMark ? Mark : null);
+    public List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text) => Outgoing.Copies(people, text, Formats, SentMark());
 
     /// <summary>Whether what is sent with this prefix keeps its formatting.</summary>
     public bool Formats(string prefix)
     {
-        if (Outgoing.Recipient(prefix) is { } player) return Person(player)?.Format switch
-        {
-            FormatRule.Always => true,
-            FormatRule.Never => false,
-            _ => HasModernChat(player),
-        };
+        if (Outgoing.Recipient(prefix) is { } player) return Formats(player);
         return Channels.FromCommand(prefix.Trim()) switch
         {
             Channel.Echo => true,
             // Strangers read these.
             null or Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork => false,
+            Channel.Party => party is { Count: > 0 } && party.All(Formats),
             _ => FormatInGroups,
         };
     }
 
+    private bool Formats(PlayerId player) => Person(player)?.Format switch
+    {
+        FormatRule.Always => true,
+        FormatRule.Never => false,
+        _ => HasModernChat(player),
+    };
+
+    private IReadOnlyCollection<PlayerId>? party;
+
+    /// <summary>Everyone else in the party, or null when that isn't known.</summary>
+    public void SetParty(IReadOnlyCollection<PlayerId>? members) => party = members;
+
     // Only until the game closes: the server knows it better than an old settings file.
     private readonly HashSet<PlayerId> found = [];
-    private readonly HashSet<PlayerId> unmarked = [];
 
     /// <summary>What the server said about someone.</summary>
     public void SetListed(PlayerId player, bool has)
@@ -390,20 +401,16 @@ public class ChatSettings
 
     public void Unlist() => found.Clear();
 
-    /// <summary>
-    /// The server says they have ModernChat, and their last direct message doesn't say otherwise. It can, when they play
-    /// somewhere without plugins today, or when someone else made the entry for them.
-    /// </summary>
-    public bool IsListed(PlayerId player) => FindOthers && found.Contains(player) && !unmarked.Contains(player);
+    /// <summary>The server says they have ModernChat.</summary>
+    public bool IsListed(PlayerId player) => FindOthers && found.Contains(player);
 
-    public bool HasModernChat(PlayerId player) => Confirmed.Contains(player.Key) || HaveModernChat.Contains(player.Key) || IsListed(player);
+    /// <summary>Known by the server, by their messages, or set by hand to "ModernChat Enabled".</summary>
+    public bool HasModernChat(PlayerId player) => Person(player)?.Format == FormatRule.Always || Confirmed.Contains(player.Key) || HaveModernChat.Contains(player.Key) || IsListed(player);
 
     /// <summary>Learns from a direct message whether its writer has ModernChat. True when that is news.</summary>
     public bool Learn(ChatLine line)
     {
         if (line is not { Channel: Channel.Tell, Own: false, With: { } player }) return false;
-        if (line.Marked == false) unmarked.Add(player);
-        else if (line.Marked == true) unmarked.Remove(player);
         return line.Marked switch
         {
             true => HaveModernChat.Add(player.Key),

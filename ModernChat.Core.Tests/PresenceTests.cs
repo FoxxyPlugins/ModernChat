@@ -120,14 +120,17 @@ public class PresenceTests
     }
 
     [Fact]
-    public void A_message_written_without_ModernChat_wins_over_the_server()
+    public void A_message_without_the_mark_does_not_change_what_the_server_says()
     {
         var s = new ChatSettings();
         s.SetListed(Aria, true);
         ChatLine Line(bool? marked) => new() { Channel = Channel.Tell, Player = Aria, With = Aria, Marked = marked, Runs = [new("hello there")] };
         s.Learn(Line(null));
         Assert.True(s.HasModernChat(Aria));
+        s.Learn(Line(true));
         s.Learn(Line(false));
+        Assert.True(s.HasModernChat(Aria));
+        s.SetListed(Aria, false);
         Assert.False(s.HasModernChat(Aria));
         s.Learn(Line(true));
         Assert.True(s.HasModernChat(Aria));

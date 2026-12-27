@@ -19,6 +19,7 @@ public static class NewsPanel
         var title = MathF.Round(text * 1.35f);
         var (pad, inside, row, dot) = (Theme.Px(18), Theme.Px(14), MathF.Round(text * 1.5f), Theme.Px(14));
         var width = MathF.Max(Theme.Px(270), News.Lines.Max(l => ImGui.CalcTextSize(l).X) + dot + inside * 2);
+        width = MathF.Max(width, ImGui.CalcTextSize(News.Help).X);
         var left = start.X + pad;
         var y = start.Y + Theme.Px(18);
 
@@ -46,6 +47,8 @@ public static class NewsPanel
         }
 
         y += card + Theme.Px(14);
+        Theme.DrawText(draw, new Vector2(left + (width - ImGui.CalcTextSize(News.Help).X) / 2, y), text, Theme.Col(Theme.Muted), News.Help);
+        y += text + Theme.Px(10);
         var gap = Theme.Px(8);
         var button = new Vector2(MathF.Floor((width - gap) / 2), Theme.Px(30));
         ImGui.SetCursorScreenPos(new Vector2(left, y));

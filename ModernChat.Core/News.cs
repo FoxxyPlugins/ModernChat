@@ -4,7 +4,7 @@ namespace ModernChat.Core;
 public static class News
 {
     /// <summary>Goes up only when there is something new to tell, not with every version.</summary>
-    public const int Number = 1;
+    public const int Number = 2;
 
     public static readonly IReadOnlyList<string> Lines = ["Performance Improvements", "Cleaned up UI in some areas"];
 

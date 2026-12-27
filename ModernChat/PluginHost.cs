@@ -108,8 +108,11 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     public bool? MarkKept { get; private set; }
     public Speller Speller { get; }
 
-    public ImTextureID? EmojiSheet =>
-        Plugin.TextureProvider.GetFromManifestResource(Assembly.GetExecutingAssembly(), "ModernChat.emoji.png").GetWrapOrDefault()?.Handle;
+    public ImTextureID? EmojiSheet => Picture("ModernChat.emoji.png");
+    public ImTextureID? Logo => Picture("ModernChat.logo.png");
+
+    private static ImTextureID? Picture(string name) =>
+        Plugin.TextureProvider.GetFromManifestResource(Assembly.GetExecutingAssembly(), name).GetWrapOrDefault()?.Handle;
 
     public void Dispose()
     {

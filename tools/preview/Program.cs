@@ -319,8 +319,11 @@ view.Show(host.Settings.Tabs[0]);
 Shot("emote");
 news = true;
 Shot("news");
-Shot("news-link", new Vector2(420, 606), click: true);
-Shot("news-close", new Vector2(320, 668), click: true);
+Shot("news-link", new Vector2(380, 748), click: true);
+Shot("news-close", new Vector2(660, 748), click: true);
+host.Settings.LightTheme = true;
+Shot("news-light");
+host.Settings.LightTheme = false;
 news = false;
 asking = true;
 Shot("ask", new Vector2(375, 288), click: true);
@@ -554,6 +557,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public PlayerId? Me => Story.Me;
     public Speller Speller => field ??= new Speller(Settings, () => Book.Names(Friends, Me));
     public ImTextureID? EmojiSheet => screen.Emoji;
+    public ImTextureID? Logo => screen.Logo;
 
     public IDisposable IconFont() => screen.Fonts.PushIcons();
 

@@ -14,6 +14,7 @@ public sealed unsafe class Screen
 
     public Fonts Fonts { get; }
     public ImTextureID Emoji { get; } = new(100ul);
+    public ImTextureID Logo { get; } = new(101ul);
 
     public Screen(int width, int height, float fontSize, string textFont, string iconFont, string emoji, string? game, TextFont font)
     {
@@ -41,6 +42,7 @@ public sealed unsafe class Screen
         }
 
         textures[Emoji.Handle] = Png.Read(emoji);
+        textures[Logo.Handle] = Png.Read(Path.Combine(Path.GetDirectoryName(emoji)!, "logo.png"));
     }
 
     /// <summary>With BLANK set, the game's pictures of letters are empty, to see what the plugin does then.</summary>

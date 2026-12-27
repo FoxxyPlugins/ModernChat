@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.51.0.0</Version>
+    <Version>0.51.1.0</Version>
     <!-- Manifest fields read by DalamudPackager -->
     <Author>Robbie</Author>
     <Name>ModernChat</Name>
@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Data/emoji.png" LogicalName="ModernChat.emoji.png" />
+    <EmbeddedResource Include="Data/logo.png" LogicalName="ModernChat.logo.png" />
     <EmbeddedResource Include="Data/Inter.ttf" LogicalName="ModernChat.Inter.ttf" />
     <None Include="Data/Inter-license.txt" Link="Inter-license.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Data/words-license.txt" Link="words-license.txt" CopyToOutputDirectory="PreserveNewest" />

@@ -15,42 +15,50 @@ public static class NewsPanel
     {
         var draw = ImGui.GetWindowDrawList();
         var start = ImGui.GetCursorScreenPos();
+        var screen = ImGui.GetMainViewport().Size - new Vector2(Theme.Px(24));
         var text = ImGui.GetFontSize();
         var title = MathF.Round(text * 1.35f);
-        var (pad, inside, row, dot) = (Theme.Px(18), Theme.Px(14), MathF.Round(text * 1.5f), Theme.Px(14));
-        var width = MathF.Max(Theme.Px(270), ImGui.CalcTextSize(News.Help).X);
-        // A line under another of the same news stands closer to it.
-        var tight = MathF.Round(text * 1.2f);
-        var lines = News.Lines.Select(l => Theme.Wrap(l, width - dot - inside * 2, text)).ToList();
+        var pad = Theme.Px(18);
+        var width = MathF.Min(MathF.Max(Theme.Px(620), ImGui.CalcTextSize(News.Help).X), screen.X - pad * 2);
         var left = start.X + pad;
-        var y = start.Y + Theme.Px(18);
+        var y = start.Y + pad;
 
-        // The picture is 160 pixels wide and turns soft above that.
+        // The news get what is left of the screen's height. On a very low one they need the logo's place more.
+        var room = screen.Y - pad * 2 - title - Theme.Px(14) * 2 - text - Theme.Px(10) - Theme.Px(30);
         var logo = MathF.Min(Theme.Px(72), 160);
-        if (host.Logo is { } picture)
+        if (room - logo - Theme.Px(8) < text * 8) logo = 0;
+        else room -= logo + Theme.Px(8);
+        if (logo > 0)
         {
-            var at = new Vector2(MathF.Round(left + (width - logo) / 2), y);
-            draw.AddImage(picture, at, at + new Vector2(logo));
+            // The picture is 160 pixels wide and turns soft above that.
+            if (host.Logo is { } picture)
+            {
+                var at = new Vector2(MathF.Round(left + (width - logo) / 2), y);
+                draw.AddImage(picture, at, at + new Vector2(logo));
+            }
+
+            y += logo + Theme.Px(8);
         }
 
-        y += logo + Theme.Px(8);
         Theme.DrawText(draw, new Vector2(left + (width - Theme.TextWidth("ModernChat", title)) / 2, y), title, Theme.Col(Theme.Text), "ModernChat");
         y += title + Theme.Px(14);
 
-        var card = inside * 2 + text + lines.Sum(l => row + tight * (l.Count - 1));
-        draw.AddRectFilled(new Vector2(left, y), new Vector2(left + width, y + card), Theme.Col(Theme.Surface), Theme.Px(6));
-        var line = y + inside;
-        Theme.DrawText(draw, new Vector2(left + inside, line), text, Theme.Col(Theme.Muted), News.Heading);
-        foreach (var news in lines)
-        {
-            line += row;
-            draw.AddCircleFilled(new Vector2(left + inside + Theme.Px(3), line + text * 0.56f), Theme.Px(2.5f), Theme.Col(Theme.Accent), 16);
-            for (var i = 0; i < news.Count; i++)
-            {
-                if (i > 0) line += tight;
-                Theme.DrawText(draw, new Vector2(left + inside + dot, line), text, Theme.Col(Theme.Text), news[i]);
-            }
-        }
+        var bar = ImGui.GetStyle().ScrollbarSize;
+        var all = Lines(null, default, width);
+        var card = MathF.Max(MathF.Min(all, room), text * 3);
+        var scrolls = all > card;
+        ImGui.SetCursorScreenPos(new Vector2(left, y));
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.Vec(Theme.Surface));
+        // Easier to see than elsewhere, since nobody expects more below.
+        ImGui.PushStyleColor(ImGuiCol.ScrollbarGrab, Theme.Vec(Theme.Muted));
+        ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, Theme.Px(6));
+        ImGui.BeginChild("##news", new Vector2(width, card), false, scrolls ? ImGuiWindowFlags.None : ImGuiWindowFlags.NoScrollbar);
+        var inner = width - (scrolls ? bar : 0);
+        var top = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(new Vector2(1, Lines(ImGui.GetWindowDrawList(), top, inner)));
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor(2);
 
         y += card + Theme.Px(14);
         Theme.DrawText(draw, new Vector2(left + (width - ImGui.CalcTextSize(News.Help).X) / 2, y), text, Theme.Col(Theme.Muted), News.Help);
@@ -70,5 +78,38 @@ public static class NewsPanel
         ImGui.SetCursorScreenPos(start);
         ImGui.Dummy(new Vector2(width + pad * 2, y + button.Y + Theme.Px(18) - start.Y));
         return closed;
+    }
+
+    /// <summary>Draws the news, or only measures them.</summary>
+    /// <returns>How high they are.</returns>
+    private static float Lines(ImDrawListPtr? draw, Vector2 at, float width)
+    {
+        var text = ImGui.GetFontSize();
+        var (inside, dot) = (Theme.Px(14), Theme.Px(14));
+        // A line under another of the same news stands closer to it than the next news.
+        var (tight, apart) = (MathF.Round(text * 1.2f), MathF.Round(text * 0.4f));
+        var y = inside;
+        foreach (var (heading, lines) in News.Parts)
+        {
+            if (y > inside) y += apart * 2;
+            if (draw is { } d) Theme.DrawText(d, at + new Vector2(inside, y), text, Theme.Col(Theme.Muted), heading);
+            y += tight + apart;
+            foreach (var (name, rest) in lines)
+            {
+                if (draw is { } spot) spot.AddCircleFilled(at + new Vector2(inside + Theme.Px(3), y + text * 0.56f), Theme.Px(2.5f), Theme.Col(Theme.Accent), 16);
+                var wrapped = Theme.Wrap($"{name} {rest}".Trim(), width - dot - inside * 2, text);
+                for (var i = 0; i < wrapped.Count; i++, y += tight)
+                {
+                    if (draw is not { } list) continue;
+                    var place = at + new Vector2(inside + dot, y);
+                    Theme.DrawText(list, place, text, Theme.Col(Theme.Text), wrapped[i]);
+                    if (i == 0 && name.Length > 0 && wrapped[0].StartsWith(name)) Theme.DrawText(list, place + new Vector2(1, 0), text, Theme.Col(Theme.Text), name);
+                }
+
+                y += apart;
+            }
+        }
+
+        return y - apart - (tight - text) + inside;
     }
 }

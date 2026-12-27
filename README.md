@@ -46,7 +46,7 @@ Direct messages and channels are saved as text files only on your PC, in the plu
 ModernChat finds other people who have it through a small server:
 
 - It keeps whether a character has ModernChat: a scrambled ID in place of the name under a scrambled key.
-- When you open a direct message or a group chat, it is asked about the people in it to confirm they have ModernChat or not; it keeps no record of who asked about whom.
+- When you open a direct message or a group chat, or are in a party, it is asked about the people in it to confirm they have ModernChat or not; it keeps no record of who asked about whom.
 - Turn it off in the settings, under Sending: your characters are taken out and nobody is looked up any more. Shared group chats still go through the server; everything else works as before.
 
 More details are in the plugin's settings, under About.

@@ -16,6 +16,7 @@ var settings = new SettingsPage(host, view, () => { });
 var settingsOpen = false;
 var asking = false;
 var invited = false;
+var news = false;
 RpView? rp = null;
 Box[] holes = [];
 TabSettings? rpGroup = null;
@@ -52,6 +53,17 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             var id = ImGuiP.GetCurrentWindow().ID;
             ImGui.End();
             if (holes.Length > 0) Behind.Cut([id], holes);
+            if (news)
+            {
+                ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+                ImGui.SetNextWindowPos(new Vector2(Width, Height) / 2, ImGuiCond.Appearing, new Vector2(0.5f));
+                ImGui.SetNextWindowBgAlpha(1);
+                ImGui.Begin("News", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize);
+                ImGui.PopStyleVar();
+                if (NewsPanel.Draw(host)) Console.WriteLine("  news closed");
+                ImGui.End();
+            }
+
             if (!asking) return;
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
             ImGui.SetNextWindowPos(new Vector2(300, 150));
@@ -305,6 +317,11 @@ Keys(ImGuiKey.Enter);
 Shot("markdown");
 view.Show(host.Settings.Tabs[0]);
 Shot("emote");
+news = true;
+Shot("news");
+Shot("news-link", new Vector2(420, 606), click: true);
+Shot("news-close", new Vector2(320, 668), click: true);
+news = false;
 asking = true;
 Shot("ask", new Vector2(375, 288), click: true);
 asking = false;

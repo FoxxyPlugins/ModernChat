@@ -1103,4 +1103,16 @@ public class CoreTests
         // Saved by number: these must never change, or people get another font than they picked.
         Assert.Equal([0, 1, 2, 3, 4, 5], new[] { TextFont.Inter, TextFont.Axis, TextFont.Jupiter, TextFont.Miedinger, TextFont.TrumpGothic, TextFont.Dalamud }.Select(f => (int)f));
     }
+
+    [Fact]
+    public void News_is_for_those_who_updated_and_only_until_it_is_closed()
+    {
+        Assert.False(Settings().HasNews);
+        var updated = new ChatSettings { TabsGiven = 4, Tabs = [new TabSettings { Name = "Mine" }] };
+        updated.EnsureDefaults();
+        Assert.True(updated.HasNews);
+        updated.NewsSeen = News.Number;
+        updated.EnsureDefaults();
+        Assert.False(updated.HasNews);
+    }
 }

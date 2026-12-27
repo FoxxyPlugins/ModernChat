@@ -250,12 +250,18 @@ public class ChatSettings
     /// <summary>Which round of starting tabs was handed out already.</summary>
     public int TabsGiven { get; set; }
 
+    /// <summary>The last <see cref="News"/> this person closed.</summary>
+    public int NewsSeen { get; set; }
+    public bool HasNews => NewsSeen < News.Number;
+
     public const uint DefaultAccent = 0x4FC3D9;
 
     public void EnsureDefaults()
     {
         var given = TabsGiven;
         TabsGiven = 4;
+        // To a new install, nothing is an update.
+        if (given == 0 && Tabs.Count == 0) NewsSeen = News.Number;
         // Shared before 0.14, without the server. It can be shared again.
         foreach (var tab in Tabs.Where(t => t.IsShared && t.Secret.Length == 0)) tab.Unshare();
         // Room for one more button under the tabs.

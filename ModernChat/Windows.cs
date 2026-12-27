@@ -195,3 +195,30 @@ public sealed class AskWindow : ChatWindow
         else Host.Enable(Player);
     }
 }
+
+/// <summary>What is new after an update, in the middle of the screen until it is closed.</summary>
+public sealed class NewsWindow : ChatWindow
+{
+    public NewsWindow(PluginHost host) : base("ModernChat###ModernChat-news", host, new Vector2(300, 200), Vector2.One)
+    {
+        Size = null;
+        Flags |= ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoSavedSettings;
+        BgAlpha = 1;
+        IsOpen = true;
+    }
+
+    /// <summary>Not over the title screen after logging out.</summary>
+    public override bool DrawConditions() => Host.Me != null;
+
+    public override void PreDraw()
+    {
+        base.PreDraw();
+        var screen = ImGui.GetMainViewport();
+        ImGui.SetNextWindowPos(screen.Pos + screen.Size / 2, ImGuiCond.Appearing, new Vector2(0.5f));
+    }
+
+    protected override void Content()
+    {
+        if (NewsPanel.Draw(Host)) IsOpen = false;
+    }
+}

@@ -14,6 +14,8 @@ public interface IChatHost
 
     /// <summary>The emoji pictures, once loaded.</summary>
     ImTextureID? EmojiSheet { get; }
+    /// <summary>ModernChat's logo, once loaded.</summary>
+    ImTextureID? Logo { get; }
 
     /// <summary>The friend list. Call its Want while it is on screen, to have it refreshed.</summary>
     FriendList Friends { get; }

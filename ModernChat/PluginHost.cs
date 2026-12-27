@@ -47,6 +47,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     private readonly HashSet<PlayerId> restored = [];
     private readonly List<PopoutWindow> popouts = [];
     private readonly List<AskWindow> asks = [];
+    private NewsWindow? news;
     private readonly string historyFolder;
 
     // History is read and written in order, one job after another, away from the game's thread.
@@ -107,8 +108,11 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     public bool? MarkKept { get; private set; }
     public Speller Speller { get; }
 
-    public ImTextureID? EmojiSheet =>
-        Plugin.TextureProvider.GetFromManifestResource(Assembly.GetExecutingAssembly(), "ModernChat.emoji.png").GetWrapOrDefault()?.Handle;
+    public ImTextureID? EmojiSheet => Picture("ModernChat.emoji.png");
+    public ImTextureID? Logo => Picture("ModernChat.logo.png");
+
+    private static ImTextureID? Picture(string name) =>
+        Plugin.TextureProvider.GetFromManifestResource(Assembly.GetExecutingAssembly(), name).GetWrapOrDefault()?.Handle;
 
     public void Dispose()
     {
@@ -367,7 +371,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         }
 
         windows.Draw();
-        if (config.BehindGame) Behind.Cut(windows.Windows.OfType<ChatWindow>().Where(w => w.IsOpen && w is not AskWindow).Select(w => w.Id).ToHashSet(), GameWindows.Read(ImGui.GetMainViewport().Pos));
+        if (config.BehindGame) Behind.Cut(windows.Windows.OfType<ChatWindow>().Where(w => w.IsOpen && w is not (AskWindow or NewsWindow)).Select(w => w.Id).ToHashSet(), GameWindows.Read(ImGui.GetMainViewport().Pos));
         foreach (var closed in popouts.Where(p => !p.IsOpen).ToList())
         {
             popouts.Remove(closed);
@@ -380,6 +384,22 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             if (answered.Invite is { } invite) relay.Forget(invite);
             windows.RemoveWindow(answered);
         }
+
+        if (news is { IsOpen: false })
+        {
+            windows.RemoveWindow(news);
+            news = null;
+            config.NewsSeen = News.Number;
+            Save();
+        }
+    }
+
+    /// <summary>Tells once what an update brought, when there is time to read it.</summary>
+    private void ShowNews()
+    {
+        if (!config.HasNews || news != null || Me == null || Loading || InCutscene || Plugin.Condition[ConditionFlag.InCombat]) return;
+        news = new NewsWindow(this);
+        windows.AddWindow(news);
     }
 
     public IDisposable? PushFont(bool rpMode)
@@ -454,6 +474,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         }
 
         StayUp();
+        ShowNews();
         // Also while ModernChat is closed: the chat keys open it again. While logging in there is no character yet, but the
         // game's window is already there.
         var replace = config.ReplaceGameChat && Plugin.ClientState.IsLoggedIn;
@@ -461,6 +482,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     }
 
     private static bool Loading => Plugin.Condition.Any(ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51);
+    private static bool InCutscene => Plugin.Condition.Any(ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene, ConditionFlag.WatchingCutscene78);
 
     /// <summary>
     /// Dalamud hides plugins in cutscenes, in group pose and whenever the game's screen elements are off. Loading screens can
@@ -469,8 +491,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     private void StayUp()
     {
         var now = DateTime.UtcNow;
-        var cutscene = Plugin.Condition.Any(ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene, ConditionFlag.WatchingCutscene78);
-        if (Loading || cutscene && config.ShowInCutscenes) lastBusy = now;
+        if (Loading || InCutscene && config.ShowInCutscenes) lastBusy = now;
         if (!Plugin.GameGui.GameUiHidden) hudShown = now;
         // The game turns them off a moment before a loading screen starts, and on again a moment after.
         var busy = now - lastBusy < TimeSpan.FromSeconds(1);

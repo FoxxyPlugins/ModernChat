@@ -202,6 +202,13 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
     public bool Add(ChatLine line)
     {
         if (line.Player is { } speaker) Speakers.Add(speaker);
+        if (!settings.ShowReactions && line.IsReaction)
+        {
+            // Nobody sees it, so it doesn't open anyone's tab either.
+            Reactions.Apply(line.With is { } whose ? direct.GetValueOrDefault(whose)?.Lines ?? [] : recent, line, Reactions.Read(line.Text)!);
+            return false;
+        }
+
         // Every tab is filled as lines come in, so unread counts are right before a tab is first opened.
         var shown = settings.Tabs.Select(t => (Settings: t, Conversation: Tab(t))).ToList();
         var dm = line.With is { } with ? With(with) : null;

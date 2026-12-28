@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
+using Dalamud.Game.Config;
 using FFXIVClientStructs.FFXIV.Client.Enums;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
@@ -17,6 +18,10 @@ public sealed unsafe class ItemTip : IDisposable
 
     private uint item;
     private bool open;
+    private bool fixedPlace;
+    private int covered;
+    /// <summary>Where the game had the tooltip, and where ModernChat put it.</summary>
+    private (short X, short Y)? before, moved;
     private int frame;
     private DateTime at;
     private Box chat;
@@ -39,6 +44,9 @@ public sealed unsafe class ItemTip : IDisposable
         (frame, at) = (ImGui.GetFrameCount(), DateTime.UtcNow);
         if (id == item) return open;
         item = id;
+        // The player's own choice in the game: 0 is next to the cursor, else where the HUD layout has it.
+        fixedPlace = Plugin.GameConfig.TryGet(UiControlOption.DetailTrackingType, out uint tracking) && tracking != 0;
+        covered = 0;
         return open = Open(id, key);
     }
 
@@ -89,6 +97,7 @@ public sealed unsafe class ItemTip : IDisposable
         open = false;
         var agent = AgentItemDetail.Instance();
         var tip = Find();
+        PutBack(tip);
         // The mouse can be on an item in one of the game's windows by now, and that one's tooltip stays.
         if (agent == null || agent->TypeOrId != item || agent->DetailKind is not (DetailKind.Item or DetailKind.KeyItem)) return;
         // Hidden first, or the game plays the sound of a closing window.
@@ -98,18 +107,38 @@ public sealed unsafe class ItemTip : IDisposable
         agent->ReceiveEvent(&answer, &gone, 1, 1);
     }
 
+    /// <summary>The game doesn't do it: the tooltip of an item in a bag would come up beside the chat too.</summary>
+    private void PutBack(AtkUnitBase* tip)
+    {
+        // Anywhere else, the game has placed it again already.
+        if (tip != null && before is { } was && moved is { } here && tip->X == here.X && tip->Y == here.Y) tip->SetPosition(was.X, was.Y);
+        before = moved = null;
+    }
+
     private void Place(AddonEvent happened, AddonArgs args)
     {
         if (!open) return;
         var tip = (AtkUnitBase*)args.Addon.Address;
         var agent = AgentItemDetail.Instance();
         if (tip == null || !tip->IsVisible || agent == null || agent->TypeOrId != item) return;
+        if (fixedPlace)
+        {
+            // It stays where it is. Under the chat nobody could read it, so ModernChat's own text comes instead. Right after
+            // it opens, the size can still be the one of the item before.
+            var there = new Box(tip->X, tip->Y, tip->X + tip->GetScaledWidth(true), tip->Y + tip->GetScaledHeight(true));
+            covered = there.Overlaps(chat) ? covered + 1 : 0;
+            if (covered > 2) Close();
+            return;
+        }
         var screen = ImGui.GetMainViewport().Size;
         // How large it is depends on the item, and is only known now.
         if (TipPlace.Beside(chat, mouse.X, mouse.Y, tip->GetScaledWidth(true), tip->GetScaledHeight(true), screen.X, screen.Y) is { } place)
         {
             var (x, y) = ((short)place.X, (short)place.Y);
-            if (tip->X != x || tip->Y != y) tip->SetPosition(x, y);
+            if (tip->X == x && tip->Y == y) return;
+            before ??= (tip->X, tip->Y);
+            moved = (x, y);
+            tip->SetPosition(x, y);
         }
         else Close();
     }

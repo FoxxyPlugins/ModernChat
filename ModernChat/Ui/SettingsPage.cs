@@ -134,6 +134,8 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             ImGui.Unindent(beside);
         }
 
+        Title("Messages");
+        Toggle("Reactions", s.ShowReactions, x => s.ShowReactions = x);
         Title("Typing");
         Toggle("Keep typing after sending", s.KeepTyping, x => s.KeepTyping = x, "Otherwise the keyboard goes back to your character. Enter in an empty box does the same.");
         Title("Window");

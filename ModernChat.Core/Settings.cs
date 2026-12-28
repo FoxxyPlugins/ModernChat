@@ -239,6 +239,8 @@ public class ChatSettings
     public bool ShowTimestamps { get; set; }
     /// <summary>Where the time isn't always there, it shows for the message under the mouse.</summary>
     public bool TimeOnHover { get; set; } = true;
+    /// <summary>Off, reactions can't be sent and those of others don't show. They are still kept, for when it is turned on again.</summary>
+    public bool ShowReactions { get; set; } = true;
     public bool Clock24 { get; set; } = true;
     public bool LightTheme { get; set; }
     /// <summary>A background color of one's own, instead of the theme's. The other colors follow it.</summary>
@@ -475,7 +477,7 @@ public class ChatSettings
     /// </summary>
     public bool CanReact(ChatLine line)
     {
-        if (line.Player == null || !line.Channel.IsConversation() || Reactions.Quote(line.Text).Length == 0) return false;
+        if (!ShowReactions || line.Player == null || !line.Channel.IsConversation() || Reactions.Quote(line.Text).Length == 0) return false;
         // In a shared group chat, those without ModernChat are left out when it is sent.
         if (line.Group is { } code) return Shared(code) is { } group && (group.Joined.Count > 0 || group.Members().Any(HasModernChat));
         if (line.With is { } with) return HasModernChat(with);

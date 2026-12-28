@@ -240,6 +240,31 @@ public class CoreTests
     }
 
     [Fact]
+    public void Turned_off_reactions_are_neither_sent_nor_seen()
+    {
+        var s = Settings();
+        s.SetListed(Aria, true);
+        var book = new ChatBook(s);
+        book.Add(Tell(Aria, "hi"));
+        var unread = book.With(Aria).Unread;
+        s.ShowReactions = false;
+        Assert.False(s.CanReact(book.With(Aria).Lines[0]));
+        // To a known message, and to one from before.
+        Assert.False(book.Add(Tell(Aria, Reactions.Write("heart", "hi", false))));
+        Assert.False(book.Add(Tell(Aria, Reactions.Write("heart", "long ago", false))));
+        Assert.Single(book.With(Aria).Lines);
+        Assert.Equal(unread, book.With(Aria).Unread);
+        // It opens nobody's tab.
+        Assert.False(book.Add(Tell(Nell, Reactions.Write("heart", "long ago", false))));
+        Assert.DoesNotContain(book.Sidebar(), c => c.With == Nell);
+        Assert.False(book.Add(Say(Channel.Party, Nell, Reactions.Write("heart", "gg", false))));
+        Assert.True(book.Add(Tell(Aria, "Reacted badly to \"hi\"")));
+        // Turned on again, the ones that came meanwhile are there.
+        s.ShowReactions = true;
+        Assert.Equal([Aria], book.With(Aria).Lines[0].Reactions["heart"]);
+    }
+
+    [Fact]
     public void A_reaction_in_a_shared_group_leaves_out_those_without_ModernChat()
     {
         var s = Settings();

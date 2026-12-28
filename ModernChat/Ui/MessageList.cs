@@ -42,7 +42,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         times = s.ShowTimestamps ? TimeColumn.For(font, s.Clock24) : default;
 
         // Anything that changes how a message is laid out empties the cache.
-        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}|{Emoji.Version}";
+        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}|{s.ShowReactions}|{Emoji.Version}";
         if (shown != conversation || look != now)
         {
             placed.Clear();
@@ -54,7 +54,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         // Who is meant by a mention changes as people come and go, but not from one picture to the next.
         if (DateTime.UtcNow - mentionedAt > TimeSpan.FromSeconds(2)) mentioned.Clear();
 
-        var lines = conversation.Lines;
+        var lines = s.ShowReactions ? conversation.Lines : conversation.Lines.Where(l => !l.IsReaction).ToList();
         var heights = new float[lines.Count];
         var total = Theme.Px(2);
         for (var i = 0; i < lines.Count; i++) total += heights[i] = Place(lines, i, combined, conversation, width, font).Height;
@@ -115,7 +115,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         var layout = new MessageLayout(line, room, times.Width + said, font, host.Settings.Faces, host.Settings.BigEmoji, host.Settings.Markdown);
         var textTop = day ? Theme.Px(18) : 0;
         // Reactions stand behind the text; they only take a line of their own when there is no room left.
-        var below = line.Reactions.Count > 0 && layout.End + Theme.Px(6) + PillsWidth(line) > room;
+        var below = HasPills(line) && layout.End + Theme.Px(6) + PillsWidth(line) > room;
         var waits = Waits(line);
         var waitsBelow = waits && layout.End + Theme.Px(6) + Theme.TextWidth(WaitText(line.Waiting!, line) + WaitAction(line.Waiting!), font * 0.85f) + Theme.Px(6) > room;
         return placed[line] = new(layout, line.Revision, day, below, waits, waitsBelow, textTop, textTop + layout.Height + (below ? Theme.Px(19) : 0) + (waitsBelow ? MathF.Ceiling(font * 1.1f) : 0) + Theme.Px(1));
@@ -273,7 +273,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) host.OpenLink(link);
         }
 
-        if (line.Reactions.Count > 0) Pills(line, body + (p.PillsBelow ? new Vector2(0, p.Layout.Height + Theme.Px(1)) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - (p.Layout.LineHeight + Theme.Px(17)) / 2)), over);
+        if (HasPills(line)) Pills(line, body + (p.PillsBelow ? new Vector2(0, p.Layout.Height + Theme.Px(1)) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - (p.Layout.LineHeight + Theme.Px(17)) / 2)), over);
         if (line.Delivery is { } delivery) Arrived(draw, delivery, body, p, width, small, over, line);
         if (line.Waiting is { } waiting) Waiting(draw, waiting, body, p, small, over, line);
         var people = mention != null ? Who(mention).People : [];
@@ -299,7 +299,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     {
         var missing = string.Join(", ", delivery.Missing.Select(m => Names.Display(host.Settings, m)));
         var text = !delivery.Sent ? "sending" : delivery.Done ? "" : $"waiting for {missing}";
-        var x = p.Layout.End + Theme.Px(6) + (line.Reactions.Count > 0 && !p.PillsBelow ? PillsWidth(line) + Theme.Px(4) : 0);
+        var x = p.Layout.End + Theme.Px(6) + (HasPills(line) && !p.PillsBelow ? PillsWidth(line) + Theme.Px(4) : 0);
         var y = p.Layout.Height - p.Layout.LineHeight / 2;
         var room = width - Gutter * 2 - x;
         var spot = body + new Vector2(x, y - size * 0.62f);
@@ -362,7 +362,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     /// <summary>The check mark behind a message that arrived, and where it is. Null when there is no room for it.</summary>
     private (Vector2 Min, Vector2 Max)? Check(ImDrawListPtr draw, Vector2 body, Placed p, ChatLine line)
     {
-        var x = p.Layout.End + Theme.Px(6) + (line.Reactions.Count > 0 && !p.PillsBelow ? PillsWidth(line) + Theme.Px(4) : 0);
+        var x = p.Layout.End + Theme.Px(6) + (HasPills(line) && !p.PillsBelow ? PillsWidth(line) + Theme.Px(4) : 0);
         var length = Theme.Px(9);
         if (body.X + x + length > ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - Theme.Px(7)) return null;
         var at = body + new Vector2(x, p.Layout.Height - p.Layout.LineHeight / 2);
@@ -389,6 +389,8 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     }
 
     private static float PillWidth(string count) => Theme.Px(26) + Theme.TextWidth(count, Theme.Px(12));
+    private bool HasPills(ChatLine line) => host.Settings.ShowReactions && line.Reactions.Count > 0;
+
     private static float PillsWidth(ChatLine line) => line.Reactions.Sum(r => PillWidth(r.Value.Count.ToString()) + Theme.Px(3));
 
     private void Pills(ChatLine line, Vector2 at, bool over)

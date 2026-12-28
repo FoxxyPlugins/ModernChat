@@ -673,7 +673,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         if (again || main.Visible && main.View.ShowsGroupWith(player) || popouts.Any(p => p.IsOpen && p.Shows(conversation))) return;
         var typing = config.KeepTyping && main.View.Typing;
         if (!config.PopOutTells) main.View.Show(player, typing);
-        else if (!(main.Visible && main.View.IsShown(conversation)))
+        else
         {
             PopOutTell(player, typing);
             // The chat key goes on with them there, as it would in their tab.

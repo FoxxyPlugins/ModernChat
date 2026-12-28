@@ -213,6 +213,8 @@ public class ChatSettings
     public bool AlertFlash { get; set; } = true;
     public bool QuietInCombat { get; set; } = true;
     public bool OpenOnDirectMessage { get; set; }
+    /// <summary>Each direct message gets a window of its own, whoever starts it.</summary>
+    public bool PopOutTells { get; set; }
     /// <summary>LinkPearl's own settings from before it was turned off here, to put them back.</summary>
     public Dictionary<string, bool> LinkPearlBefore { get; set; } = [];
 

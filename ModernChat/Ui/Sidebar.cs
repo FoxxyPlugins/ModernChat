@@ -216,7 +216,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
 
     private void Pick(PlayerId player)
     {
-        view.Show(player);
+        view.Write(player);
         ImGui.CloseCurrentPopup();
     }
 }

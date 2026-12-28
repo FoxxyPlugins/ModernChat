@@ -21,7 +21,7 @@ public sealed class ChatView
     {
         this.host = host;
         sidebar = new Sidebar(host, this);
-        pane = new ChatPane(host, Show);
+        pane = new ChatPane(host, Write);
         search = new SearchPage(host, this);
         splitter = new Splitter(host);
     }
@@ -56,6 +56,13 @@ public sealed class ChatView
     public Composer Composer => pane.Composer;
 
     public void Show(PlayerId player) => Show(player, true);
+
+    /// <summary>Starts writing to someone, here or in a window of their own.</summary>
+    public void Write(PlayerId player)
+    {
+        if (host.Settings.PopOutTells) host.ShowPerson(player);
+        else Show(player);
+    }
 
     /// <param name="type">Take the keyboard to write to them.</param>
     public void Show(PlayerId player, bool type)

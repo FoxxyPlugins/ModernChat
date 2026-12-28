@@ -139,6 +139,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("Window");
         Toggle("Stay behind the game's windows", s.BehindGame, x => s.BehindGame = x, "The game's windows and menus cover the chat where they overlap.");
         Toggle("Lock Main Window current Place and Size", s.LockWindow, x => s.LockWindow = x);
+        Toggle("Open Every New Tell in a Pop-Out", s.PopOutTells, x => s.PopOutTells = x);
     }
 
     private void Tabs()

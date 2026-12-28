@@ -1023,6 +1023,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public void PlaySound(int sound) { }
     public void Save() { }
     public void PopOut(Conversation conversation) { }
+    public void ShowPerson(PlayerId player) { }
     public void Close() { }
     public void ShowMain() { }
     public void ShowSettings(TabSettings? tab = null) => Console.WriteLine("  settings opened");

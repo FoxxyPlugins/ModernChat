@@ -83,6 +83,8 @@ public interface IChatHost
     void PlaySound(int sound);
     void Save();
     void PopOut(Conversation conversation);
+    /// <summary>Opens the messages with someone to write to them, wherever they belong.</summary>
+    void ShowPerson(PlayerId player);
     void Close();
 
     /// <summary>Opens or closes the larger window for the direct messages with someone.</summary>

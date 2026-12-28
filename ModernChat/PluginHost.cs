@@ -259,25 +259,20 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         else Type();
     }
 
-    /// <summary>Puts a link behind what is being written, in the window last typed or clicked in. That can be a pop-out too.</summary>
-    private void Insert(string code)
-    {
-        if (popouts.Where(p => p.Visible).MaxBy(p => p.Used) is { } popout && popout.Used > main.Used && !(rp.Visible && rp.Used > popout.Used))
-        {
-            InUse();
-            popout.Composer.OpenFromKey(code, false);
-        }
-        else Type(code, false);
-    }
+    /// <summary>Puts a link behind what is being written, in the window last typed or clicked in.</summary>
+    private void Insert(string code) => Type(code, false);
 
-    /// <summary>The chat key was pressed: it goes to the window last typed or clicked in, so that nothing lands in someone's DM by surprise. A closed main window opens again.</summary>
+    /// <summary>The chat key was pressed: it goes to the window last typed or clicked in, pop-outs too. Without one, a closed main window opens again.</summary>
     private void Type(string start = "", bool slash = true)
     {
-        var there = rp.Visible || rp.IsOpen && Hide.Away;
+        // Those that hid by themselves come back with the key.
+        var away = Hide.Away || Hide.Idle;
+        var others = popouts.Select(p => (Box: p.Composer, Open: p.Visible || p.IsOpen && away, p.Used)).Append((rp.View.Composer, rp.Visible || rp.IsOpen && Hide.Away, rp.Used));
+        var box = LastUsed.Pick(main.Used, others);
         InUse();
-        if (there && rp.Used > main.Used)
+        if (box != null)
         {
-            rp.View.Composer.OpenFromKey(start, slash);
+            box.OpenFromKey(start, slash);
             return;
         }
 
@@ -475,8 +470,29 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             return;
         }
 
+        if (config.PopOutTells)
+        {
+            PopOutTell(player, !Hide.Away);
+            return;
+        }
+
         main.View.Show(player, !Hide.Away);
         BringMain();
+    }
+
+    /// <summary>Opens someone's messages in a window of their own, for the setting that wants every direct message there.</summary>
+    /// <param name="type">Take the keyboard to write to them.</param>
+    private void PopOutTell(PlayerId player, bool type)
+    {
+        var window = PopOut(Book.With(player), !type);
+        if (type) window?.Composer.Focus();
+    }
+
+    /// <summary>Someone wrote. Their window opens without taking the keyboard, unless they are set to never alert, or their messages are in the RP window or in the group chat on screen.</summary>
+    private void PopOutFrom(PlayerId player)
+    {
+        if (config.Person(player)?.Alert == AlertRule.Never || rp.IsOpen && rp.View.Has(player) || main.Visible && main.View.ShowsGroupWith(player)) return;
+        PopOutTell(player, false);
     }
 
     private static byte[] GameFile(string path) => Plugin.DataManager.GetFile(path)?.Data ?? throw new FileNotFoundException(path);
@@ -653,7 +669,16 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             return;
         }
 
-        if (!again && !(main.Visible && main.View.ShowsGroupWith(player)) && !popouts.Any(p => p.IsOpen && p.Shows(Book.With(player)))) main.View.Show(player, config.KeepTyping && main.View.Typing);
+        var conversation = Book.With(player);
+        if (again || main.Visible && main.View.ShowsGroupWith(player) || popouts.Any(p => p.IsOpen && p.Shows(conversation))) return;
+        var typing = config.KeepTyping && main.View.Typing;
+        if (!config.PopOutTells) main.View.Show(player, typing);
+        else if (!(main.Visible && main.View.IsShown(conversation)))
+        {
+            PopOutTell(player, typing);
+            // The chat key goes on with them there, as it would in their tab.
+            popouts.FirstOrDefault(p => p.Shows(conversation))?.Use();
+        }
     }
 
     private void OnMessage(Dalamud.Game.Chat.IChatMessage message)
@@ -707,7 +732,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             var conversation = line.With is { } with ? Book.With(with) : null;
             var reading = conversation != null ? IsReading(conversation) : config.Tabs.Any(t => t.Includes(line) && IsReading(Book.Tab(t)));
             if (Alerts.For(line, config, new AlertContext(reading && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(alert);
-            if (line is { Channel: Channel.Tell, Own: false } && config.OpenOnDirectMessage && !main.IsOpen && line.With is { } writer) BringPerson(writer);
+            if (line is not { Channel: Channel.Tell, Own: false, With: { } writer }) return;
+            if (config.PopOutTells) PopOutFrom(writer);
+            else if (config.OpenOnDirectMessage && !main.IsOpen) BringPerson(writer);
         }
         catch (Exception e)
         {
@@ -792,7 +819,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         if (!shown) return;
         Hide.Hear(DateTime.UtcNow);
         if (Alerts.For(line, config, new AlertContext(IsReading(Book.With(from)) && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(alert);
-        if (config.OpenOnDirectMessage && !main.IsOpen) BringPerson(from);
+        if (config.PopOutTells) PopOutFrom(from);
+        else if (config.OpenOnDirectMessage && !main.IsOpen) BringPerson(from);
     }
 
     void ITellEars.Waits(WaitingTell tell, PlayerId to)
@@ -1143,19 +1171,26 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     public void Close() => main.IsOpen = false;
     public void PlaySound(int sound) => UIGlobals.PlayChatSoundEffect((uint)Math.Clamp(sound, 1, 16));
 
-    public void PopOut(Conversation conversation)
+    public void PopOut(Conversation conversation) => PopOut(conversation, false);
+
+    /// <param name="quiet">Leave the keyboard and the order of the windows as they are.</param>
+    private PopoutWindow? PopOut(Conversation conversation, bool quiet)
     {
         if (popouts.FirstOrDefault(p => p.Shows(conversation)) is { } open)
         {
-            open.BringToFront();
-            return;
+            open.IsOpen = true;
+            if (!quiet) open.BringToFront();
+            return open;
         }
 
         var tab = conversation.With == null ? config.Tabs.FirstOrDefault(t => t.Id == conversation.Id) : null;
-        if (tab == null && conversation.With == null) return;
-        var window = new PopoutWindow(this, tab, conversation.With);
+        if (tab == null && conversation.With == null) return null;
+        // The first place that no other one started in.
+        var place = Enumerable.Range(0, popouts.Count + 1).First(n => popouts.All(p => p.Place != n));
+        var window = new PopoutWindow(this, tab, conversation.With, place, quiet);
         popouts.Add(window);
         windows.AddWindow(window);
+        return window;
     }
 
     public void OpenLink(Run link)

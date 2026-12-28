@@ -244,6 +244,12 @@ Shot("battle-grid", new Vector2(700, 750), () => ImGui.GetIO().AddMouseWheelEven
 Shot("battle-grid-moved", new Vector2(300, 200));
 Shot("battle-grid-moved", new Vector2(700, 650));
 Shot("battle-grid-right", new Vector2(700, 650), () => ImGui.GetIO().AddMouseWheelEvent(-40, 0));
+host.Settings.LightTheme = true;
+Shot("battle-grid-light", new Vector2(700, 200));
+host.Settings.LightTheme = false;
+host.Settings.MatchDalamud = true;
+Shot("battle-grid-dalamud", new Vector2(700, 200));
+host.Settings.MatchDalamud = false;
 Shot("battle-grid-moved", new Vector2(300, 200));
 Shot("battle-grid-moved", new Vector2(700, 650));
 Shot("battle-grid-up", new Vector2(700, 650), () => ImGui.GetIO().AddMouseWheelEvent(0, 3));

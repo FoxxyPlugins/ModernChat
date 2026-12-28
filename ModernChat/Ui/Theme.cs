@@ -124,6 +124,22 @@ public static class Theme
         });
     }
 
+    /// <summary>Scroll bars that are easy to see and grab, for pages with a lot on them. The chat keeps its thin ones.</summary>
+    public static IDisposable ClearScrollbars()
+    {
+        // ImGui draws the part to grab up to 3 pixels smaller on each side.
+        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, Px(10) + 6);
+        ImGui.PushStyleColor(ImGuiCol.ScrollbarBg, Vec(Muted, 0.18f));
+        ImGui.PushStyleColor(ImGuiCol.ScrollbarGrab, Vec(Muted));
+        ImGui.PushStyleColor(ImGuiCol.ScrollbarGrabHovered, Vec(Accent));
+        ImGui.PushStyleColor(ImGuiCol.ScrollbarGrabActive, Vec(Accent));
+        return new Undo(() =>
+        {
+            ImGui.PopStyleColor(4);
+            ImGui.PopStyleVar();
+        });
+    }
+
     public sealed class Undo(Action action) : IDisposable
     {
         public void Dispose() => action();

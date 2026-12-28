@@ -43,6 +43,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         }
 
         ImGui.NewLine();
+        using var bars = Theme.ClearScrollbars();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Theme.Px(10), Theme.Px(4)));
         ImGui.BeginChild("##section" + Section, Vector2.Zero, false, ImGuiWindowFlags.AlwaysUseWindowPadding);
         ImGui.PopStyleVar();

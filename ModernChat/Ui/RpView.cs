@@ -140,5 +140,5 @@ public sealed class RpView
     private Conversation Of(Entry tab) => tab.Group != null ? host.Book.Tab(tab.Group) : host.Book.Rp(tab.Player!.Value);
 
     private bool ShowsTells(Entry tab, PlayerId player) =>
-        tab.Group?.ShowsTells(player) ?? tab.Player == player && host.Settings.Person(player)?.RpHidden.HasFlag(RpLines.Tell) != true;
+        tab.Player == player && host.Settings.Person(player)?.RpHidden.HasFlag(RpLines.Tell) != true;
 }

@@ -19,16 +19,15 @@ using Action = System.Action;
 namespace ModernChat;
 
 /// <summary>Joins the chat logic and the screens to the game.</summary>
-public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
+public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, IDisposable
 {
     private readonly Configuration config;
     private readonly Fonts fonts = new(Plugin.PluginInterface.UiBuilder, GameFile, (e, text) => Plugin.Log.Warning(e, text));
     private readonly Fonts rpFonts = new(Plugin.PluginInterface.UiBuilder, GameFile, (e, text) => Plugin.Log.Warning(e, text));
     private Fonts drawing;
-    private readonly TellWatch tells = new();
-    /// <summary>The same for direct messages in field zones, where they reach fewer people. The "group" is the person.</summary>
+    /// <summary>For direct messages in field zones, where they reach fewer people.</summary>
     private readonly TellWatch fieldTells = new();
-    private int groupMessages;
+    private int messages;
     private readonly ChatSender sender;
     private readonly CharacterIds ids = new();
     private readonly IdReader idReader;
@@ -42,10 +41,13 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     private readonly Presence presence;
     private readonly SharedGroups shared;
     private readonly GroupRelay relay;
+    private readonly GroupMail mail;
+    /// <summary>People to add to a group chat, once it is known whether they have ModernChat.</summary>
+    private readonly List<(TabSettings Group, PlayerId Player, DateTime Until)> adding = [];
     private readonly WaitingTells waiting;
     /// <summary>When the game last said that someone couldn't be reached because they are offline.</summary>
     private DateTime offline;
-    private DateTime nextAsk, nextColors;
+    private DateTime nextTend, nextColors;
     private readonly History history;
     private readonly ChannelLog channels;
     private DateTime nextSave;
@@ -86,6 +88,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         Book.Started += LoadHistory;
         shared = new SharedGroups(config);
         relay = new GroupRelay(config, shared, LookupServer.Enter, server.PostGroup, this);
+        mail = new GroupMail(config, shared, LookupServer.Enter, server.PostGroup, this);
         waiting = new WaitingTells(config, server.Post, this);
         sender = new ChatSender(Plugin.Log, Phrases, p => idReader.InFieldZone ? ids.Here(p) : 0);
         Task.Run(() =>
@@ -208,6 +211,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         friends.Dispose();
         named.Dispose();
         relay.Dispose();
+        mail.Dispose();
         server.Dispose();
         windows.RemoveAllWindows();
         emotes.Dispose();
@@ -314,10 +318,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     public void StartGroup(IReadOnlyList<PlayerId> people, bool rp)
     {
         var group = config.NewGroup(people);
-        // Whoever has ModernChat gets the same chat, without a click more.
-        group.InviteAll = true;
-        // Picked for a talk among themselves, wherever they are, so not to the party.
-        if (!rp) group.SendTo = Channel.Tell;
+        if (Me is { } me) shared.Invite(group, me, people.Where(config.HasModernChat));
         foreach (var player in people) LoadHistory(player);
         KeepRp();
         OpenGroup(group, rp);
@@ -347,10 +348,16 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             Book.Note(group, $"This group chat is full: {Names.Display(config, player)} was not added.");
             return;
         }
+        else if (!config.HasModernChat(player))
+        {
+            if (config.Lacks(player)) Book.Note(group, $"{Names.Display(config, player)} doesn't have ModernChat, so they can't be in a group chat.");
+            else if (adding.All(a => a.Group != group || a.Player != player)) adding.Add((group, player, DateTime.UtcNow.AddSeconds(20)));
+            return;
+        }
         else
         {
             config.AddTo(group, player);
-            if (group.IsShared && SharedGroups.Mine(group, me)) SharedGroups.Changed(group);
+            shared.Invite(group, me, [player]);
             LoadHistory(player);
             KeepRp();
         }
@@ -363,30 +370,35 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     public void ShareGroup(TabSettings group)
     {
         if (Me is not { } me) return;
-        group.InviteAll = true;
-        Ask(group, me, group.Members().Where(p => config.HasModernChat(p) && !group.Joined.Contains(p.Key)).ToList());
-    }
-
-    private void Ask(TabSettings group, PlayerId me, List<PlayerId> asked)
-    {
-        if (asked.Count == 0) return;
-        var message = ++groupMessages;
-        foreach (var (to, line, told) in shared.Invite(group, me, asked)) sender.Send(line, () => tells.Sent(group.Id, message, to, DateTime.UtcNow, told));
+        shared.Invite(group, me, group.Members().Where(config.HasModernChat));
         Book.ResetTab(group);
-        Book.Note(group, $"Invited {string.Join(", ", asked.Select(p => Names.Display(config, p)))}. Until they join, they get your messages as ordinary direct messages.");
         Save();
     }
 
-    /// <summary>Asks people as soon as it is known that they have ModernChat.</summary>
-    private void AskNew(PlayerId me, DateTime now)
+    /// <summary>Group chats are for people with ModernChat: adds those who turn out to have it, and takes out those who don't.</summary>
+    private void TendGroups(PlayerId me, DateTime now)
     {
-        if (now < nextAsk) return;
-        nextAsk = now + TimeSpan.FromSeconds(1);
-        foreach (var group in config.Tabs.Where(t => t is { Group: true, InviteAll: true } && (!t.IsShared || t.As == me.Key && SharedGroups.Mine(t, me))).ToList())
+        if (now < nextTend) return;
+        nextTend = now + TimeSpan.FromSeconds(1);
+        foreach (var next in adding.ToList())
         {
-            var open = group.Members().Where(p => !group.Joined.Contains(p.Key) && !group.Invited.Contains(p.Key)).ToList();
-            foreach (var player in open) LookUp(player);
-            Ask(group, me, open.Where(config.HasModernChat).ToList());
+            LookUp(next.Player);
+            if (config.HasModernChat(next.Player) || config.Lacks(next.Player))
+            {
+                adding.Remove(next);
+                ChangeGroup(next.Group, next.Player, true);
+            }
+            else if (now > next.Until)
+            {
+                adding.Remove(next);
+                Book.Note(next.Group, $"{Names.Display(config, next.Player)} was not added: the server didn't say whether they have ModernChat.");
+            }
+        }
+
+        foreach (var group in config.Tabs.Where(t => t is { Group: true, IsShared: true } && t.As == me.Key && SharedGroups.Mine(t, me)).ToList())
+        {
+            foreach (var player in group.Members().Where(p => !group.Joined.Contains(p.Key))) LookUp(player);
+            if (shared.Tidy(group, me) is { Count: > 0 } notes) ((IGroupEars)this).Changed(group, notes);
         }
     }
 
@@ -406,23 +418,40 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
 
     public bool GroupOnline(TabSettings group) => relay.Online(group);
 
-    /// <summary>Someone asks this person into a shared group chat.</summary>
-    private void Invited(PlayerId from, GroupWord word)
+    public bool GroupOnline(TabSettings group, PlayerId player) => relay.Online(group, player);
+    public bool MissesInvites(PlayerId player) => mail.Misses(player);
+    public bool WaitsToMeet(PlayerId player) => Me is { } me && TellLink.Key(config, me, player) == null;
+
+    void IMailEars.Agree(PlayerId with)
     {
-        var invite = new GroupInvite(from, word);
-        if (config.Person(from)?.Alert == AlertRule.Never || !shared.IsNews(invite)) return;
+        if (Me is { } me && waiting.Give(me, with, DateTime.UtcNow) is { } line) sender.Send([line]);
+    }
+
+    bool IMailEars.Blocks(PlayerId player) => config.Person(player)?.Alert == AlertRule.Never || Blacklist.Has(player);
+
+    void IMailEars.Invited(GroupInvite invite)
+    {
         // Asked again: the last one counts.
-        foreach (var old in asks.Where(a => a.Invite.From == from)) old.IsOpen = false;
-        relay.Peek(invite);
+        foreach (var old in asks.Where(a => a.IsOpen && a.Invite.From == invite.From && a.Invite.Word.Code == invite.Word.Code))
+        {
+            old.IsOpen = false;
+            mail.Answer(old.Invite, DateTime.UtcNow);
+        }
+
         var ask = new AskWindow(this, invite);
         asks.Add(ask);
         windows.AddWindow(ask);
         if (config.AlertSound) PlaySound(config.Sound);
     }
 
-    public void Join(GroupInvite invite)
+    /// <summary>One invite shows at a time, so that they don't lie on top of each other.</summary>
+    public bool IsNext(AskWindow ask) => asks.Find(a => a.IsOpen) == ask;
+
+    public void Answer(GroupInvite invite, bool join)
     {
         if (Me is not { } me) return;
+        mail.Answer(invite, DateTime.UtcNow);
+        if (!join) return;
         var group = shared.Accept(invite, me);
         foreach (var player in group.Members()) LoadHistory(player);
         KeepRp();
@@ -489,7 +518,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     /// <summary>Someone wrote. Their window opens without taking the keyboard, unless they are set to never alert, or their messages are in the RP window or in the group chat on screen.</summary>
     private void PopOutFrom(PlayerId player)
     {
-        if (config.Person(player)?.Alert == AlertRule.Never || rp.IsOpen && rp.View.Has(player) || main.Visible && main.View.ShowsGroupWith(player)) return;
+        if (config.Person(player)?.Alert == AlertRule.Never || rp.IsOpen && rp.View.Has(player)) return;
         PopOutTell(player, false);
     }
 
@@ -516,7 +545,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         foreach (var answered in asks.Where(a => !a.IsOpen).ToList())
         {
             asks.Remove(answered);
-            if (answered.Invite is { } invite) relay.Forget(invite);
             windows.RemoveWindow(answered);
         }
 
@@ -562,7 +590,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             Me = now;
             config.SignIn(now);
             sender.Clear();
-            tells.Clear();
+            adding.Clear();
             fieldTells.Clear();
             ids.Clear();
             idReader.Clear();
@@ -597,7 +625,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             idReader.Update(self);
             // Nothing is sent from a loading screen; it goes out right after.
             if (!Loading) sender.Update();
-            foreach (var lost in tells.Check(DateTime.UtcNow)) Failed(lost);
             foreach (var lost in fieldTells.Check(DateTime.UtcNow)) FailedHere(lost);
             friends.Update();
             if (DateTime.UtcNow > nextParty) ReadParty();
@@ -614,7 +641,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             presence.Update(Me, DateTime.UtcNow);
             relay.Update(Me, DateTime.UtcNow);
             waiting.Update(Me, DateTime.UtcNow);
-            if (Me is { } asking) AskNew(asking, DateTime.UtcNow);
+            // After Presence, which makes the key for it.
+            mail.Update(Me, DateTime.UtcNow);
+            if (Me is { } tending) TendGroups(tending, DateTime.UtcNow);
         }
 
         if (unsaved && DateTime.UtcNow > nextSave)
@@ -667,7 +696,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         }
 
         var conversation = Book.With(player);
-        if (again || main.Visible && main.View.ShowsGroupWith(player) || popouts.Any(p => p.IsOpen && p.Shows(conversation))) return;
+        if (again || popouts.Any(p => p.IsOpen && p.Shows(conversation))) return;
         var typing = config.KeepTyping && main.View.Typing;
         if (!config.PopOutTells) main.View.Show(player, typing);
         else
@@ -689,20 +718,15 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             if (line is { Channel: Channel.Tell, Own: true } && DateTime.UtcNow - sender.Marked < TimeSpan.FromSeconds(3)) CheckMark(line.Marked == true);
 
             if (line.Runs.Count == 0) return;
-            // A copy for a group chat doesn't open that person's tab.
-            var from = line is { Channel: Channel.Tell, Own: true, With: { } got } ? tells.Shown(got) : null;
-            var copy = from != null;
-            if (!copy && line is { Channel: Channel.Tell, Own: true, With: { } reached }) fieldTells.Shown(reached);
+            if (line is { Channel: Channel.Tell, Own: true, With: { } reached }) fieldTells.Shown(reached);
+            // From a version before 0.70.0. Now invites come through the server.
             if (line.Channel == Channel.Tell && GroupLink.Read(line.Text) is { } word)
             {
-                if (line is { Own: false, With: { } partner }) Invited(partner, word);
+                if (line is { Own: false, With: { } partner }) mail.Heard(partner, word, DateTime.UtcNow);
                 return;
             }
 
-            if (line is { Channel: Channel.Tell, With: { } talker } && Agreed(me, talker, line, copy)) return;
-
-            // Its message is there already, once for everyone.
-            if (from != null && config.Tabs.Any(t => t.Id == from && t.IsShared)) return;
+            if (line is { Channel: Channel.Tell, With: { } talker } && Agreed(me, talker, line)) return;
 
             var shown = Book.Add(line);
             var waits = false;
@@ -714,7 +738,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
 
             // One that waits didn't fail, and is only taken off the list there.
             if (waits) fieldTells.Error(line.Text, DateTime.UtcNow);
-            else if (line.Channel == Channel.Error && tells.Error(line.Text, DateTime.UtcNow) is { } failed) Failed(failed);
             else if (line.Channel == Channel.Error && fieldTells.Error(line.Text, DateTime.UtcNow) is { } unheard) FailedHere(unheard);
             if (line.With != null && config.SaveHistory) OnDisk(() => history.Append(me, line));
             if (line.With == null && config.SaveChannels)
@@ -725,7 +748,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
 
             if (!shown) return;
             if (AutoHide.IsNews(line, config)) Hide.Hear(DateTime.UtcNow);
-            if (!copy && line is { Channel: Channel.Tell, Own: true, With: { } to }) Follow(to);
+            if (line is { Channel: Channel.Tell, Own: true, With: { } to }) Follow(to);
             var conversation = line.With is { } with ? Book.With(with) : null;
             var reading = conversation != null ? IsReading(conversation) : config.Tabs.Any(t => t.Includes(line) && IsReading(Book.Tab(t)));
             if (Alerts.For(line, config, new AlertContext(reading && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(alert);
@@ -753,17 +776,16 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     /// Keeps the secret up to date that <see cref="WaitingTells"/> needs with someone. True when the line was only about that, and
     /// is not to be shown.
     /// </summary>
-    private bool Agreed(PlayerId me, PlayerId with, ChatLine line, bool copy)
+    private bool Agreed(PlayerId me, PlayerId with, ChatLine line)
     {
         var now = DateTime.UtcNow;
         if (TellLink.Read(line.Text) is { } secret)
         {
             waiting.Learn(me, with, secret, line.Own);
+            mail.Agreed(me, with, now);
             return true;
         }
 
-        // A copy for a group chat says nothing about a message to them alone.
-        if (copy) return false;
         if (line.Own) waiting.Shown(me, with, now);
         else
         {
@@ -1110,7 +1132,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     {
         // Someone may have joined a moment ago.
         ReadParty();
-        var message = ++groupMessages;
+        var message = ++messages;
         foreach (var line in config.Lines(prefix, text))
         {
             var body = Outgoing.Body(line);
@@ -1140,31 +1162,17 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
 
     public void SendAll(TabSettings group, string text)
     {
-        if (group.IsShared)
+        if (!group.IsShared || Me is not { } me) return;
+        if (group.As != me.Key)
         {
-            if (Me is not { } me) return;
-            if (group.As != me.Key)
-            {
-                Book.Note(group, $"This group chat belongs to {group.As.Split('@')[0]}. Log in with them to write here.");
-                return;
-            }
-
-            var said = SharedGroups.Text(ItemLink.Named(text, LinkedItem));
-            InGroup(group, new ChatLine { Channel = Channel.Tell, Player = me, Own = true, Runs = Links.Find(said).ToList(), Group = group.Code, Delivery = group.Joined.Count > 0 ? relay.Say(group, said) : null }, me);
+            Book.Note(group, $"This group chat belongs to {group.As.Split('@')[0]}. Log in with them to write here.");
+            return;
         }
 
-        var message = ++groupMessages;
-        foreach (var (to, line) in config.Copies(group, text)) sender.Send(line, () => tells.Sent(group.Id, message, to, DateTime.UtcNow));
+        var said = SharedGroups.Text(ItemLink.Named(text, LinkedItem));
+        InGroup(group, new ChatLine { Channel = Channel.Tell, Player = me, Own = true, Runs = Links.Find(said).ToList(), Group = group.Code, Delivery = group.Joined.Count > 0 ? relay.Say(group, said) : null }, me);
     }
 
-    /// <summary>Says in a group chat who didn't get a message.</summary>
-    private void Failed(FailedTell failed)
-    {
-        if (config.Tabs.FirstOrDefault(t => t.Id == failed.Group) is not { } group) return;
-        var name = Names.Display(config, failed.To);
-        var what = failed.Told ?? "your message";
-        Book.Note(group, failed.Reason.Length > 0 ? $"{name} didn't get {what}. The game says: {failed.Reason}" : $"{name} may not have {what}: the game didn't show it as sent.");
-    }
     public void Close() => main.IsOpen = false;
     public void PlaySound(int sound) => UIGlobals.PlayChatSoundEffect((uint)Math.Clamp(sound, 1, 16));
 

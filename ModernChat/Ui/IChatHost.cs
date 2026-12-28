@@ -53,7 +53,7 @@ public interface IChatHost
     void Send(string prefix, string text);
     /// <summary>Takes back an own direct message that waits for someone who is offline.</summary>
     void TakeBack(WaitingTell tell);
-    /// <summary>Sends everyone in a group chat their own copy.</summary>
+    /// <summary>Writes in a group chat, through the server.</summary>
     void SendAll(TabSettings group, string text);
     /// <summary>Someone's conversation is on screen: find out whether they have ModernChat.</summary>
     void LookUp(PlayerId player);
@@ -93,16 +93,23 @@ public interface IChatHost
     void SetRpMode(PlayerId player, bool on);
     void SetRpMode(TabSettings group, bool on);
     /// <summary>Makes a group chat tab and opens it.</summary>
-    /// <param name="rp">In the larger window, sending to the party. Otherwise in the main one, sending to the people in it.</param>
+    /// <param name="people">Everyone who is asked to join. They have ModernChat.</param>
+    /// <param name="rp">In the larger window. Otherwise in the main one.</param>
     void StartGroup(IReadOnlyList<PlayerId> people, bool rp);
-    /// <summary>Adds someone to a group chat, or takes them out.</summary>
+    /// <summary>Asks someone into a group chat, if they have ModernChat, or takes them out.</summary>
     void ChangeGroup(TabSettings group, PlayerId player, bool add);
-    /// <summary>Invites everyone in a group chat who has ModernChat, so that it is the same for all of them.</summary>
+    /// <summary>Invites everyone in a group chat who has ModernChat, and those who didn't join yet again.</summary>
     void ShareGroup(TabSettings group);
     /// <summary>Tells the others in a shared group chat that this person is gone. The tab stays, for them alone.</summary>
     void LeaveGroup(TabSettings group);
     /// <summary>Whether a shared group chat is connected to the server.</summary>
     bool GroupOnline(TabSettings group);
+    /// <summary>Whether someone in a group chat is online with ModernChat.</summary>
+    bool GroupOnline(TabSettings group, PlayerId player);
+    /// <summary>Whether someone has ModernChat but can't be invited, because their version is older or they don't want to be found.</summary>
+    bool MissesInvites(PlayerId player);
+    /// <summary>Someone who can only be invited once both are online, because it was never checked that they are who they say.</summary>
+    bool WaitsToMeet(PlayerId player);
     /// <summary>A group chat has a new name, which is saved and told to those who share it.</summary>
     void GroupRenamed(TabSettings group);
     void ShowMain();

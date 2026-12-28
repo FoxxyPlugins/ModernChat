@@ -265,23 +265,17 @@ public class CoreTests
     }
 
     [Fact]
-    public void A_reaction_in_a_shared_group_leaves_out_those_without_ModernChat()
+    public void Reactions_in_a_group_chat_need_someone_who_joined()
     {
         var s = Settings();
         s.SignIn(Me);
         var group = s.NewGroup([Aria, Nell]);
         (group.Code, group.As) = ("K7QF2", Me.Key);
         var line = new ChatLine { Channel = Channel.Tell, Player = Me, Own = true, Group = "K7QF2", Runs = [new("hi")] };
-        var reaction = Reactions.Write("heart", "hi", false);
-        Assert.False(s.CanReact(line));
-        Assert.Empty(s.Copies(group, reaction));
         s.SetListed(Aria, true);
-        Assert.True(s.CanReact(line));
-        Assert.Equal([Aria], s.Copies(group, reaction).Select(c => c.To));
-        Assert.Equal(2, s.Copies(group, "hi").Count);
+        Assert.False(s.CanReact(line));
         group.Joined.Add(Aria.Key);
         Assert.True(s.CanReact(line));
-        Assert.Empty(s.Copies(group, reaction));
     }
 
     [Fact]
@@ -735,7 +729,8 @@ public class CoreTests
         book.Add(From(Channel.Tell, other, "other tell", other));
         var group = s.NewGroup([Aria, Nell]);
         string[] Shown() => book.Tab(group).Lines.Select(l => l.Text).ToArray();
-        Assert.Equal(["say", "tell", "mine"], Shown());
+        // Direct messages stay between two people.
+        Assert.Equal(["say", "mine"], Shown());
         Assert.Equal(Channel.Party, group.SendTo);
         Assert.Equal("Group Chat 2", s.NewGroup([Aria]).Name);
 
@@ -744,16 +739,12 @@ public class CoreTests
         book.Add(From(Channel.Say, other, "no"));
         book.Add(From(Channel.Say, Me, "live"));
         book.Add(From(Channel.Tell, Me, "to other", other));
-        Assert.Equal(["say", "tell", "mine", "party", "live"], Shown());
-
-        // History of someone's direct messages comes in later.
-        book.Restore(Aria, [new() { Time = Clock, Channel = Channel.Tell, Player = Aria, With = Aria, Runs = [new("old tell")] }]);
-        Assert.Equal("old tell", Shown()[0]);
+        Assert.Equal(["say", "mine", "party", "live"], Shown());
 
         group.Channels.Remove(Channel.Say);
         s.AddTo(group, other);
         book.ResetTab(group);
-        Assert.Equal(["old tell", "tell", "mine", "other", "other tell", "party", "to other"], Shown());
+        Assert.Equal(["mine", "other", "party"], Shown());
         group.Alert = true;
         var context = new AlertContext(false, false);
         s.AlertOnDirectMessages = false;
@@ -762,39 +753,7 @@ public class CoreTests
     }
 
     [Fact]
-    public void Tell_to_a_group_is_one_message_with_a_copy_each()
-    {
-        var s = Settings();
-        s.FindOthers = false;
-        s.EditPerson(Aria, p => p.Format = FormatRule.Always);
-        var group = s.NewGroup([Aria, Nell]);
-        var book = new ChatBook(s);
-        var copies = s.Copies([Aria, Nell], "**hi** both :heart:");
-        Assert.Equal(["/tell Aria Starling@Cactuar **hi** both :heart:"], copies.Where(c => c.To == Aria).Select(c => c.Line));
-        Assert.NotEqual(Outgoing.Body(copies[0].Line), Outgoing.Body(copies[1].Line));
-        var tab = book.Tab(group);
-        void Echo((PlayerId To, string Line) copy) => book.Add(new() { Channel = Channel.Tell, Player = Me, Own = true, With = copy.To, Runs = [new(Outgoing.Body(copy.Line))] });
-        foreach (var copy in copies) Echo(copy);
-        Assert.Equal([Aria, Nell], tab.Copies[Assert.Single(tab.Lines)]);
-        Assert.Single(book.With(Nell).Lines);
-        // The same words again are a new message.
-        foreach (var copy in copies) Echo(copy);
-        Assert.Equal(2, tab.Lines.Count);
-        // And so it is when the list is made again, with what ModernChat said itself.
-        book.Note(group, "note");
-        book.ResetTab(group);
-        Assert.Equal(["", "", "note"], book.Tab(group).Lines.Select(l => l.Own ? "" : l.Text));
-
-        // Long text has the same parts for everyone, part by part.
-        var story = string.Join(' ', Enumerable.Repeat("word :heart: and more", 60));
-        copies = s.Copies([Aria, Nell], story);
-        Assert.Equal([Aria, Nell, Aria, Nell], copies.Take(4).Select(c => c.To));
-        Assert.Equal(copies.Where(c => c.To == Aria).Select(c => Outgoing.Body(c.Line)), copies.Where(c => c.To == Nell).Select(c => Outgoing.Body(c.Line)));
-        Assert.All(copies, c => Assert.True(Outgoing.Bytes(c.Line) <= Outgoing.LineLimit));
-    }
-
-    [Fact]
-    public void Copies_that_fail_are_noticed()
+    public void Messages_that_fail_are_noticed()
     {
         var watch = new TellWatch();
         var now = new DateTime(2026, 1, 1);

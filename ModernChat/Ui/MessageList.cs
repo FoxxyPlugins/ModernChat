@@ -172,13 +172,8 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     private string Name(ChatLine line, bool combined)
     {
         var name = line.Player is { } player ? Names.Display(host.Settings, player) : line.Speaker;
-        // An answer from someone who didn't join can't reach the others.
-        if (shown?.Shared == true && line is { Channel: Channel.Tell, Own: false, Group: null }) return $"{name} to you";
         if (line.Group is { } code) return host.Settings.Tabs.FirstOrDefault(t => t.Knows(code)) is { } group && group.Id != shown?.Id ? $"{name} to {group.Name}" : name;
-        if (!combined || rp || line is not { Channel: Channel.Tell, Own: true, With: { } to }) return name;
-        var got = shown?.Copies.GetValueOrDefault(line);
-        if (got == null) return $"{name} to {Names.Display(host.Settings, to)}";
-        return shown!.Members.All(got.Contains) ? $"{name} to all" : $"{name} to {string.Join(", ", got.Select(p => Names.Display(host.Settings, p)))}";
+        return combined && !rp && line is { Channel: Channel.Tell, Own: true, With: { } to } ? $"{name} to {Names.Display(host.Settings, to)}" : name;
     }
 
     /// <summary>Who a mention is about: first the people in this conversation, then those nearby, then everyone known. Never this character, who can't be messaged or usefully targeted.</summary>

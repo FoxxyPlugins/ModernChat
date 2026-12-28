@@ -179,9 +179,14 @@ public sealed class Sidebar(IChatHost host, ChatView view)
             ImGui.PopID();
             ImGui.SameLine(0, Theme.Px(2));
             ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Full(host.Settings, player));
+            host.LookUp(player);
+            if (host.Settings.HasModernChat(player)) continue;
+            ImGui.SameLine(0, Theme.Px(6));
+            ImGui.TextDisabled(host.Settings.Lacks(player) ? "doesn't have ModernChat" : "looking...");
         }
 
-        ImGui.BeginDisabled(chosen.Count == 0);
+        // Group chats are for people with ModernChat. For everyone else there is the party.
+        ImGui.BeginDisabled(chosen.Count == 0 || !chosen.All(host.Settings.HasModernChat));
         if (Theme.PrimaryButton("Start group chat"))
         {
             host.StartGroup(chosen.ToList(), false);

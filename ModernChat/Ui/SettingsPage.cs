@@ -205,7 +205,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Alert me for every message here", edit.Alert, v => edit.Alert = v);
         Toggle("Count unread messages", edit.ShowUnread, v => edit.ShowUnread = v);
 
-        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Full(s, p)))} and your own." + (edit.IsShared ? " It is shared: deleting it tells the others that you left." : ""));
+        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Full(s, p)))} and your own." + (edit.IsShared ? " Deleting it tells the others that you left." : ""));
 
         var index = s.Tabs.IndexOf(edit);
         ImGui.BeginDisabled(index == 0);
@@ -509,7 +509,8 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("People without ModernChat");
         Help("They get plain text: no Markdown, no line breaks, and only emoji that the game can show.");
         Toggle("Find other ModernChat users automatically", s.FindOthers, x => s.FindOthers = x,
-            "ModernChat checks whether a character has it, under a scrambled ID instead of the name. When you open a DM or GroupChat, or are in a party, the server is asked about the people in it. Turn this off and your characters are taken out, and nobody is looked up any more. Shared group chats and tells to people who are offline go through the server either way.");
+            "ModernChat checks whether a character has it, under a scrambled ID instead of the name. When you open a DM or GroupChat, or are in a party, the server is asked about the people in it. Turn this off and your characters are taken out, nobody is looked up any more, and you can't invite or be invited to group chats. Group chats you are in and tells to people who are offline go through the server either way.");
+        Toggle("Let people invite me to group chats", s.GroupInvites, x => s.GroupInvites = x);
         Toggle("Keep tells for people who are offline", s.KeepTells, x => s.KeepTells = x);
         Toggle("Full formatting in other shared channels", s.FormatInGroups, x => s.FormatInGroups = x, "For groups where everyone has ModernChat. Party chat does this by itself. Say, yell and shout always stay plain.");
 
@@ -741,15 +742,15 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("Your data");
         Help("Chat logs and data are never loaded or read by anything except ModernChat on your own PC. Nobody from the development team would ever ask to see them for any reason.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
-        Help("Everything except shared group chats and tells to people who are offline is ordinary game chat: the FFXIV client sends and receives it, and ModernChat sends it nowhere else.");
+        Help("Everything except group chats and tells to people who are offline is ordinary game chat: the FFXIV client sends and receives it, and ModernChat sends it nowhere else.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
-        Help("Messages in a shared group chat go through the ModernChat server. They are encrypted on your PC, and only the people in that chat can read them. The server deletes each message as soon as everyone has it. When someone is offline, it keeps the message for them for up to 7 days, and then deletes it.");
+        Help("Messages in a group chat go through the ModernChat server. They are encrypted on your PC, and only the people in that chat can read them. The server deletes each message as soon as everyone has it. When someone is offline, it keeps the message for them for up to 7 days, and then deletes it.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("A tell to someone who is offline waits on the server if you both have ModernChat and have written to each other before. It is encrypted on your PC, and only the two of you can read it. The server doesn't know who it is from or for. It deletes the tell when they have it, when you take it back, or after 14 days. The first time you two write, ModernChat sends one hidden tell with the key for this. You can turn this off in Sending.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
-        Help("Invites to a group chat are game tells, and people in it who didn't join get your messages as game tells.");
+        Help("Invites to a group chat go through the server too, encrypted on your PC for the person you invite. The server keeps an invite until they answer it, for up to 14 days, and only knows it by scrambled codes. While you play, ModernChat stays connected to the server to get invites and messages, and the people in your group chats see that you are online. If you decline, nobody is told. The first time, ModernChat sends one tell between the two of you that it hides, to check that you are who you say.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
-        Help("The server also keeps: for each shared group chat, its name and members, encrypted, and which of the unnamed members joined, until everyone left or nobody used it for 90 days. And for each character with ModernChat, a scrambled code without the name, for 30 days after they last played.");
+        Help("The server also keeps: for each group chat, its name and members, encrypted, and which of the unnamed members joined, until everyone left or nobody used it for 90 days. And for each character with ModernChat, a scrambled code without the name and a public key to encrypt invites with, for 30 days after they last played.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("To know who has ModernChat, the server is asked about the people in your direct messages, group chats and party, also by scrambled codes. It keeps no record of who asked about whom. You can turn this off in Sending.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));

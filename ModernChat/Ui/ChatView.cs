@@ -33,10 +33,7 @@ public sealed class ChatView
     private TabSettings CurrentTab => tab != null && host.Settings.Tabs.Contains(tab) && !tab.Closed ? tab : host.Settings.Tabs.FirstOrDefault(t => !t.Closed) ?? host.Settings.Tabs[0];
 
     /// <summary>Whether new lines in this conversation are being seen right now, given that the window is open.</summary>
-    public bool IsReading(Conversation conversation) => Page == Page.Chat && pane.AtBottom && (conversation == Current || conversation is { Rp: false, With: { } with } && ShowsGroupWith(with));
-
-    /// <summary>Whether a group chat is open that has the direct messages with someone.</summary>
-    public bool ShowsGroupWith(PlayerId player) => Page == Page.Chat && person == null && CurrentTab.ShowsTells(player);
+    public bool IsReading(Conversation conversation) => Page == Page.Chat && pane.AtBottom && conversation == Current;
 
     public bool IsShown(Conversation conversation) => Page == Page.Chat && conversation == Current;
 

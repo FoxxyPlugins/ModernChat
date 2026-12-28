@@ -690,6 +690,17 @@ foreach (var (missing, sent, text) in ((PlayerId[], bool, string)[])[([], true, 
 
 host.Book.Add(new ChatLine { Channel = Channel.Tell, Player = Story.Bram, With = Story.Bram, Runs = [new("I can come later")] });
 Shot("share-chat", new Vector2(100, 300));
+host.Settings.AddTo(rpGroup, Story.Nell);
+rpGroup.Joined.Add(Story.Bram.Key);
+rpGroup.ToAsk[Story.Nell.Key] = "x";
+host.Book.ResetTab(rpGroup);
+Shot("share-online");
+Shot("share-online-menu", new Vector2(850, 58), click: true);
+Shot("share-online-menu", new Vector2(700, 600));
+Shot("group-close", new Vector2(100, 300), click: true);
+rpGroup.Joined.Remove(Story.Bram.Key);
+host.Settings.EditPerson(Story.Nell, _ => { });
+rpGroup.People.Remove(Story.Nell.Key);
 rpGroup.Owner = Story.Aria.Key;
 Shot("share-member", new Vector2(850, 58), click: true);
 Shot("share-member", new Vector2(700, 600));
@@ -967,13 +978,8 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public void Send(string prefix, string text) => Console.WriteLine("  sent: " + string.Join(" | ", Settings.Lines(prefix, text)));
     public void SendAll(TabSettings group, string text)
     {
-        foreach (var (to, line) in Settings.Copies(group, text))
-        {
-            Console.WriteLine("  sent: " + line);
-            if (to != Story.Nell) Book.Add(new ChatLine { Channel = Channel.Tell, Player = Me, With = to, Own = true, Runs = [new(Outgoing.Body(line))] });
-        }
-
-        Book.Note(group, "Nell Ashdown didn't get your message. The game says: Message to Nell Ashdown could not be sent.");
+        if (group.IsShared) Book.Add(group, new ChatLine { Channel = Channel.Tell, Player = Me, Own = true, Group = group.Code, Runs = [new(text)] }, out _);
+        Console.WriteLine("  sent to the group chat: " + text);
     }
 
     public void LookUp(PlayerId player) { }
@@ -1010,7 +1016,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
     {
         var group = Settings.NewGroup(people);
         group.RpMode = rp;
-        if (!rp) (group.InviteAll, group.SendTo) = (true, Channel.Tell);
+        new SharedGroups(Settings).Invite(group, Story.Me, people);
         GroupStarted(group);
         Console.WriteLine("  group: " + string.Join(", ", group.People));
     }
@@ -1025,12 +1031,15 @@ public sealed class FakeHost(Screen screen) : IChatHost
 
     public void ShareGroup(TabSettings group)
     {
-        foreach (var line in new SharedGroups(Settings).Invite(group, Story.Me, group.Members().Where(Settings.HasModernChat))) Console.WriteLine("  sent: " + line.Line);
+        new SharedGroups(Settings).Invite(group, Story.Me, group.Members().Where(Settings.HasModernChat));
         Book.ResetTab(group);
     }
 
     public void LeaveGroup(TabSettings group) => Console.WriteLine("  left: " + group.Name);
     public bool GroupOnline(TabSettings group) => true;
+    public bool GroupOnline(TabSettings group, PlayerId player) => group.Joined.Contains(player.Key) && player != Story.Bram;
+    public bool MissesInvites(PlayerId player) => false;
+    public bool WaitsToMeet(PlayerId player) => player == Story.Nell;
     public void GroupRenamed(TabSettings group) { }
     public void PlaySound(int sound) { }
     public void Save() { }

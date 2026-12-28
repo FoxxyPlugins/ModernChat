@@ -224,8 +224,11 @@ public sealed class AskWindow : ChatWindow
         Invite = invite;
         Size = null;
         Flags |= ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing;
+        BgAlpha = 1;
         IsOpen = true;
     }
+
+    public override bool DrawConditions() => Host.IsNext(this) && base.DrawConditions();
 
     public override void Update()
     {
@@ -239,7 +242,7 @@ public sealed class AskWindow : ChatWindow
     {
         if (AskPanel.Draw(Host, Invite) is not { } yes) return;
         IsOpen = false;
-        if (yes) Host.Join(Invite);
+        Host.Answer(Invite, yes);
     }
 }
 

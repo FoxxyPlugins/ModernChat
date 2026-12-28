@@ -3,7 +3,7 @@
     "Author": "Robbie",
     "Name": "ModernChat",
     "InternalName": "ModernChat",
-    "AssemblyVersion": "0.59.0.0",
+    "AssemblyVersion": "0.68.4.0",
     "Description": "A compact chat window in place of the game's own, that works like a messenger.\n• Tabs on the left that mix any channels, and a place of its own for every person you talk to.\n• Standard emoji, and reactions that people without the plugin can read too.\n• A color for every name, random or your pick.\n• Group chats that are the same for everyone in them.\n• Alerts for certain people, words or tabs.\n• Nicknames, notes, saved direct messages you can search, pop-out windows and a streamer mode.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/FoxxyPlugins/ModernChat",

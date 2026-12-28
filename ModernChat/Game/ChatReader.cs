@@ -45,6 +45,7 @@ public static class ChatReader
             Own = outgoing || sender == me,
             Runs = runs,
             Marked = marked,
+            Battle = BattleKind.FromGame((int)message.LogKind, (int)message.SourceKind, (int)message.TargetKind),
         };
     }
 

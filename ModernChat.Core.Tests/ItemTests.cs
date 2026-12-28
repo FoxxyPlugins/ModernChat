@@ -26,6 +26,19 @@ public class ItemTests
     [InlineData("hello", "", "hello")]
     public void A_link_joins_what_was_typed(string typed, string added, string expected) => Assert.Equal(expected, ItemLink.Join(typed, added));
 
+    [Theory]
+    [InlineData("<item>", true)]
+    [InlineData("<flag>", true)]
+    [InlineData("<t>", true)]
+    [InlineData("<>", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    [InlineData("/", false)]
+    [InlineData("look <item>", false)]
+    [InlineData("<item> <flag>", false)]
+    [InlineData("<item><flag>", false)]
+    public void Only_a_code_by_itself_is_one(string? text, bool code) => Assert.Equal(code, ItemLink.IsCode(text));
+
     [Fact]
     public void The_code_for_a_link_goes_out_as_it_is()
     {

@@ -23,6 +23,7 @@ public sealed unsafe class GameChat : IDisposable
 
     private readonly Action<string> type;
     private readonly Action reply;
+    private readonly Action<string> insert;
     private readonly Func<PlayerId, ulong, bool> message;
     private readonly HashSet<string> hidden = [];
     private readonly Dictionary<int, KeyPress> presses = [];
@@ -37,21 +38,24 @@ public sealed unsafe class GameChat : IDisposable
     private DateTime opened;
     private DateTime left;
     private DateTime linked;
+    private string? added;
     private ushort leftTo;
 
     /// <param name="type">Take the keyboard, starting with this text.</param>
     /// <param name="enter">The same, by the chat key.</param>
     /// <param name="reply">Answer whoever wrote last.</param>
+    /// <param name="insert">Put one of the game's codes, such as &lt;item&gt;, behind what is being written.</param>
     /// <param name="message">Open the messages with a player, who comes with the game's number for them. False leaves it to the game.</param>
-    public GameChat(Action<string> type, Action enter, Action reply, Func<PlayerId, ulong, bool> message)
+    public GameChat(Action<string> type, Action enter, Action reply, Action<string> insert, Func<PlayerId, ulong, bool> message)
     {
-        (this.type, this.reply, this.message) = (type, reply, message);
+        (this.type, this.reply, this.insert, this.message) = (type, reply, insert, message);
         // The command key moves to the box and starts a command there. The chat key, Enter for most, only moves there, and only
         // while no window of the game has the keyboard. Last, so that a key set for two of these does the other one.
         actions = [("CMD_COMMAND", () => type("/"), false), ("CMD_REPLY", reply, false), ("CMD_CHAT", enter, true)];
         // Loading screens and cutscenes show the chat window again between two updates, so it is also caught right there.
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostShow, Parts, OnShown);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, Parts, OnShown);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreRefresh, "ChatLog", OnRefresh);
         try
         {
             tell = Plugin.Hooks.HookFromAddress<RaptureShellModule.Delegates.SetContextTellTarget>((nint)RaptureShellModule.MemberFunctionPointers.SetContextTellTarget, OnTell);
@@ -73,9 +77,15 @@ public sealed unsafe class GameChat : IDisposable
     public void Update(bool hide, bool replace, bool typing)
     {
         (hiding, replacing) = (hide, replace);
+        if (added is { } code)
+        {
+            added = null;
+            insert(code);
+        }
+
         if (!hide)
         {
-            if (DateTime.UtcNow - linked < TimeSpan.FromMilliseconds(500)) TakeOver();
+            if (Linking) TakeOver();
             Restore();
             return;
         }
@@ -87,7 +97,27 @@ public sealed unsafe class GameChat : IDisposable
         Keys(typing);
     }
 
-    /// <summary>Makes an item the one the game puts in place of &lt;item&gt;. The game also writes that in its own box, from where it moves here.</summary>
+    /// <summary>
+    /// "Link" in the game's menus, for an item, a place on the map and the like: the game tells its chat window to put a code in
+    /// its box. That box is out of sight and can't get the keyboard, so the code comes here instead.
+    /// </summary>
+    private void OnRefresh(AddonEvent happened, AddonArgs args)
+    {
+        if (!replacing && !Linking || args is not AddonRefreshArgs { AtkValues: not 0, AtkValueCount: > 2 } refresh) return;
+        // First what the window is to do, and third the text to add.
+        var text = (AtkValue*)refresh.AtkValues + 2;
+        if (((int)text->Type & 0xF) != (int)AtkValueType.String || !text->String.HasValue) return;
+        var code = text->String.ToString().Trim();
+        if (!ItemLink.IsCode(code)) return;
+        Plugin.Log.Debug("The game adds {Code} to the chat", code);
+        added = code;
+        args.PreventOriginal();
+    }
+
+    /// <summary>Just after <see cref="Link"/>.</summary>
+    private bool Linking => DateTime.UtcNow - linked < TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Makes an item the one the game puts in place of &lt;item&gt;.</summary>
     public void Link(uint item)
     {
         var agent = AgentChatLog.Instance();
@@ -111,6 +141,7 @@ public sealed unsafe class GameChat : IDisposable
     public void Dispose()
     {
         Plugin.AddonLifecycle.UnregisterListener(OnShown);
+        Plugin.AddonLifecycle.UnregisterListener(OnRefresh);
         hiding = false;
         tell?.Dispose();
         tellInField?.Dispose();

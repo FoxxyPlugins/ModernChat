@@ -12,6 +12,7 @@ namespace ModernChat.Core;
 /// [2026-12-25 20:26:31] &lt;Merchant&gt; welcome!
 /// [2026-12-25 20:26:40] -- You obtain a [Potion](item:4551).
 /// [2026-12-25 20:26:52] -- &lt;#F2A0C8>[Some plugin]&lt;/#> done
+/// [2026-12-25 20:27:03] -- {ToYou Healing} You recover 411 HP.
 /// </code>
 /// </summary>
 public static partial class TextLog
@@ -26,6 +27,10 @@ public static partial class TextLog
 
     [GeneratedRegex("<#(?<color>[0-9A-F]{6})>(?<text>.*?)</#>")]
     private static partial Regex Colored { get; }
+
+    /// <summary>In front of a line of the battle log, for a tab's filter.</summary>
+    [GeneratedRegex(@"^\{(?<who>[A-Za-z]+) (?<what>[A-Za-z]+)\} ")]
+    private static partial Regex Fight { get; }
 
     public static string Write(ChatLine line)
     {
@@ -47,6 +52,7 @@ public static partial class TextLog
             : line.Player is { } player && PlayerId.Parse(player.Key) == player ? line.Action ? $"* {player.Key} " : $"{player.Key}: "
             : (line.Player?.Name ?? line.Speaker) is { Length: > 0 } speaker ? $"<{speaker.Replace('>', ' ')}> "
             : "-- ";
+        if (line.Battle is { } battle) who += $"{{{battle.Who} {battle.What}}} ";
         return $"[{line.Time.LocalDateTime.ToString(Clock, CultureInfo.InvariantCulture)}] {who}{text.ToString().ReplaceLineEndings(" ")}";
     }
 
@@ -57,6 +63,14 @@ public static partial class TextLog
         if (!match.Success || !DateTime.TryParseExact(match.Groups["time"].Value, Clock, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var time)) return null;
         var action = match.Groups["doer"].Success;
         var player = PlayerId.Parse(action ? match.Groups["doer"].Value : match.Groups["player"].Value);
+        var text = match.Groups["text"].Value;
+        BattleKind? battle = null;
+        if (channel == Channel.Battle && Fight.Match(text) is { Success: true } fight && Enum.TryParse(fight.Groups["who"].Value, out BattleWho who) && Enum.TryParse(fight.Groups["what"].Value, out BattleWhat what))
+        {
+            battle = new(who, what);
+            text = text[fight.Length..];
+        }
+
         return new ChatLine
         {
             Time = time,
@@ -66,7 +80,8 @@ public static partial class TextLog
             Speaker = match.Groups["speaker"].Value,
             Own = player == me,
             Action = action,
-            Runs = Runs(match.Groups["text"].Value),
+            Runs = Runs(text),
+            Battle = battle,
         };
     }
 

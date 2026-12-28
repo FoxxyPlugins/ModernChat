@@ -34,12 +34,15 @@ public static class ItemLink
 {
     public const string Code = "<item>";
 
+    /// <summary>One of the game's short codes, all by itself: what it puts in the chat box for an item, a place on the map and the like.</summary>
+    public static bool IsCode(string? text) => text is ['<', _, .., '>'] && text.AsSpan(1, text.Length - 2).IndexOfAnyExceptInRange('0', 'z') < 0 && !text.AsSpan(1, text.Length - 2).ContainsAny('<', '>');
+
     /// <summary>What the box holds after the game wants to put something in it. Its short codes join what was typed; a command only goes in an empty box.</summary>
     public static string Join(string typed, string added)
     {
         if (typed.Length == 0) return added;
         added = added.Trim();
-        if (added is not ['<', .., '>'] || typed.Contains(added, StringComparison.Ordinal)) return typed;
+        if (!IsCode(added) || typed.Contains(added, StringComparison.Ordinal)) return typed;
         return typed + (char.IsWhiteSpace(typed[^1]) ? "" : " ") + added;
     }
 

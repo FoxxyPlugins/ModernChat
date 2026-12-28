@@ -138,7 +138,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         windows.AddWindow(rp);
         windows.AddWindow(settings);
         friends = new FriendReader(Friends, KeepGroups);
-        gameChat = new GameChat(start => Type(start), () => Type(slash: false), Reply, (player, id) =>
+        gameChat = new GameChat(start => Type(start), () => Type(slash: false), Reply, Insert, (player, id) =>
         {
             ids.Learn(player, id, DateTime.UtcNow);
             ShowPerson(player);
@@ -257,6 +257,17 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         var last = Book.Direct.Select(c => (c.With, Line: c.Lines.LastOrDefault(l => !l.Own))).Where(c => c.Line != null).MaxBy(c => c.Line!.Time);
         if (last.With is { } player) ShowPerson(player);
         else Type();
+    }
+
+    /// <summary>Puts a link behind what is being written, in the window last typed or clicked in. That can be a pop-out too.</summary>
+    private void Insert(string code)
+    {
+        if (popouts.Where(p => p.Visible).MaxBy(p => p.Used) is { } popout && popout.Used > main.Used && !(rp.Visible && rp.Used > popout.Used))
+        {
+            InUse();
+            popout.Composer.OpenFromKey(code, false);
+        }
+        else Type(code, false);
     }
 
     /// <summary>The chat key was pressed: it goes to the window last typed or clicked in, so that nothing lands in someone's DM by surprise. A closed main window opens again.</summary>
@@ -1153,7 +1164,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
                 break;
             case Core.ItemAction.Link:
                 gameChat.Link(id);
-                Type(ItemLink.Code, false);
+                Insert(ItemLink.Code);
                 break;
             case Core.ItemAction.CopyName when Item(link) is { } item:
                 ImGui.SetClipboardText(item.Name);

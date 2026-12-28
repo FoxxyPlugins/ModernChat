@@ -93,7 +93,7 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
     {
         if (tabs.TryGetValue(tab.Id, out var found)) return found;
         var conversation = tabs[tab.Id] = new Conversation(tab.Id, null) { Rp = tab.Group, Shared = tab.IsShared, Members = tab.Group ? tab.Members().ToList() : [] };
-        IEnumerable<ChatLine> lines = recent.Where(l => tab.Channels.Contains(l.Channel));
+        IEnumerable<ChatLine> lines = recent.Where(tab.Includes);
         if (tab.Group)
         {
             var people = conversation.Members;

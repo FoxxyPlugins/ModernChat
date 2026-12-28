@@ -46,7 +46,7 @@ public abstract class ChatWindow : Window
         Content();
         if (InUse()) Host.InUse();
         if ((Flags & (ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize)) == 0) Corner.Outline();
-        if (Typing || ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) Used = DateTime.UtcNow;
+        if (Typing || (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) Used = DateTime.UtcNow;
     }
 
     /// <summary>ImGui's own id for it, once drawn.</summary>
@@ -162,6 +162,8 @@ public sealed class PopoutWindow : ChatWindow
 
     public bool Shows(Conversation conversation) => person != null ? conversation.With == person && !conversation.Rp : conversation.Id == tab!.Id;
     public bool IsReading(Conversation conversation) => Visible && pane.AtBottom && Shows(conversation);
+    public Composer Composer => pane.Composer;
+    protected override bool Typing => pane.Composer.Active;
 
     public override void Update()
     {

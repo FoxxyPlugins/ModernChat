@@ -258,6 +258,8 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             ImGui.PopID();
         }
 
+        if (!edit.Group && edit.Channels.Contains(Channel.Battle)) BattleGrid(edit);
+
         ImGui.Dummy(new Vector2(0, Theme.Px(4)));
         ImGui.BeginDisabled(s.ChannelColors.Count == 0);
         if (ImGui.Button("Use the game's colors for all")) Set(s.ChannelColors.Clear);
@@ -267,6 +269,98 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         if (!recolored || ImGui.IsAnyItemActive()) return;
         recolored = false;
         host.Save();
+    }
+
+    private static readonly (BattleWho Who, string Name)[] BattleColumns =
+    [
+        (BattleWho.ByYou, "By you"), (BattleWho.ToYou, "To you"), (BattleWho.Party, "Party"), (BattleWho.Alliance, "Alliance"), (BattleWho.Others, "Others"),
+        (BattleWho.Enemies, "Enemies"), (BattleWho.Npcs, "NPCs"),
+    ];
+
+    private static readonly (BattleWhat What, string Name)[] BattleRows =
+    [
+        (BattleWhat.Damage, "Damage"), (BattleWhat.Misses, "Misses"), (BattleWhat.Actions, "Actions and casts"), (BattleWhat.Items, "Items used"), (BattleWhat.Healing, "Healing"),
+        (BattleWhat.Buffs, "Buffs"), (BattleWhat.Debuffs, "Debuffs"), (BattleWhat.Endings, "Effects ending"), (BattleWhat.Defeats, "Defeats"),
+    ];
+
+    /// <summary>Which lines of the battle log a tab shows. Where it doesn't fit it scrolls sideways, and what the rows are stays in sight.</summary>
+    private void BattleGrid(TabSettings tab)
+    {
+        Title("Battle log");
+        ImGui.SameLine();
+        if (ImGui.SmallButton(tab.ShowsAllBattle ? "None##battle" : "All##battle"))
+        {
+            var show = !tab.ShowsAllBattle;
+            foreach (var (what, _) in BattleRows) tab.ShowBattle(what, BattleWho.All, show);
+            Changed(tab);
+        }
+
+        var pad = new Vector2(Theme.Px(9), Theme.Px(2));
+        var box = ImGui.GetFrameHeight();
+        var names = BattleRows.Max(r => ImGui.CalcTextSize(r.Name).X);
+        var widths = BattleColumns.Select(c => MathF.Max(ImGui.CalcTextSize(c.Name).X, box)).ToArray();
+        var needed = names + widths.Sum() + pad.X * 2 * (widths.Length + 1);
+        var narrow = needed > ImGui.GetContentRegionAvail().X;
+        var height = (box + pad.Y * 2) * (BattleRows.Length + 1) + (narrow ? ImGui.GetStyle().ScrollbarSize : 0);
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, pad);
+        var flags = ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoSavedSettings;
+        if (ImGui.BeginTable("##battlegrid", widths.Length + 1, narrow ? flags | ImGuiTableFlags.ScrollX : flags | ImGuiTableFlags.NoHostExtendX, new Vector2(0, narrow ? height : 0)))
+        {
+            ImGui.TableSetupColumn("##what", ImGuiTableColumnFlags.WidthFixed, names);
+            for (var i = 0; i < widths.Length; i++) ImGui.TableSetupColumn(BattleColumns[i].Name, ImGuiTableColumnFlags.WidthFixed, widths[i]);
+            if (narrow) ImGui.TableSetupScrollFreeze(1, 0);
+            ImGui.TableNextRow(ImGuiTableRowFlags.None, box + pad.Y * 2);
+            ImGui.TableNextColumn();
+            for (var i = 0; i < widths.Length; i++)
+            {
+                ImGui.TableNextColumn();
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (widths[i] - ImGui.CalcTextSize(BattleColumns[i].Name).X) / 2);
+                var who = BattleColumns[i].Who;
+                if (!AllOrNone(BattleColumns[i].Name)) continue;
+                var show = BattleRows.Any(r => !tab.ShowsBattle(r.What, who));
+                foreach (var (what, _) in BattleRows) tab.ShowBattle(what, who, show);
+                Changed(tab);
+            }
+
+            foreach (var (what, name) in BattleRows)
+            {
+                ImGui.TableNextRow(ImGuiTableRowFlags.None, box + pad.Y * 2);
+                ImGui.TableNextColumn();
+                if (AllOrNone(name))
+                {
+                    tab.ShowBattle(what, BattleWho.All, !tab.ShowsBattle(what, BattleWho.All));
+                    Changed(tab);
+                }
+
+                for (var i = 0; i < widths.Length; i++)
+                {
+                    ImGui.TableNextColumn();
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (widths[i] - box) / 2);
+                    var on = tab.ShowsBattle(what, BattleColumns[i].Who);
+                    if (!ImGui.Checkbox($"##{what}{i}", ref on)) continue;
+                    tab.ShowBattle(what, BattleColumns[i].Who, on);
+                    Changed(tab);
+                }
+            }
+
+            ImGui.EndTable();
+        }
+
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary>The name of a row or column, which switches all of it.</summary>
+    private static bool AllOrNone(string name)
+    {
+        ImGui.AlignTextToFramePadding();
+        var at = ImGui.GetCursorScreenPos();
+        var over = ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, at + new Vector2(ImGui.CalcTextSize(name).X, ImGui.GetFrameHeight()));
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(over ? Theme.Accent : Theme.Text));
+        ImGui.TextUnformatted(name);
+        ImGui.PopStyleColor();
+        if (!ImGui.IsItemHovered()) return false;
+        Theme.Tip("Click for all or none");
+        return ImGui.IsItemClicked();
     }
 
     /// <summary>A small square with a channel's text color, which opens the color picker.</summary>

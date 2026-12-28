@@ -6,7 +6,9 @@ using ModernChat.Preview;
 using ModernChat.Ui;
 
 // Usage: dotnet run -- <text font.ttf> <icon font.ttf> <output folder>
-const int Width = 1040, Height = 1040;
+// WIDE=1 makes room for a wide settings window; clicks in the other pictures are for the usual size.
+var Width = Environment.GetEnvironmentVariable("WIDE") != null ? 1500 : 1040;
+const int Height = 1040;
 var output = args[2];
 Directory.CreateDirectory(output);
 var screen = new Screen(Width, Height, float.Parse(args.ElementAtOrDefault(5) ?? "34"), args[0], args[1], Path.Combine(AppContext.BaseDirectory, "emoji.png"),
@@ -15,6 +17,7 @@ var host = new FakeHost(screen);
 var view = new ChatView(host);
 var settings = new SettingsPage(host, view, () => { });
 var settingsOpen = false;
+var settingsWidth = 880f;
 var asking = false;
 var news = false;
 RpView? rp = null;
@@ -42,7 +45,7 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             using var theme = Theme.Push(host.Settings);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
             ImGui.SetNextWindowPos(place);
-            ImGui.SetNextWindowSize(settingsOpen ? new Vector2(880, 920) : size);
+            ImGui.SetNextWindowSize(settingsOpen ? new Vector2(settingsWidth, 920) : size);
             corner.Before();
             ImGui.Begin("ModernChat", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollWithMouse);
             corner.After(true);
@@ -226,7 +229,45 @@ Shot("tint-away", new Vector2(850, 120), click: true);
 Console.WriteLine("  picked: " + string.Join(", ", host.Settings.ChannelColors.Select(c => $"{c.Key} {c.Value:X6}")));
 Shot("tint-reset", square, click: true, button: 1);
 Console.WriteLine("  after a right click: " + host.Settings.ChannelColors.Count);
+
+// The battle log's grid: too narrow for all of it, scrolled sideways, and wide enough.
+var fight = host.Settings.Tabs.First(t => t.Id == "battle");
+Story.Fight(host);
 settingsOpen = false;
+view.Show(fight);
+Shot("battle-all");
+settingsOpen = true;
+settings.EditTab(fight);
+Shot("battle-grid", new Vector2(700, 750));
+Shot("battle-grid", new Vector2(700, 750), () => ImGui.GetIO().AddMouseWheelEvent(0, -40));
+// The wheel stays with the page until the mouse moves.
+Shot("battle-grid-moved", new Vector2(300, 200));
+Shot("battle-grid-moved", new Vector2(700, 650));
+Shot("battle-grid-right", new Vector2(700, 650), () => ImGui.GetIO().AddMouseWheelEvent(-40, 0));
+Shot("battle-grid-moved", new Vector2(300, 200));
+Shot("battle-grid-moved", new Vector2(700, 650));
+Shot("battle-grid-up", new Vector2(700, 650), () => ImGui.GetIO().AddMouseWheelEvent(0, 3));
+Shot("battle-grid-moved", new Vector2(300, 200));
+Shot("battle-grid-left", new Vector2(700, 650), () => ImGui.GetIO().AddMouseWheelEvent(0, -40));
+Shot("battle-grid-left", new Vector2(700, 650), () => ImGui.GetIO().AddMouseWheelEvent(40, -40));
+settingsWidth = 1420;
+Shot("battle-grid-wide", new Vector2(1000, 200));
+if (Width > 1040)
+{
+    // Off by its name at the top: other players. Then one box, then a row.
+    Shot("battle-grid-column", new Vector2(1025, 400), click: true);
+    Shot("battle-grid-box", new Vector2(600, 499), click: true);
+    Shot("battle-grid-row", new Vector2(118, 699), click: true);
+    Shot("battle-grid-away", new Vector2(1000, 200));
+}
+
+Console.WriteLine("  hidden: " + string.Join(", ", fight.BattleHidden.Select(h => $"{h.Key} {h.Value}")));
+settingsWidth = 880;
+settingsOpen = false;
+view.Show(fight);
+Shot("battle-some");
+fight.BattleHidden.Clear();
+host.Book.ResetTab(fight);
 view.Show(host.Settings.Tabs[0]);
 Shot("tint-usual");
 host.Settings.ChannelColors[Channel.CrossLinkshell1] = 0x39FF14;
@@ -1008,6 +1049,20 @@ public static class Story
     }
 
     public static void Say(FakeHost host, PlayerId who, string text) => host.Book.Add(new ChatLine { Channel = Channel.Say, Player = who, Runs = Links.Find(text).ToArray() });
+
+    public static void Fight(FakeHost host)
+    {
+        void Line(BattleWho who, BattleWhat what, string text) => host.Book.Add(new ChatLine { Channel = Channel.Battle, Battle = new(who, what), Runs = [new(text)] });
+        Line(BattleWho.ByYou, BattleWhat.Actions, "You use Heavy Swing.");
+        Line(BattleWho.ByYou, BattleWhat.Damage, "You hit the striking wolf for 8421 damage.");
+        Line(BattleWho.ToYou, BattleWhat.Damage, "The striking wolf hits you for 3107 damage.");
+        Line(BattleWho.Party, BattleWhat.Damage, "Nell Ashdown hits the striking wolf for 6310 damage.");
+        Line(BattleWho.ToYou, BattleWhat.Healing, "You recover 5230 HP.");
+        Line(BattleWho.Others, BattleWhat.Damage, "Bram Oakhollow hits the little ladybug for 2044 damage.");
+        Line(BattleWho.Others, BattleWhat.Buffs, "Wren Tallow gains the effect of Peloton.");
+        Line(BattleWho.ToYou, BattleWhat.Endings, "You lose the effect of Regen.");
+        Line(BattleWho.ByYou, BattleWhat.Defeats, "You defeat the striking wolf.");
+    }
 
     public static void Scene(FakeHost host)
     {

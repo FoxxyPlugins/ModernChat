@@ -56,6 +56,9 @@ public sealed class ChatLine
 
     public IReadOnlyList<Run> Runs { get; init; } = [];
 
+    /// <summary>For the battle log, whose fight it is about and what happened. Null when the game didn't say.</summary>
+    [JsonIgnore] public BattleKind? Battle { get; init; }
+
     /// <summary>The code of the shared group chat it was written in.</summary>
     public string? Group { get; init; }
 

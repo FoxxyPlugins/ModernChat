@@ -1,13 +1,22 @@
 namespace ModernChat.Core;
 
-/// <summary>What the pop-up after an update says. For the next one, change the lines and count <see cref="Number"/> up.</summary>
+/// <summary>What the pop-up after an update says. For the next one, change <see cref="Latest"/> and count <see cref="Number"/> up.</summary>
 public static class News
 {
     /// <summary>Goes up only when there is something new to tell, not with every version.</summary>
-    public const int Number = 6;
+    public const int Number = 7;
 
     /// <summary>Under each heading its news: a few words in bold, which can be empty, and the rest.</summary>
-    public static readonly IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> Parts =
+    private static readonly IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> Latest =
+    [
+        ("Fixed",
+        [
+            ("", "Corrected issue with Tell tab in main chat window when pop-out window was scrolled."),
+        ]),
+    ];
+
+    /// <summary>The big update just before, number 6. Whoever skipped it still gets to read it.</summary>
+    private static readonly IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> Before =
     [
         ("New",
         [
@@ -33,6 +42,9 @@ public static class News
             ("", "UI updates and fixes to small issues."),
         ]),
     ];
+
+    /// <param name="seen">The number of the news someone read last.</param>
+    public static IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> For(int seen) => seen < 6 ? [.. Latest, .. Before] : Latest;
 
     /// <summary>Above the button to the Discord.</summary>
     public const string Help = "Have a suggestion or need support?";

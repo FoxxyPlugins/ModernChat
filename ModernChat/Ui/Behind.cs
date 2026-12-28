@@ -12,9 +12,9 @@ public static unsafe class Behind
 {
     /// <summary>Call after the windows are drawn and before the frame ends.</summary>
     /// <param name="windows">The windows, by id. Menus they opened stay in front.</param>
-    public static void Cut(IReadOnlyCollection<uint> windows, IReadOnlyList<Box> holes)
+    public static void Cut(IReadOnlyCollection<uint> windows, IReadOnlyList<Cover> covers)
     {
-        if (holes.Count == 0 || windows.Count == 0) return;
+        if (covers.Count == 0 || windows.Count == 0) return;
         var mouse = ImGui.GetMousePos();
         ref var all = ref ImGui.GetCurrentContext().Handle->Windows;
         for (var i = 0; i < all.Size; i++)
@@ -22,11 +22,11 @@ public static unsafe class Behind
             var window = all[i].Handle;
             if (window->Active == 0 || window->RootWindow == null || !windows.Contains(window->RootWindow->ID)) continue;
             var area = new Box(window->Pos.X, window->Pos.Y, window->Pos.X + window->Size.X, window->Pos.Y + window->Size.Y);
-            var over = holes.Where(h => h.Overlaps(area)).ToList();
+            var over = covers.Where(c => c.Around.Overlaps(area)).ToList();
             if (over.Count == 0) continue;
-            Cut(window->DrawList, over);
+            Cut(window->DrawList, over.SelectMany(c => c.Parts).ToList());
             // ImGui knows one hole for the mouse in each window. It is looked at in the next frame, so the nearest is the one that counts.
-            var near = over.MinBy(h => h.Distance(mouse.X, mouse.Y));
+            var near = over.Select(c => c.Around).MinBy(h => h.Distance(mouse.X, mouse.Y));
             window->HitTestHoleOffset = new ImVec2Ih((short)(near.Left - area.Left), (short)(near.Top - area.Top));
             window->HitTestHoleSize = new ImVec2Ih((short)(near.Right - near.Left), (short)(near.Bottom - near.Top));
         }

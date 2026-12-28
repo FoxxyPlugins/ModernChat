@@ -6,7 +6,7 @@ namespace ModernChat.Ui;
 
 public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
 {
-    private static readonly string[] Sections = ["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"];
+    private static readonly string[] Sections = ["General", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"];
     private TabSettings? editing;
     private string newKeyword = "";
     private string newPerson = "";
@@ -15,7 +15,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     private bool deletingChannels;
     private bool recolored;
 
-    public string Section { get; set; } = "Window";
+    public string Section { get; set; } = "General";
 
     public void EditTab(TabSettings tab) => (editing, Section) = (tab, "Tabs");
 
@@ -49,7 +49,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1);
         switch (Section)
         {
-            case "Window": Window(); break;
+            case "General": General(); break;
             case "Tabs": Tabs(); break;
             case "Look": Look(); break;
             case "Sending": Sending(); break;
@@ -110,7 +110,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         ImGui.PopStyleColor();
     }
 
-    private void Window()
+    private void General()
     {
         var s = host.Settings;
         Title("The game's chat window");
@@ -120,7 +120,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("Auto-Hide");
         Toggle("Hide in Combat", s.HideInCombat, x => s.HideInCombat = x);
         Toggle("Hide in Duties", s.HideInDuties, x => s.HideInDuties = x);
-        Toggle("Hide when Idle", s.HideWhenIdle, x => s.HideWhenIdle = x, "Comes back when someone writes. RP windows don't hide for this one.");
+        Toggle("Hide when Idle", s.HideWhenIdle, x => s.HideWhenIdle = x);
         if (s.HideWhenIdle)
         {
             var beside = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X;
@@ -133,7 +133,6 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             ImGui.Unindent(beside);
         }
 
-        Help("Your chat key or /modernchat shows the chat for a moment while it is hidden.");
         Title("Typing");
         Toggle("Keep typing after sending", s.KeepTyping, x => s.KeepTyping = x, "Otherwise the keyboard goes back to your character. Enter in an empty box does the same.");
         Title("Window");
@@ -384,7 +383,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
         Toggle("Show Markdown (works on your side for all players)", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
         Toggle("Show messages that contain only an Emoji larger", s.BigEmoji, x => s.BigEmoji = x);
-        Toggle("BetterTTV emotes", s.BetterTtv, host.UseBetterTtv, "Popular Twitch emotes such as catJAM, some of them moving. Their pictures are downloaded from betterttv.net.");
+        Toggle("BetterTTV emotes", s.BetterTtv, host.UseBetterTtv);
     }
 
     private void Sending()

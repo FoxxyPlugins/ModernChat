@@ -16,9 +16,9 @@ public static unsafe class GameWindows
     private static readonly HashSet<string> Seen = [];
 
     /// <param name="corner">Where the game's picture starts on screen.</param>
-    public static List<Box> Read(Vector2 corner)
+    public static List<Cover> Read(Vector2 corner)
     {
-        var found = new List<Box>();
+        var found = new List<Cover>();
         var manager = RaptureAtkUnitManager.Instance();
         if (manager == null) return found;
         ref var units = ref manager->AtkUnitManager.AllLoadedUnitsList;
@@ -32,10 +32,15 @@ public static unsafe class GameWindows
             Bounds bounds;
             (frame != null ? &frame->AtkResNode : unit->RootNode)->GetBounds(&bounds);
             if (bounds.Width <= 0 || bounds.Height <= 0) continue;
-            found.Add(new(corner.X + bounds.Pos1.X, corner.Y + bounds.Pos1.Y, corner.X + bounds.Pos2.X, corner.Y + bounds.Pos2.Y));
-            if (Seen.Add(name)) Plugin.Log.Information($"Behind {name}: {bounds.Pos1.X},{bounds.Pos1.Y} {bounds.Width}x{bounds.Height}, frame {frame != null}");
+            var around = Place(bounds, corner);
+            var drawn = GameFrames.Find(frame != null && frame->Component != null ? &frame->Component->UldManager : &unit->UldManager, bounds);
+            found.Add(drawn is var (art, place, scale) ? new(around, art.Fill(Place(place, corner), scale)) : new(around));
+            if (Seen.Add(name)) Plugin.Log.Information($"Behind {name}: {bounds.Pos1.X},{bounds.Pos1.Y} {bounds.Width}x{bounds.Height}, frame {frame != null}, fitted {drawn != null}");
         }
 
         return found;
     }
+
+    private static Box Place(Bounds bounds, Vector2 corner) =>
+        new(corner.X + bounds.Pos1.X, corner.Y + bounds.Pos1.Y, corner.X + bounds.Pos2.X, corner.Y + bounds.Pos2.Y);
 }

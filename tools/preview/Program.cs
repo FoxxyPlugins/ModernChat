@@ -18,6 +18,7 @@ var asking = false;
 var news = false;
 RpView? rp = null;
 Box[] holes = [];
+WindowFrame? frame = null;
 TabSettings? rpGroup = null;
 var corner = new Corner();
 var size = new Vector2(960, 540);
@@ -51,7 +52,7 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             Corner.Outline();
             var id = ImGuiP.GetCurrentWindow().ID;
             ImGui.End();
-            if (holes.Length > 0) Behind.Cut([id], holes);
+            if (holes.Length > 0) Behind.Cut([id], holes.Select(h => frame == null ? new Cover(h) : new Cover(h, frame.Fill(h, 1))).ToList());
             if (news)
             {
                 ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
@@ -183,7 +184,7 @@ Shot("has", new Vector2(810, 58));
 host.Settings.Confirmed.Remove(Story.Aria.Key);
 view.Show(host.Settings.Tabs[1]);
 Shot("party");
-foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"])
+foreach (var section in (string[])["General", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"])
 {
     settingsOpen = true;
     settings.Section = section;
@@ -191,9 +192,9 @@ foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names",
 }
 
 // With the time for hiding when idle.
-settings.Section = "Window";
+settings.Section = "General";
 host.Settings.HideWhenIdle = true;
-Shot("settings-window-idle");
+Shot("settings-general-idle");
 host.Settings.HideWhenIdle = false;
 
 // After another place for the history was picked.
@@ -536,6 +537,16 @@ Shot("behind", new Vector2(600, 150));
 Console.WriteLine("  mouse on a hole: " + ImGui.GetIO().WantCaptureMouse);
 Shot("behind", new Vector2(100, 540));
 Console.WriteLine("  mouse on the other hole: " + ImGui.GetIO().WantCaptureMouse);
+// The same windows with an empty edge and round corners, as the game draws them. FRAME is its picture WindowA_BgSelected_Corner_hr1.
+if (Environment.GetEnvironmentVariable("FRAME") is { } art)
+{
+    var (w, h, rgba) = Png.Read(art);
+    var picture = new WindowFrame.Picture([.. Enumerable.Range(0, w * h).Select(i => rgba[i * 4 + 3])], w, h, 2);
+    frame = WindowFrame.Cut(new(picture, 0, 0, 32, 96), 15, 64, 15, 31);
+    Shot("behind-fitted");
+    frame = null;
+}
+
 holes = [];
 foreach (var x in (float[])[287, 287, 287, 400, 460, 460])
     screen.Frame(() => Drag(x));

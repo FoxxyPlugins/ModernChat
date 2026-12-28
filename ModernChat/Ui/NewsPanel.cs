@@ -44,7 +44,8 @@ public static class NewsPanel
         y += title + Theme.Px(14);
 
         var bar = ImGui.GetStyle().ScrollbarSize;
-        var all = Lines(null, default, width);
+        var news = News.For(host.Settings.NewsSeen);
+        var all = Lines(news, null, default, width);
         var card = MathF.Max(MathF.Min(all, room), text * 3);
         var scrolls = all > card;
         ImGui.SetCursorScreenPos(new Vector2(left, y));
@@ -55,7 +56,7 @@ public static class NewsPanel
         ImGui.BeginChild("##news", new Vector2(width, card), false, scrolls ? ImGuiWindowFlags.None : ImGuiWindowFlags.NoScrollbar);
         var inner = width - (scrolls ? bar : 0);
         var top = ImGui.GetCursorScreenPos();
-        ImGui.Dummy(new Vector2(1, Lines(ImGui.GetWindowDrawList(), top, inner)));
+        ImGui.Dummy(new Vector2(1, Lines(news, ImGui.GetWindowDrawList(), top, inner)));
         ImGui.EndChild();
         ImGui.PopStyleVar();
         ImGui.PopStyleColor(2);
@@ -82,14 +83,14 @@ public static class NewsPanel
 
     /// <summary>Draws the news, or only measures them.</summary>
     /// <returns>How high they are.</returns>
-    private static float Lines(ImDrawListPtr? draw, Vector2 at, float width)
+    private static float Lines(IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> news, ImDrawListPtr? draw, Vector2 at, float width)
     {
         var text = ImGui.GetFontSize();
         var (inside, dot) = (Theme.Px(14), Theme.Px(14));
         // A line under another of the same news stands closer to it than the next news.
         var (tight, apart) = (MathF.Round(text * 1.2f), MathF.Round(text * 0.4f));
         var y = inside;
-        foreach (var (heading, lines) in News.Parts)
+        foreach (var (heading, lines) in news)
         {
             if (y > inside) y += apart * 2;
             if (draw is { } d) Theme.DrawText(d, at + new Vector2(inside, y), text, Theme.Col(Theme.Muted), heading);

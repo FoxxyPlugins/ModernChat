@@ -642,7 +642,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         ui.DisableUserUiHide = busy && !hudOff;
     }
 
-    /// <summary>Goes to the tab of someone just written to, from wherever it was. Long messages come in parts, which go there once.</summary>
+    /// <summary>Goes to the tab of someone just written to, from wherever it was. Long messages come in parts, which go there once. Not when they have a window of their own, wherever it is scrolled to.</summary>
     private void Follow(PlayerId player)
     {
         var again = followed is { } last && last.Player == player && DateTime.UtcNow - last.At < TimeSpan.FromSeconds(4);
@@ -653,7 +653,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             return;
         }
 
-        if (!again && !(main.Visible && main.View.ShowsGroupWith(player)) && !popouts.Any(p => p.IsReading(Book.With(player)))) main.View.Show(player, config.KeepTyping && main.View.Typing);
+        if (!again && !(main.Visible && main.View.ShowsGroupWith(player)) && !popouts.Any(p => p.IsOpen && p.Shows(Book.With(player)))) main.View.Show(player, config.KeepTyping && main.View.Typing);
     }
 
     private void OnMessage(Dalamud.Game.Chat.IChatMessage message)

@@ -39,6 +39,21 @@ public sealed class History(string root)
         }
     }
 
+    /// <summary>Takes out one line, the last that is like this.</summary>
+    public void Remove(PlayerId me, ChatLine line)
+    {
+        if (line.With is not { } with) return;
+        lock (gate)
+        {
+            var file = PathFor(me, with);
+            if (!File.Exists(file)) return;
+            var lines = File.ReadAllLines(file).ToList();
+            if (lines.LastIndexOf(TextLog.Write(line)) is not (>= 0 and var at)) return;
+            lines.RemoveAt(at);
+            TextLog.Save(file, lines);
+        }
+    }
+
     /// <summary>A shared group chat has a file of its own, with the code it goes by.</summary>
     public void Append(PlayerId me, string code, ChatLine line)
     {

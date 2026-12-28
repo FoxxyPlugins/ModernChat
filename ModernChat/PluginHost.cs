@@ -717,10 +717,12 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
 
     /// <summary>"Message to ... could not be sent." The game's number for it is the same in every language.</summary>
     private const uint NotThere = 50;
+    private DateTime lastTell;
 
     private void OnLogMessage(Dalamud.Game.Chat.ILogMessage message)
     {
         if (message.LogMessageId == NotThere) offline = DateTime.UtcNow;
+        if (DateTime.UtcNow - lastTell < TimeSpan.FromSeconds(3)) Plugin.Log.Information($"After a direct message the game says number {message.LogMessageId}");
     }
 
     /// <summary>
@@ -741,7 +743,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         if (line.Own) waiting.Shown(me, with, now);
         else
         {
-            waiting.Nudge(me, with, now);
+            waiting.Answered(me, with, now);
             // Only someone whose own message shows that they have ModernChat: anyone else would see the line.
             if (line.Marked == true && waiting.Offer(me, with, now) is { } offer) sender.Send([offer]);
         }
@@ -763,6 +765,28 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     {
         if (Me is not { } me) return;
         var line = Tell(from, from, text, at, false);
+        // The game may have brought it too, just before this person left.
+        OnDisk(() =>
+        {
+            List<ChatLine> saved = [];
+            try
+            {
+                saved = history.Load(me, from, 50);
+            }
+            finally
+            {
+                Plugin.Framework.RunOnFrameworkThread(() =>
+                {
+                    if (Me != me) return;
+                    if (WaitingTell.Find(saved.Concat(Book.With(from).Lines), line.Text, at, false) == null) Heard(me, from, line);
+                    else Plugin.Log.Information("A direct message from the server was here already");
+                });
+            }
+        });
+    }
+
+    private void Heard(PlayerId me, PlayerId from, ChatLine line)
+    {
         var shown = Book.Add(line);
         if (config.SaveHistory) OnDisk(() => history.Append(me, line));
         if (!shown) return;
@@ -775,6 +799,13 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     {
         if (Me is not { } me) return;
         var line = waitingLines[tell] = Tell(me, to, tell.Text, tell.At, true, tell);
+        // Shown as sent by the game: from now on it is the one that waits. It is saved again once they have it.
+        if (WaitingTell.Find(Book.With(to).Lines, line.Text, tell.At, true) is { } sent)
+        {
+            Book.Remove(sent);
+            if (config.SaveHistory) OnDisk(() => history.Remove(me, sent));
+        }
+
         Book.Add(line);
         // One from before was shown when it was written.
         if (DateTimeOffset.UtcNow - tell.At < TimeSpan.FromSeconds(5)) Follow(to);
@@ -793,6 +824,15 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     }
 
     bool ITellEars.Blocked(PlayerId player) => Blacklist.Has(player);
+
+    bool? ITellEars.Offline(PlayerId player, DateTime since)
+    {
+        Friends.Want(DateTime.UtcNow);
+        if (Friends.Updated is not { } updated || updated < since) return null;
+        var friend = Friends.Friends.FirstOrDefault(f => f.Player == player);
+        Plugin.Log.Information($"After a direct message the friend list says {(friend == null ? "nothing about them" : friend.Online ? "online" : "offline")}");
+        return friend is { Online: false };
+    }
 
     public void TakeBack(WaitingTell tell) => waiting.TakeBack(tell);
 
@@ -1059,6 +1099,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             sender.Send(line, () =>
             {
                 if (field) fieldTells.Sent(player.Key, message, player, DateTime.UtcNow);
+                lastTell = DateTime.UtcNow;
                 if (Me is { } me) waiting.Sent(me, player, ItemLink.Named(body, LinkedItem), DateTime.UtcNow);
             });
         }

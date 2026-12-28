@@ -30,4 +30,15 @@ public sealed class WaitingTell
     public bool Expired { get; set; }
     /// <summary>The other person has it.</summary>
     public bool Delivered { get; set; }
+
+    /// <summary>
+    /// Finds the line of a message that also went through the game: it said the message was sent, but the person looked offline.
+    /// </summary>
+    /// <param name="at">When an own one was sent. For theirs, when the server got it, which is up to a few minutes later.</param>
+    public static ChatLine? Find(IEnumerable<ChatLine> lines, string text, DateTimeOffset at, bool own)
+    {
+        var plain = Plain.Text(text).Trim();
+        return lines.LastOrDefault(l => l.Own == own && l is { Channel: Channel.Tell, Waiting: null } && l.Time - at < TimeSpan.FromMinutes(1) && at - l.Time < (own ? TimeSpan.FromSeconds(12) : TimeSpan.FromMinutes(5))
+            && Plain.Text(l.Text).Trim() == plain);
+    }
 }

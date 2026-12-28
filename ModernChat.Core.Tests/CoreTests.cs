@@ -55,6 +55,7 @@ public class CoreTests
         Assert.True(tab.IsGeneral);
         Assert.DoesNotContain(Channel.Battle, first);
         Assert.Contains(Channel.Crafting, first);
+        Assert.Contains(Channel.Echo, first);
         // Nothing from the game, then everything. What is off under Chat stays off.
         tab.Channels.RemoveWhere(c => c.Info().Group == ChannelGroup.Game);
         tab.Channels.Remove(Channel.Tell);

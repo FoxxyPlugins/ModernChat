@@ -235,6 +235,16 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
                 Changed(edit);
             }
 
+            if (group == ChannelGroup.Game && edit.IsGeneral)
+            {
+                ImGui.SameLine(0, Theme.Px(5));
+                if (ImGui.SmallButton("Default"))
+                {
+                    edit.ResetGame();
+                    Changed(edit);
+                }
+            }
+
             // The title says already which linkshells they are.
             static string Label(ChannelInfo channel) => channel.Name.Replace("Cross-world ", "");
             var wide = all.Max(c => ImGui.CalcTextSize(Label(c)).X) + ImGui.GetFrameHeight() * 2 + Theme.Px(24);

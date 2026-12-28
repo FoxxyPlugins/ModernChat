@@ -230,6 +230,14 @@ Console.WriteLine("  picked: " + string.Join(", ", host.Settings.ChannelColors.S
 Shot("tint-reset", square, click: true, button: 1);
 Console.WriteLine("  after a right click: " + host.Settings.ChannelColors.Count);
 
+// General with nothing from the game, then its Default button.
+settings.EditTab(host.Settings.Tabs[0]);
+host.Settings.Tabs[0].Channels.RemoveWhere(c => c.Info().Group == ChannelGroup.Game);
+Shot("default-none", new Vector2(700, 750), () => ImGui.GetIO().AddMouseWheelEvent(0, -40));
+Shot("default-click", new Vector2(459, 356), click: true);
+Shot("default-done", new Vector2(700, 100));
+Console.WriteLine("  from the game: " + string.Join(", ", host.Settings.Tabs[0].Channels.Where(c => c.Info().Group == ChannelGroup.Game)));
+
 // The battle log's grid: too narrow for all of it, scrolled sideways, and wide enough.
 var fight = host.Settings.Tabs.First(t => t.Id == "battle");
 Story.Fight(host);

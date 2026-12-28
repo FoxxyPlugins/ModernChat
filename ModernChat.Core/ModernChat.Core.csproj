@@ -8,6 +8,7 @@
     <EmbeddedResource Include="Data/emoji.json" LogicalName="ModernChat.emoji.json" />
     <EmbeddedResource Include="Data/words.txt" LogicalName="ModernChat.words.txt" />
     <EmbeddedResource Include="Data/chat.txt" LogicalName="ModernChat.chat.txt" />
+    <EmbeddedResource Include="Data/betterttv.txt" LogicalName="ModernChat.betterttv.txt" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ModernChat.Groups" />

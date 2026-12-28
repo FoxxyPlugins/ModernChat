@@ -117,6 +117,23 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Disable In-Game Chat", s.ReplaceGameChat, x => s.ReplaceGameChat = x,
             "The game's chat stays hidden, also when you close ModernChat. Turn this off to have the game's chat back.");
         Toggle("Stay Open in Cutscenes and GPose", s.ShowInCutscenes, x => s.ShowInCutscenes = x);
+        Title("Auto-Hide");
+        Toggle("Hide in Combat", s.HideInCombat, x => s.HideInCombat = x);
+        Toggle("Hide in Duties", s.HideInDuties, x => s.HideInDuties = x);
+        Toggle("Hide when Idle", s.HideWhenIdle, x => s.HideWhenIdle = x, "Comes back when someone writes. RP windows don't hide for this one.");
+        if (s.HideWhenIdle)
+        {
+            var beside = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X;
+            ImGui.Indent(beside);
+            var seconds = s.IdleSeconds;
+            ImGui.SetNextItemWidth(Theme.Px(100));
+            // Counts when done, like the font size.
+            if (ImGui.InputInt("Seconds until it hides", ref seconds, 5, 0, "%d", ImGuiInputTextFlags.EnterReturnsTrue) || ImGui.IsItemDeactivatedAfterEdit())
+                Set(() => s.IdleSeconds = Math.Clamp(seconds, AutoHide.ShortestIdle, AutoHide.LongestIdle));
+            ImGui.Unindent(beside);
+        }
+
+        Help("Your chat key or /modernchat shows the chat for a moment while it is hidden.");
         Title("Typing");
         Toggle("Keep typing after sending", s.KeepTyping, x => s.KeepTyping = x, "Otherwise the keyboard goes back to your character. Enter in an empty box does the same.");
         Title("Window");
@@ -367,6 +384,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
         Toggle("Show Markdown (works on your side for all players)", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
         Toggle("Show messages that contain only an Emoji larger", s.BigEmoji, x => s.BigEmoji = x);
+        Toggle("BetterTTV emotes", s.BetterTtv, host.UseBetterTtv, "Popular Twitch emotes such as catJAM, some of them moving. Their pictures are downloaded from betterttv.net.");
     }
 
     private void Sending()
@@ -380,6 +398,9 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
 
         Title("Commands");
         Toggle("Suggest plugin commands after a /", s.SuggestCommands, x => s.SuggestCommands = x, "Tab or a click fills one in. Nothing runs until you send it.");
+
+        Title("Auto-translate");
+        Toggle("Find auto-translate phrases with Tab", s.SuggestPhrases, x => s.SuggestPhrases = x, "Type the start of a phrase and press Tab. Tab, Enter or a click puts the marked one in. Everyone reads it in their own language.");
 
         Title("Spelling");
         Toggle("Underline misspelled words", s.SpellCheck, x => s.SpellCheck = x, "English only. Right-click an underlined word for better ones, or to add it to your dictionary. Checked on your PC, nothing is sent anywhere.");
@@ -614,8 +635,12 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Help("To know who has ModernChat, the server is asked about the people in your direct messages, group chats and party, also by scrambled codes. It keeps no record of who asked about whom. You can turn this off in Sending.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("It runs at Cloudflare, which sees IP addresses as every website does. Cloudflare can keep backup copies of what was stored for up to 30 days, encrypted in the same way. What was said is saved on your own PC only, if that is on in the settings.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
+        Help("BetterTTV's emotes come from betterttv.net. It sees your IP address, as every website does, and which emote pictures are loaded, but nothing that is said. You can turn this off in Look.");
         Title("Made with");
         Credit("Emoji pictures", "Twemoji, © Twitter, Inc and other contributors", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");
+        Credit("FFXIV emotes", "Pictures from your own game files", "© SQUARE ENIX", "https://na.finalfantasyxiv.com/");
+        Credit("BetterTTV emotes", "Made by BetterTTV's users, who own them", "betterttv.com", "https://betterttv.com/emotes/top");
         Credit("Font", "Inter, © The Inter Project Authors", "SIL Open Font License 1.1", "https://scripts.sil.org/OFL");
         Credit("Spelling words", "SCOWL, © Kevin Atkinson and others. License in words-license.txt.", "wordlist.aspell.net", "http://wordlist.aspell.net/");
     }

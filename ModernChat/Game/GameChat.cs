@@ -6,6 +6,7 @@ using Dalamud.Hooking;
 using FFXIVClientStructs.FFXIV.Client.System.Input;
 using FFXIVClientStructs.FFXIV.Client.System.String;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Shell;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using ModernChat.Core;
@@ -22,10 +23,11 @@ public sealed unsafe class GameChat : IDisposable
 
     private readonly Action<string> type;
     private readonly Action reply;
-    private readonly Func<PlayerId, bool> message;
+    private readonly Func<PlayerId, ulong, bool> message;
     private readonly HashSet<string> hidden = [];
     private readonly Dictionary<int, KeyPress> presses = [];
     private readonly Hook<RaptureShellModule.Delegates.SetContextTellTarget>? tell;
+    private readonly Hook<RaptureShellModule.Delegates.SetContextTellTargetInForay>? tellInField;
     private readonly List<(string Name, Action Do, bool Chat)> actions;
     private List<(int Key, KeyModifierFlag With, Action Do, bool Chat)> keys = [];
     private DateTime readKeys;
@@ -34,13 +36,14 @@ public sealed unsafe class GameChat : IDisposable
     private bool boxActive;
     private DateTime opened;
     private DateTime left;
+    private DateTime linked;
     private ushort leftTo;
 
     /// <param name="type">Take the keyboard, starting with this text.</param>
     /// <param name="enter">The same, by the chat key.</param>
     /// <param name="reply">Answer whoever wrote last.</param>
-    /// <param name="message">Open the messages with a player. False leaves it to the game.</param>
-    public GameChat(Action<string> type, Action enter, Action reply, Func<PlayerId, bool> message)
+    /// <param name="message">Open the messages with a player, who comes with the game's number for them. False leaves it to the game.</param>
+    public GameChat(Action<string> type, Action enter, Action reply, Func<PlayerId, ulong, bool> message)
     {
         (this.type, this.reply, this.message) = (type, reply, message);
         // The command key moves to the box and starts a command there. The chat key, Enter for most, only moves there, and only
@@ -53,6 +56,9 @@ public sealed unsafe class GameChat : IDisposable
         {
             tell = Plugin.Hooks.HookFromAddress<RaptureShellModule.Delegates.SetContextTellTarget>((nint)RaptureShellModule.MemberFunctionPointers.SetContextTellTarget, OnTell);
             tell.Enable();
+            // Eureka and the like have their own.
+            tellInField = Plugin.Hooks.HookFromAddress<RaptureShellModule.Delegates.SetContextTellTargetInForay>((nint)RaptureShellModule.MemberFunctionPointers.SetContextTellTargetInForay, OnTellInField);
+            tellInField.Enable();
         }
         catch (Exception e)
         {
@@ -69,6 +75,7 @@ public sealed unsafe class GameChat : IDisposable
         (hiding, replacing) = (hide, replace);
         if (!hide)
         {
+            if (DateTime.UtcNow - linked < TimeSpan.FromMilliseconds(500)) TakeOver();
             Restore();
             return;
         }
@@ -78,6 +85,15 @@ public sealed unsafe class GameChat : IDisposable
         if (!replace) return;
         TakeOver();
         Keys(typing);
+    }
+
+    /// <summary>Makes an item the one the game puts in place of &lt;item&gt;. The game also writes that in its own box, from where it moves here.</summary>
+    public void Link(uint item)
+    {
+        var agent = AgentChatLog.Instance();
+        if (agent == null) return;
+        (linked, boxActive) = (DateTime.UtcNow, false);
+        agent->LinkItem(item);
     }
 
     private void OnShown(AddonEvent happened, AddonArgs args)
@@ -97,6 +113,7 @@ public sealed unsafe class GameChat : IDisposable
         Plugin.AddonLifecycle.UnregisterListener(OnShown);
         hiding = false;
         tell?.Dispose();
+        tellInField?.Dispose();
         Restore();
     }
 
@@ -218,16 +235,25 @@ public sealed unsafe class GameChat : IDisposable
 
     private bool OnTell(RaptureShellModule* self, Utf8String* name, Utf8String* worldName, ushort world, ulong account, ulong content, ushort reason, bool setChatType)
     {
+        return Opens(name, world, content) || tell!.Original(self, name, worldName, world, account, content, reason, setChatType);
+    }
+
+    private void OnTellInField(RaptureShellModule* self, Utf8String* name, Utf8String* worldName, ushort world, ulong account, ulong content, ushort reason)
+    {
+        if (!Opens(name, world, content)) tellInField!.Original(self, name, worldName, world, account, content, reason);
+    }
+
+    private bool Opens(Utf8String* name, ushort world, ulong content)
+    {
         try
         {
-            if (replacing && name != null && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.World>().GetRowOrDefault(world) is { } home
-                && PlayerId.Parse($"{name->ToString()}@{home.Name.ExtractText()}") is { } player && message(player)) return true;
+            return replacing && name != null && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.World>().GetRowOrDefault(world) is { } home
+                && PlayerId.Parse($"{name->ToString()}@{home.Name.ExtractText()}") is { } player && message(player, content);
         }
         catch (Exception e)
         {
             Plugin.Log.Error(e, "Send Tell");
+            return false;
         }
-
-        return tell!.Original(self, name, worldName, world, account, content, reason, setChatType);
     }
 }

@@ -132,6 +132,9 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         known.Add(line);
     }
 
+    /// <summary>The same in someone's direct messages.</summary>
+    public void Note(PlayerId player, string text) => With(player).Add(new ChatLine { Channel = Channel.Error, Runs = [new(text)] }, limit);
+
     /// <summary>After a tab's channels changed or it was deleted: it is sorted again when next shown.</summary>
     public void ResetTab(TabSettings tab) => tabs.Remove(tab.Id);
 
@@ -281,6 +284,10 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         foreach (var tab in settings.Tabs.Where(t => t.ShowsTells(player))) Refill(tab);
         lastTalk.Remove(player);
     }
+
+    /// <summary>What fits of everything on screen, also when it isn't saved.</summary>
+    public List<ChatLine> Search(ChatSearch search) =>
+        recent.Where(l => l.Channel != Channel.Tell || l.Group != null).Concat(direct.Values.SelectMany(c => c.Lines)).Where(search.Fits).ToList();
 
     /// <summary>Forgets everything on screen, such as when another character logs in.</summary>
     public void Clear()

@@ -147,7 +147,7 @@ public sealed class ChatPane
 
             if (Menus.Begin("##name"))
             {
-                PersonCard.TargetItem(host, person);
+                PersonCard.Actions(host, person);
                 if (ImGui.Selectable("Player options...")) card.Open(person);
                 ImGui.EndPopup();
             }
@@ -335,7 +335,7 @@ public sealed class ChatPane
         foreach (var (channel, name) in Options)
         {
             var on = group != null ? group.Channels.Contains(channel) : !hidden.HasFlag(RpStory.Kind(channel));
-            if (Chip(name, on, host.Settings.ColorOf(channel), on ? "Shown" : "Hidden"))
+            if (Theme.Chip(host, name, on, host.Settings.ColorOf(channel), on ? "Shown" : "Hidden"))
             {
                 if (group != null)
                 {
@@ -349,7 +349,7 @@ public sealed class ChatPane
         }
 
         var real = group?.RealEmotes ?? host.Settings.Person(conversation.With!.Value)?.RealEmotes == true;
-        if (Chip(Italics, !real, Theme.Accent, real
+        if (Theme.Chip(host, Italics, !real, Theme.Accent, real
             ? "/em is a real emote here: everyone nearby sees it. Click to send it as *italics* instead."
             : "/em is sent as *italics* here, only to where you are writing. Click to use real emotes."))
         {
@@ -360,29 +360,6 @@ public sealed class ChatPane
 
         if (Large) TextSize();
         ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(Theme.Px(4), 0));
-    }
-
-    /// <summary>A small button that is lit while it is on. Returns whether it was clicked.</summary>
-    private bool Chip(string name, bool on, uint tint, string tip)
-    {
-        var draw = ImGui.GetWindowDrawList();
-        var size = Theme.Px(13);
-        var at = ImGui.GetCursorScreenPos();
-        var box = new Vector2(Theme.TextWidth(name, size) + Theme.Px(10), Theme.Px(18));
-        var clicked = ImGui.InvisibleButton("##rp-" + name, box + new Vector2(0, Theme.Px(2)));
-        var over = ImGui.IsItemHovered();
-        var min = at + new Vector2(0, Theme.Px(1));
-        if (on || over) draw.AddRectFilled(min, min + box, on ? Theme.Col(tint, over ? 0.28f : 0.18f) : Theme.Col(Theme.Raised), Theme.Px(3));
-        var color = !on ? Theme.Muted : host.Settings.IsLight ? Theme.Text : Names.Fit(host.Settings, tint);
-        Theme.DrawText(draw, min + new Vector2(Theme.Px(5), (box.Y - size) / 2 - Theme.Px(1.5f)), size, Theme.Col(color), name);
-        if (over)
-        {
-            Theme.Hand();
-            Theme.Tip(tip);
-        }
-
-        ImGui.SameLine(0, Theme.Px(3));
-        return clicked;
     }
 
     private static readonly int[] Sizes = [.. Enumerable.Range(8, 13), 24, 28];

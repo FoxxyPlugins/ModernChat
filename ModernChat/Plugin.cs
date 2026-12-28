@@ -65,6 +65,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         if (args.Target is not MenuTargetDefault target || target.TargetHomeWorld.ValueNullable is not { } world) return;
         if (PlayerId.Parse($"{target.TargetName}@{world.Name.ExtractText()}") is not { } player || player == host.Me) return;
+        host.Met(player, target.TargetContentId);
         args.AddMenuItem(new MenuItem { Name = "Message in ModernChat", PrefixChar = 'M', OnClicked = _ => host.ShowPerson(player) });
     }
 }

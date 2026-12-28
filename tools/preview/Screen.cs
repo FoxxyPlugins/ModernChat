@@ -30,6 +30,12 @@ public sealed unsafe class Screen
         Fonts = new Fonts(atlas.Ui, path => game == null ? throw new FileNotFoundException(path) : Blank(path, File.ReadAllBytes(Path.Combine(game, Path.GetFileName(path)))), (e, said) => Console.WriteLine($"  {said} {e?.Message}"));
         do Fonts.Use(fontSize, font);
         while (atlas.Build());
+        // The game's arrows around auto-translate phrases. Inter has other signs in their place.
+        for (var i = 0; i < io.Fonts.Fonts.Size; i++)
+        {
+            io.Fonts.Fonts[i].AddRemapChar(Phrases.Open, '\u203A');
+            io.Fonts.Fonts[i].AddRemapChar(Phrases.Close, '\u2039');
+        }
 
         byte* pixels = null;
         int w = 0, h = 0, size = 0;
@@ -43,6 +49,37 @@ public sealed unsafe class Screen
 
         textures[Emoji.Handle] = Png.Read(emoji);
         textures[Logo.Handle] = Png.Read(Path.Combine(Path.GetDirectoryName(emoji)!, "logo.png"));
+    }
+
+    private readonly Dictionary<string, (ImTextureID Texture, float Shape, GifSheet? Moving)?> pictures = [];
+
+    /// <summary>Emotes that the plugin gets elsewhere. PICTURES is a folder with them, by number or id.</summary>
+    public EmojiPicture? Picture(EmojiInfo emoji)
+    {
+        var name = emoji.Source == EmojiSource.Game ? emoji.Icon.ToString() : emoji.Id;
+        if (!pictures.TryGetValue(name, out var picture)) pictures[name] = picture = Load(name);
+        if (picture is not { } found) return null;
+        if (found.Moving is not { } moving) return new(found.Texture, Vector2.Zero, Vector2.One, found.Shape);
+        var frame = moving.Ends.Length / 3;
+        var size = new Vector2((float)moving.Width / moving.SheetWidth, (float)moving.Height / moving.SheetHeight);
+        var from = new Vector2(frame % moving.Columns, frame / moving.Columns) * size;
+        return new(found.Texture, from, from + size, found.Shape);
+    }
+
+    private (ImTextureID, float, GifSheet?)? Load(string name)
+    {
+        if (Environment.GetEnvironmentVariable("PICTURES") is not { } folder) return null;
+        var texture = new ImTextureID(1000ul + (ulong)pictures.Count);
+        var file = Path.Combine(folder, name);
+        if (File.Exists(file + ".gif") && Gif.Read(File.ReadAllBytes(file + ".gif")) is { } moving)
+        {
+            textures[texture.Handle] = (moving.SheetWidth, moving.SheetHeight, moving.Rgba);
+            return (texture, (float)moving.Width / moving.Height, moving);
+        }
+
+        if (!File.Exists(file + ".png")) return null;
+        var still = textures[texture.Handle] = Png.Read(file + ".png");
+        return (texture, (float)still.Width / still.Height, null);
     }
 
     /// <summary>With BLANK set, the game's pictures of letters are empty, to see what the plugin does then.</summary>

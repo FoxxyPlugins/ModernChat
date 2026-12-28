@@ -4,8 +4,6 @@ using System.Text.Json.Serialization;
 
 namespace ModernChat.Core;
 
-public sealed record HistoryHit(PlayerId With, ChatLine Line);
-
 /// <summary>
 /// Direct messages saved on this PC: one folder for each of your characters, one text file for each person, with
 /// everything ever said. Nothing here leaves the computer.
@@ -85,21 +83,26 @@ public sealed class History(string root)
                 .Where(f => f.Player != null).Select(f => (f.Player!.Value, f.Last)).ToList();
     }
 
-    /// <summary>Messages with the text in them, newest first. Give a person to search only theirs.</summary>
-    public List<HistoryHit> Search(PlayerId me, string text, PlayerId? only = null, int count = 200)
+    /// <summary>The direct messages and the lines of shared group chats that fit, in no particular order.</summary>
+    public List<ChatLine> Search(PlayerId me, ChatSearch search)
     {
-        text = text.Trim();
-        if (text.Length == 0) return [];
-        var hits = new List<HistoryHit>();
+        var hits = new List<ChatLine>();
+        if (!search.Wants(Channel.Tell)) return hits;
         foreach (var file in Files(me))
         {
-            if (PlayerId.Parse(Path.GetFileNameWithoutExtension(file.Name)) is not { } with || only != null && only != with) continue;
-            lock (gate)
-                hits.AddRange(File.ReadLines(file.FullName).Select(l => TextLog.Read(l, Channel.Tell, me, with)).OfType<ChatLine>()
-                    .Where(l => l.Text.Contains(text, StringComparison.OrdinalIgnoreCase) && Reactions.Read(l.Text) == null).Select(l => new HistoryHit(with, l)));
+            if (PlayerId.Parse(Path.GetFileNameWithoutExtension(file.Name)) is not { } with || search.Person is { } person && person != with) continue;
+            lock (gate) hits.AddRange(File.ReadLines(file.FullName).Select(l => TextLog.Read(l, Channel.Tell, me, with)).OfType<ChatLine>().Where(search.Fits));
         }
 
-        return hits.OrderByDescending(h => h.Line.Time).Take(count).ToList();
+        var groups = new DirectoryInfo(Path.Combine(Folder(root, me), Groups));
+        if (!groups.Exists) return hits;
+        foreach (var file in groups.GetFiles("*.txt"))
+        {
+            var code = Path.GetFileNameWithoutExtension(file.Name);
+            lock (gate) hits.AddRange(File.ReadLines(file.FullName).Select(l => TextLog.Read(l, Channel.Tell, me)?.In(code)).OfType<ChatLine>().Where(search.Fits));
+        }
+
+        return hits;
     }
 
     public void Delete(PlayerId me, PlayerId with)

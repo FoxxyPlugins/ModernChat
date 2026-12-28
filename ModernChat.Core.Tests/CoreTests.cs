@@ -962,8 +962,8 @@ public class CoreTests
             Assert.Equal(["look Potion", "live"], book.With(Nell).Lines.Select(l => l.Text));
             Assert.Single(book.With(Nell).Lines[0].Reactions);
 
-            Assert.Equal(Nell, Assert.Single(history.Search(Me, "potion")).With);
-            Assert.Empty(history.Search(Aria, "potion"));
+            Assert.Equal(Nell, Assert.Single(history.Search(Me, new("potion", []))).With);
+            Assert.Empty(history.Search(Aria, new("potion", [])));
             Assert.Equal(2, history.Recent(Me).Count);
             history.Delete(Me, Nell);
             Assert.Empty(history.Load(Me, Nell));

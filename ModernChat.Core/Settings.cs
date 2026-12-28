@@ -192,6 +192,8 @@ public class ChatSettings
     public bool StreamerMode { get; set; }
 
     public bool Faces { get; set; } = true;
+    /// <summary>Emotes from betterttv.com, which are downloaded from there.</summary>
+    public bool BetterTtv { get; set; } = true;
     /// <summary>Show **bold**, *italic* and so on formatted instead of with their marks.</summary>
     public bool Markdown { get; set; } = true;
     public bool BigEmoji { get; set; } = true;
@@ -248,11 +250,18 @@ public class ChatSettings
     public bool SpellCheck { get; set; } = true;
     /// <summary>Shows plugin commands to pick from after a slash.</summary>
     public bool SuggestCommands { get; set; } = true;
+    /// <summary>Tab lists the game's auto-translate phrases that fit what was typed.</summary>
+    public bool SuggestPhrases { get; set; } = true;
     /// <summary>Words someone added to their own dictionary.</summary>
     public List<string> Words { get; set; } = [];
 
     /// <summary>Stay up in cutscenes and group pose, as the game's own chat can. Loading screens never hide it.</summary>
     public bool ShowInCutscenes { get; set; } = true;
+    /// <summary>When the chat hides by itself. See <see cref="AutoHide"/>.</summary>
+    public bool HideInCombat { get; set; }
+    public bool HideInDuties { get; set; }
+    public bool HideWhenIdle { get; set; }
+    public int IdleSeconds { get; set; } = 30;
     public bool LockWindow { get; set; }
     /// <summary>The game's own windows cover the chat, not the other way around.</summary>
     public bool BehindGame { get; set; } = true;

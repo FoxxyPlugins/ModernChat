@@ -22,6 +22,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     private bool openMenu;
     private ChatLine? pinnedHover;
     private bool rp;
+    private readonly ItemMenu itemMenu = new(host);
 
     /// <summary>Goes to the newest message.</summary>
     public void ToBottom() => jump = true;
@@ -41,7 +42,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         times = s.ShowTimestamps ? TimeColumn.For(font, s.Clock24) : default;
 
         // Anything that changes how a message is laid out empties the cache.
-        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}";
+        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}|{Emoji.Version}";
         if (shown != conversation || look != now)
         {
             placed.Clear();
@@ -95,6 +96,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         AtBottom = stick;
         ImGui.EndChild();
         Menu();
+        itemMenu.Draw();
     }
 
     public bool AtBottom { get; private set; } = true;
@@ -261,8 +263,12 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         if (link != null)
         {
             Theme.Hand();
-            Theme.Tip(link.Link switch { LinkKind.Url => link.Data ?? "", _ => host.Describe(link) });
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) host.OpenLink(link);
+            if (link.Link != LinkKind.Item || !host.ShowItem(link)) Theme.Tip(link.Link switch { LinkKind.Url => link.Data ?? "", _ => host.Describe(link) });
+            if (link.Link == LinkKind.Item)
+            {
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) itemMenu.Open(link);
+            }
+            else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) host.OpenLink(link);
         }
 
         if (line.Reactions.Count > 0) Pills(line, body + (p.PillsBelow ? new Vector2(0, p.Layout.Height + Theme.Px(1)) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - (p.Layout.LineHeight + Theme.Px(17)) / 2)), over);
@@ -279,7 +285,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             }
         }
 
-        if (over && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) (menuLine, menuPeople, openMenu) = (line, people, true);
+        if (over && link?.Link != LinkKind.Item && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) (menuLine, menuPeople, openMenu) = (line, people, true);
     }
 
     /// <summary>The person a word names with an @, if there is one. The word behind a first name only counts when it is their last name.</summary>
@@ -430,13 +436,19 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         if (!Menus.Begin("##message")) return;
         if (menuPeople.Count > 0)
         {
-            foreach (var person in menuPeople) PersonCard.TargetItem(host, person, true);
+            // Several people can have the first name that was mentioned: then each has a menu of their own.
             foreach (var person in menuPeople)
-                if (ImGui.Selectable(menuPeople.Count == 1 ? "Player options..." : $"{person.Key}...")) card.Open(person);
+            {
+                var own = menuPeople.Count > 1;
+                if (own && !ImGui.BeginMenu(person.Key)) continue;
+                PersonCard.Actions(host, person, !own);
+                if (ImGui.Selectable("Player options...")) card.Open(person);
+                if (own) ImGui.EndMenu();
+            }
         }
         else if (menuLine is { } line)
         {
-            if ((line.With ?? line.Player) is { } sender) PersonCard.TargetItem(host, sender, true);
+            if ((line.With ?? line.Player) is { } sender) PersonCard.Actions(host, sender, true);
             if (ImGui.Selectable("Copy message")) ImGui.SetClipboardText(line.IsWritten ? (line.Action ? Name(line, false) + " " : "") + Markdown.Split(line.Text) : line.Text);
             if ((line.With ?? line.Player) is { } player)
             {

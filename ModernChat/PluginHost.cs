@@ -26,13 +26,19 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     private readonly Fonts rpFonts = new(Plugin.PluginInterface.UiBuilder, GameFile, (e, text) => Plugin.Log.Warning(e, text));
     private Fonts drawing;
     private readonly TellWatch tells = new();
+    /// <summary>The same for direct messages in field zones, where they reach fewer people. The "group" is the person.</summary>
+    private readonly TellWatch fieldTells = new();
     private int groupMessages;
-    private readonly ChatSender sender = new(Plugin.Log);
+    private readonly ChatSender sender;
+    private readonly CharacterIds ids = new();
+    private readonly IdReader idReader;
+    private readonly NamedPlayer named = new();
     private readonly WindowSystem windows = new("ModernChat");
     private readonly MainWindow main;
     private readonly SettingsWindow settings;
     private readonly RpWindow rp;
     private readonly GameChat gameChat;
+    private readonly ItemTip itemTip = new();
     private readonly LookupServer server = new();
     private readonly Presence presence;
     private readonly SharedGroups shared;
@@ -50,6 +56,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     private readonly List<PopoutWindow> popouts = [];
     private readonly List<AskWindow> asks = [];
     private NewsWindow? news;
+    private readonly OnlineEmotes emotes;
     private readonly string usualFolder;
     private volatile string historyFolder;
     private readonly FileDialogManager folders = new();
@@ -65,6 +72,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     {
         config = Plugin.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         config.EnsureDefaults();
+        Hide = new AutoHide(config);
+        InUse();
+        idReader = new IdReader(ids);
         usualFolder = Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "history");
         historyFolder = config.HistoryFolder.Length > 0 ? config.HistoryFolder : usualFolder;
         history = new History(historyFolder);
@@ -74,8 +84,21 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         Book.Started += LoadHistory;
         shared = new SharedGroups(config);
         relay = new GroupRelay(config, shared, LookupServer.Enter, server.PostGroup, this);
+        sender = new ChatSender(Plugin.Log, Phrases, p => idReader.InFieldZone ? ids.Here(p) : 0);
+        Task.Run(() =>
+        {
+            try
+            {
+                Phrases.Learn(GamePhrases.Read(Plugin.DataManager));
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.Warning(e, "Could not read the game's auto-translate phrases");
+            }
+        });
         presence = new Presence(config, server.Post, Save);
         Speller = new Speller(config, () => Book.Names(Friends, Me));
+        emotes = new OnlineEmotes(Plugin.TextureProvider, Plugin.Log, Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "emotes"), Speller.IsOrdinary);
         Task.Run(() =>
         {
             try
@@ -87,6 +110,18 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             {
                 Plugin.Log.Warning(e, "Could not read the game's words for the spelling checker");
             }
+
+            try
+            {
+                Emoji.SetGame(GameEmotePictures.Read(Plugin.DataManager));
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.Warning(e, "Could not read the game's emotes");
+            }
+
+            // After the words, to know which emotes are also usual words.
+            emotes.Use(config.BetterTtv);
         });
         config.SetFont();
         drawing = fonts;
@@ -99,8 +134,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         windows.AddWindow(rp);
         windows.AddWindow(settings);
         friends = new FriendReader(Friends, KeepGroups);
-        gameChat = new GameChat(start => Type(start), () => Type(slash: false), Reply, player =>
+        gameChat = new GameChat(start => Type(start), () => Type(slash: false), Reply, (player, id) =>
         {
+            ids.Learn(player, id, DateTime.UtcNow);
             ShowPerson(player);
             return true;
         });
@@ -112,11 +148,19 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     }
 
     public ChatSettings Settings => config;
+
+    /// <summary>Whether the chat windows are out of sight by themselves.</summary>
+    public AutoHide Hide { get; }
+
+    /// <summary>Someone uses the chat or asks for it, so it shows for a while.</summary>
+    public void InUse() => Hide.Use(DateTime.UtcNow);
+
     public ChatBook Book { get; }
     public PlayerId? Me { get; private set; }
     public FriendList Friends { get; } = new();
     public Speller Speller { get; }
     public CommandHelp Commands => field ??= new CommandHelp(new PluginCommands(() => Friends.Friends, () => Me));
+    public PhraseBook Phrases { get; } = new();
     public string ShellName(Channel channel) => Linkshells.Name(channel);
     private Aetherphone Phone => field ??= new Aetherphone(config.LinkPearlBefore);
     public LinkPearlState LinkPearl => Phone.State;
@@ -131,6 +175,20 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     public ImTextureID? EmojiSheet => Picture("ModernChat.emoji.png");
     public ImTextureID? Logo => Picture("ModernChat.logo.png");
 
+    public EmojiPicture? Picture(EmojiInfo emoji) => emoji.Source switch
+    {
+        EmojiSource.BetterTtv => emotes.Picture(emoji),
+        EmojiSource.Game when GameEmotePictures.Picture(Plugin.TextureProvider, emoji.Icon) is { } icon => new(icon, Vector2.Zero, Vector2.One, 1),
+        _ => null,
+    };
+
+    public void UseBetterTtv(bool on)
+    {
+        config.BetterTtv = on;
+        Save();
+        emotes.Use(on);
+    }
+
     private static ImTextureID? Picture(string name) =>
         Plugin.TextureProvider.GetFromManifestResource(Assembly.GetExecutingAssembly(), name).GetWrapOrDefault()?.Handle;
 
@@ -142,10 +200,13 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         Plugin.PluginInterface.UiBuilder.OpenMainUi -= OpenMain;
         Plugin.PluginInterface.UiBuilder.OpenConfigUi -= OpenSettings;
         gameChat.Dispose();
+        itemTip.Dispose();
         friends.Dispose();
+        named.Dispose();
         relay.Dispose();
         server.Dispose();
         windows.RemoveAllWindows();
+        emotes.Dispose();
         fonts.Dispose();
         rpFonts.Dispose();
         Save();
@@ -155,9 +216,20 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         disk.Wait(TimeSpan.FromSeconds(2));
     }
 
-    public void Toggle() => main.Toggle();
+    public void Toggle()
+    {
+        // Open but hidden by itself: show it, and don't close it.
+        if (main.IsOpen && !Hide.Away && !Hide.Idle) main.IsOpen = false;
+        else OpenMain();
+    }
 
     public void OpenMain()
+    {
+        InUse();
+        BringMain();
+    }
+
+    private void BringMain()
     {
         main.IsOpen = true;
         main.BringToFront();
@@ -184,7 +256,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     /// <summary>The chat key was pressed: it goes to the window last typed or clicked in, so that nothing lands in someone's DM by surprise. A closed main window opens again.</summary>
     private void Type(string start = "", bool slash = true)
     {
-        if (rp.Visible && rp.Used > main.Used)
+        var there = rp.Visible || rp.IsOpen && Hide.Away;
+        InUse();
+        if (there && rp.Used > main.Used)
         {
             rp.View.Composer.OpenFromKey(start, slash);
             return;
@@ -371,14 +445,21 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
 
     public void ShowPerson(PlayerId player)
     {
+        InUse();
+        BringPerson(player);
+    }
+
+    /// <summary>Opens someone's messages. In a fight or a duty that keeps the chat hidden, they wait there without taking the keyboard.</summary>
+    private void BringPerson(PlayerId player)
+    {
         if (rp.IsOpen && rp.View.Has(player))
         {
-            OpenRp(player, null);
+            OpenRp(player, null, !Hide.Away);
             return;
         }
 
-        main.View.Show(player);
-        OpenMain();
+        main.View.Show(player, !Hide.Away);
+        BringMain();
     }
 
     private static byte[] GameFile(string path) => Plugin.DataManager.GetFile(path)?.Data ?? throw new FileNotFoundException(path);
@@ -451,6 +532,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             config.SignIn(now);
             sender.Clear();
             tells.Clear();
+            fieldTells.Clear();
+            ids.Clear();
+            idReader.Clear();
             Book.Clear();
             restored.Clear();
             foreach (var ask in asks) ask.IsOpen = false;
@@ -464,6 +548,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
                 foreach (var group in config.Tabs.Where(t => t.Group && (!t.IsShared || t.As == me.Key)))
                     foreach (var code in group.OldCodes.Append(group.Code).Where(c => c.Length > 0)) LoadGroup(me, group, code);
                 if (config.ReplaceGameChat) main.IsOpen = true;
+                InUse();
             }
 
             rp.View.Clear();
@@ -475,11 +560,13 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
                 foreach (var group in config.Tabs.Where(t => t is { Group: true, RpMode: true })) OpenRp(null, group, false);
         }
 
-        if (Me != null)
+        if (Me is { } self)
         {
+            idReader.Update(self);
             // Nothing is sent from a loading screen; it goes out right after.
             if (!Loading) sender.Update();
             foreach (var lost in tells.Check(DateTime.UtcNow)) Failed(lost);
+            foreach (var lost in fieldTells.Check(DateTime.UtcNow)) FailedHere(lost);
             friends.Update();
             if (DateTime.UtcNow > nextParty) ReadParty();
             if (DateTime.UtcNow > nextColors)
@@ -505,6 +592,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         }
 
         StayUp();
+        Hide.Update(DateTime.UtcNow, Plugin.Condition[ConditionFlag.InCombat], InDuty);
+        itemTip.Update();
         ShowNews();
         // Also while ModernChat is closed: the chat keys open it again. While logging in there is no character yet, but the
         // game's window is already there.
@@ -513,6 +602,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     }
 
     private static bool Loading => Plugin.Condition.Any(ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51);
+    private static bool InDuty => Plugin.Condition.Any(ConditionFlag.BoundByDuty, ConditionFlag.BoundByDuty56, ConditionFlag.BoundByDuty95);
     private static bool InCutscene => Plugin.Condition.Any(ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene, ConditionFlag.WatchingCutscene78);
 
     /// <summary>
@@ -561,6 +651,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             // A copy for a group chat doesn't open that person's tab.
             var from = line is { Channel: Channel.Tell, Own: true, With: { } got } ? tells.Shown(got) : null;
             var copy = from != null;
+            if (!copy && line is { Channel: Channel.Tell, Own: true, With: { } reached }) fieldTells.Shown(reached);
             if (line.Channel == Channel.Tell && GroupLink.Read(line.Text) is { } word)
             {
                 if (line is { Own: false, With: { } partner }) Invited(partner, word);
@@ -572,6 +663,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
 
             var shown = Book.Add(line);
             if (line.Channel == Channel.Error && tells.Error(line.Text, DateTime.UtcNow) is { } failed) Failed(failed);
+            else if (line.Channel == Channel.Error && fieldTells.Error(line.Text, DateTime.UtcNow) is { } unheard) FailedHere(unheard);
             if (line.With != null && config.SaveHistory) OnDisk(() => history.Append(me, line));
             if (line.With == null && config.SaveChannels)
             {
@@ -580,11 +672,12 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             }
 
             if (!shown) return;
+            if (AutoHide.IsNews(line, config)) Hide.Hear(DateTime.UtcNow);
             if (!copy && line is { Channel: Channel.Tell, Own: true, With: { } to }) Follow(to);
             var conversation = line.With is { } with ? Book.With(with) : null;
             var reading = conversation != null ? IsReading(conversation) : config.Tabs.Any(t => t.Includes(line) && IsReading(Book.Tab(t)));
             if (Alerts.For(line, config, new AlertContext(reading && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(alert);
-            if (line is { Channel: Channel.Tell, Own: false } && config.OpenOnDirectMessage && !main.IsOpen && line.With is { } writer) ShowPerson(writer);
+            if (line is { Channel: Channel.Tell, Own: false } && config.OpenOnDirectMessage && !main.IsOpen && line.With is { } writer) BringPerson(writer);
         }
         catch (Exception e)
         {
@@ -596,11 +689,12 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     {
         var news = Book.Add(group, line, out var shown);
         if (news && config.SaveHistory) OnDisk(() => history.Append(me, line.Group!, line));
+        if (news && shown) Hide.Hear(DateTime.UtcNow);
         if (!news || !shown || line.Own) return;
         if (Alerts.For(line, config, new AlertContext(IsReading(Book.Tab(group)) && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(alert);
         if (!config.OpenOnDirectMessage || main.IsOpen) return;
         main.View.Show(group);
-        OpenMain();
+        BringMain();
     }
 
     /// <summary>The game shows an own message the way it went out. A mark that is missing there is given up for the next kind.</summary>
@@ -700,7 +794,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         return lines;
     }
 
-    public void SearchHistory(string text, PlayerId? only, Action<List<HistoryHit>> done)
+    public void Search(ChatSearch search, Action<List<ChatLine>> done)
     {
         if (Me is not { } me)
         {
@@ -708,15 +802,19 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             return;
         }
 
+        // Saving can be off, and then the screen has more than the files.
+        var live = Book.Search(search);
         OnDisk(() =>
         {
-            List<HistoryHit> hits = [];
+            List<ChatLine> saved = [];
             try
             {
-                hits = history.Search(me, text, only);
+                saved = channels.Search(me, search);
+                saved.AddRange(history.Search(me, search));
             }
             finally
             {
+                var hits = ChatSearch.Join(saved, live);
                 Plugin.Framework.RunOnFrameworkThread(() => done(hits));
             }
         });
@@ -836,7 +934,18 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     {
         // Someone may have joined a moment ago.
         ReadParty();
-        sender.Send(config.Lines(prefix, text));
+        var message = ++groupMessages;
+        foreach (var line in config.Lines(prefix, text))
+            if (idReader.InFieldZone && Outgoing.Recipient(line[..^Outgoing.Body(line).Length]) is { } player) sender.Send(line, () => fieldTells.Sent(player.Key, message, player, DateTime.UtcNow));
+            else sender.Send([line]);
+    }
+
+    /// <summary>Says in someone's direct messages that one didn't reach them in a field zone.</summary>
+    private void FailedHere(FailedTell failed)
+    {
+        var name = Names.Display(config, failed.To);
+        Book.Note(failed.To, failed.Reason.Length > 0 ? $"{name} didn't get your message. The game says: {failed.Reason}"
+            : $"{name} may not have your message: the game didn't show it as sent." + (ids.Here(failed.To) == 0 ? " In this zone it only reaches people who are here too." : ""));
     }
 
     public void SendAll(TabSettings group, string text)
@@ -850,7 +959,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
                 return;
             }
 
-            var said = SharedGroups.Text(text);
+            var said = SharedGroups.Text(ItemLink.Named(text, LinkedItem));
             InGroup(group, new ChatLine { Channel = Channel.Tell, Player = me, Own = true, Runs = Links.Find(said).ToList(), Group = group.Code, Delivery = group.Joined.Count > 0 ? relay.Say(group, said) : null }, me);
         }
 
@@ -894,26 +1003,50 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             case LinkKind.Map when MapLink(link) is { } map:
                 Plugin.GameGui.OpenMapWithMapLink(map);
                 break;
-            case LinkKind.Item when Item(link) is { } item:
-                if (item.EquipSlotCategory.RowId != 0) AgentTryon.TryOn(0, item.RowId);
-                else sender.Send([$"/isearch \"{item.Name.ExtractText()}\""]);
-                break;
         }
     }
 
     public string Describe(Run link)
     {
         if (link.Link == LinkKind.Map) return MapLink(link) is { } map ? $"{map.PlaceName} {map.CoordinateString}\nClick to open the map" : "";
-        if (Item(link) is not { } item) return "";
-        var about = item.Description.ExtractText();
-        return item.Name.ExtractText()
-            + (item.EquipSlotCategory.RowId != 0 ? $"\nItem level {item.LevelItem.RowId}" : "")
-            + (about.Length > 0 ? "\n" + about : "")
-            + (item.EquipSlotCategory.RowId != 0 ? "\n\nClick to try it on" : "\n\nClick to search your bags for it");
+        return ItemId(link) is { } id ? Items.Describe(id) : "";
     }
 
-    private static Item? Item(Run link) =>
-        uint.TryParse(link.Data, out var id) ? Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(ItemUtil.GetBaseId(id).ItemId) : null;
+    private static uint? ItemId(Run link) => link.Link == LinkKind.Item && uint.TryParse(link.Data, out var id) ? id : null;
+
+    public ItemInfo? Item(Run link) => ItemId(link) is { } id ? Items.Read(id) : null;
+    public bool ShowItem(Run link) => ItemId(link) is { } id && itemTip.Show(id, ItemUtil.IsEventItem(id));
+    public string? LinkedItem => Items.Linked();
+
+    public void UseItem(Run link, Core.ItemAction action)
+    {
+        if (ItemId(link) is not { } id) return;
+        switch (action)
+        {
+            case Core.ItemAction.TryOn:
+                Items.TryOn(id);
+                break;
+            case Core.ItemAction.Compare:
+                Items.Compare(id);
+                break;
+            case Core.ItemAction.Craft:
+                Items.Craft(id);
+                break;
+            case Core.ItemAction.Recipes:
+                Items.FindRecipes(id);
+                break;
+            case Core.ItemAction.Search:
+                Items.Search(id);
+                break;
+            case Core.ItemAction.Link:
+                gameChat.Link(id);
+                Type(ItemLink.Code, false);
+                break;
+            case Core.ItemAction.CopyName when Item(link) is { } item:
+                ImGui.SetClipboardText(item.Name);
+                break;
+        }
+    }
 
     private static MapLinkPayload? MapLink(Run link)
     {
@@ -944,8 +1077,69 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         // Someone from another world can only be invited by their id, which the game knows while they are nearby.
         var near = Plugin.ObjectTable.OfType<IPlayerCharacter>()
             .FirstOrDefault(p => p.Name.TextValue == player.Name && p.HomeWorld.RowId == world.RowId);
-        var id = near == null ? 0 : ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)near.Address)->ContentId;
+        var id = near == null ? 0 : IdReader.Id(near);
+        if (idReader.InFieldZone)
+        {
+            if (id == 0) id = idReader.Find(player);
+            if (id != 0) proxy->InviteToPartyInInstanceByContentId(id);
+            return;
+        }
+
         if (world.RowId == Plugin.PlayerState.HomeWorld.RowId || id == 0) proxy->InviteToParty(id, player.Name, (ushort)world.RowId);
         else proxy->InviteToPartyContentId(id, (ushort)world.RowId);
+    }
+
+    private (PlayerId Player, DateTime Until, PlayerSituation Now)? situation;
+
+    public string? Blocked(PlayerAction action, PlayerId player) => PlayerActions.Blocked(action, Situation(player));
+
+    /// <summary>Kept for a moment: an open menu asks several times each frame.</summary>
+    private PlayerSituation Situation(PlayerId player)
+    {
+        if (situation is { } last && last.Player == player && DateTime.UtcNow < last.Until) return last.Now;
+        var party = Party.Members();
+        var now = new PlayerSituation
+        {
+            Known = idReader.Find(player) != 0,
+            Friend = Friends.Friends.Any(f => f.Player == player),
+            Grouped = party.Count > 0,
+            InParty = party.Any(m => m.Player == player),
+            Leader = Party.Leading(),
+            Duty = Plugin.Condition.Any(ConditionFlag.BoundByDuty, ConditionFlag.BoundByDuty56, ConditionFlag.BoundByDuty95) && !idReader.InFieldZone,
+            FieldZone = idReader.InFieldZone,
+            Lists = named.Works,
+        };
+        situation = (player, DateTime.UtcNow + TimeSpan.FromSeconds(0.25), now);
+        return now;
+    }
+
+    /// <summary>The game's own menu was opened on someone and knows their number.</summary>
+    public void Met(PlayerId player, ulong id) => ids.Learn(player, id);
+
+    public unsafe void Do(PlayerAction action, PlayerId player)
+    {
+        situation = null;
+        if (player == Me || Blocked(action, player) != null) return;
+        switch (action)
+        {
+            case PlayerAction.Plate:
+                AgentCharaCard.Instance()->OpenCharaCard(idReader.Find(player));
+                break;
+            case PlayerAction.Invite:
+                Invite(player);
+                break;
+            case PlayerAction.AddFriend:
+                sender.Send($"/friendlist add {NamedPlayer.Placeholder}", () => named.Next(player));
+                break;
+            case PlayerAction.Blacklist:
+                sender.Send($"/blacklist add {NamedPlayer.Placeholder}", () => named.Next(player));
+                break;
+            case PlayerAction.Promote:
+                if (Party.Members().Find(m => m.Player == player).Id is > 0 and var promote) AgentPartyMember.Instance()->Promote(player.Name, 0, promote);
+                break;
+            case PlayerAction.Kick:
+                if (Party.Members().Find(m => m.Player == player).Id is > 0 and var kick) AgentPartyMember.Instance()->Kick(player.Name, 0, kick);
+                break;
+        }
     }
 }

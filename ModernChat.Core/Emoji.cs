@@ -5,11 +5,31 @@ using System.Text.Json.Serialization;
 
 namespace ModernChat.Core;
 
+public enum EmojiSource
+{
+    /// <summary>The standard emoji, on ModernChat's own sheet.</summary>
+    Standard,
+    /// <summary>Pictures from the game's own files.</summary>
+    Game,
+    BetterTtv,
+}
+
 /// <summary>One emoji and where its picture sits on the sheet.</summary>
 public sealed record EmojiInfo(IReadOnlyList<string> Names, int X, int Y, string Category)
 {
     public string Name => Names[0];
-    public string Code => $":{Name}:";
+    /// <summary>How it is written in a message.</summary>
+    public string Code => IsWord ? Name : $":{Name}:";
+
+    public EmojiSource Source { get; init; }
+    /// <summary>The number of the game's picture.</summary>
+    public uint Icon { get; init; }
+    /// <summary>What BetterTTV knows it by.</summary>
+    public string Id { get; init; } = "";
+    /// <summary>Written as a word of its own, without colons, as people do on Twitch.</summary>
+    public bool IsWord { get; init; }
+    /// <summary>What people without ModernChat read, when that is not made from the name.</summary>
+    public string? Words { get; init; }
 }
 
 /// <summary>A piece of text, or an emoji in its place.</summary>
@@ -64,14 +84,74 @@ public static class Emoji
         Categories = all.Select(e => e.Category).Distinct().ToList();
     }
 
-    public static EmojiInfo? Find(string name) => ByName.GetValueOrDefault(name);
+    /// <summary>Emoji that are not always there: they come from the game's files or from the internet.</summary>
+    private sealed class Extra
+    {
+        public readonly IReadOnlyList<EmojiInfo> All;
+        private readonly Dictionary<string, EmojiInfo> exact = [], loose = new(StringComparer.OrdinalIgnoreCase);
+
+        public Extra(IEnumerable<EmojiInfo> list)
+        {
+            var all = new List<EmojiInfo>();
+            foreach (var emoji in list)
+            {
+                // The standard ones keep their names, or old messages and reactions would change.
+                if (Standard(emoji.Name) != null || !exact.TryAdd(emoji.Name, emoji)) continue;
+                all.Add(emoji);
+                foreach (var name in emoji.Names)
+                {
+                    exact.TryAdd(name, emoji);
+                    loose.TryAdd(name, emoji);
+                }
+            }
+
+            All = all;
+        }
+
+        public EmojiInfo? Exact(string name) => exact.GetValueOrDefault(name);
+        public EmojiInfo? Loose(string name) => loose.GetValueOrDefault(name);
+    }
+
+    // Replaced as a whole, because they are made in the background.
+    private static volatile Extra game = new([]), online = new([]);
+    private static int version;
+
+    /// <summary>Goes up when the emoji changed, so messages have to be laid out again.</summary>
+    public static int Version => Volatile.Read(ref version);
+
+    public static void SetGame(IEnumerable<EmojiInfo> list)
+    {
+        game = new(list);
+        Interlocked.Increment(ref version);
+    }
+
+    public static void SetOnline(IEnumerable<EmojiInfo> list)
+    {
+        online = new(list);
+        Interlocked.Increment(ref version);
+    }
+
+    public static IReadOnlyList<EmojiInfo> From(EmojiSource source) => source switch
+    {
+        EmojiSource.Game => game.All,
+        EmojiSource.BetterTtv => online.All,
+        _ => All,
+    };
+
+    private static EmojiInfo? Standard(string name) => ByName.TryGetValue(name, out var found) && found.Names.Contains(name) ? found : null;
+
+    /// <summary>By name. BetterTTV has names that differ only in their capitals, so the exact one goes first.</summary>
+    public static EmojiInfo? Find(string name) => Standard(name) ?? online.Exact(name) ?? game.Loose(name) ?? ByName.GetValueOrDefault(name) ?? online.Loose(name);
+
+    /// <summary>An emoji that is written as a word, like catJAM.</summary>
+    public static EmojiInfo? Word(string word) => online.Exact(word) is { IsWord: true } emoji ? emoji : null;
 
     /// <summary>Emoji whose name has the query in it, names that start with it first.</summary>
     public static IEnumerable<EmojiInfo> Search(string query)
     {
         query = query.Trim().Trim(':').Replace(' ', '_');
         if (query.Length == 0) return All;
-        return All.Select(e => (Emoji: e, Rank: e.Names.Min(n => Rank(n, query)))).Where(x => x.Rank < 3).OrderBy(x => x.Rank).Select(x => x.Emoji);
+        return All.Concat(game.All).Concat(online.All).Select(e => (Emoji: e, Rank: e.Names.Min(n => Rank(n, query)))).Where(x => x.Rank < 3).OrderBy(x => x.Rank).Select(x => x.Emoji);
     }
 
     private static int Rank(string name, string query) =>
@@ -79,7 +159,7 @@ public static class Emoji
         : name.StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 1
         : name.Contains(query, StringComparison.OrdinalIgnoreCase) ? 2 : 3;
 
-    /// <summary>Splits text into plain stretches and emoji (:names:, real emoji characters and, if asked, faces like :) ).</summary>
+    /// <summary>Splits text into plain stretches and emoji (:names:, real emoji characters and, if asked, faces like :) and words like catJAM).</summary>
     public static List<TextPart> Split(string text, bool faces = true)
     {
         var parts = new List<TextPart>();
@@ -138,6 +218,10 @@ public static class Emoji
 
         if (faces && (i == 0 || char.IsWhiteSpace(text[i - 1])))
         {
+            var last = i;
+            while (last < text.Length && !char.IsWhiteSpace(text[last])) last++;
+            if (Word(text[i..last]) is { } word) return (word, last - i);
+
             var end = i;
             while (end < text.Length && end - i < 4 && !char.IsWhiteSpace(text[end])) end++;
             if ((end == text.Length || char.IsWhiteSpace(text[end])) && Faces.TryGetValue(text[i..end], out var face)) return (Find(face), end - i);

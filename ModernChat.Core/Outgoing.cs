@@ -48,24 +48,25 @@ public static partial class Outgoing
             if (Address(text) is { } address) (prefix, text) = (address, text[address.Length..].Trim());
             else
             {
-                text = Emoji.ToCodes(string.Join(' ', text.Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)));
+                text = Phrases.Around(text, t => Emoji.ToCodes(string.Join(' ', t.Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))));
                 return Bytes(text) <= LineLimit ? [text] : [];
             }
         }
 
         // A reaction quotes a message and is only recognized word for word.
-        if (Reactions.Read(text) == null) text = formatted?.Invoke(prefix) == false ? Plain.Text(text) : Emoji.ToCodes(Markdown.Join(text));
+        var held = new Phrases.Held(text);
+        if (Reactions.Read(text) == null) text = formatted?.Invoke(prefix) == false ? Plain.Text(held.Text) : Emoji.ToCodes(Markdown.Join(held.Text));
         if (!Direct.IsMatch(prefix)) mark = null;
-        string Marked(string part) => mark is { } kind ? Mark.Put(part, kind) : part;
+        string Marked(string part) => mark is { } kind ? Mark.Put(held.Release(part), kind) : held.Release(part);
         var limit = LineLimit - (mark == null ? 0 : Mark.Room);
-        if (Bytes(prefix) + Bytes(text) <= limit) return [prefix + Marked(text)];
+        if (Bytes(prefix) + held.Bytes(text) <= limit) return [prefix + Marked(text)];
         var room = limit - Bytes(prefix) - NumberRoom;
         var parts = new List<string>();
-        while (Bytes(text) > room)
+        while (held.Bytes(text) > room)
         {
             // Bold that runs on past the cut is closed here and opened again in the next part.
             var spans = Markdown.Find(text);
-            var cut = Cut(text, spans.Count > 0 ? room - MarkRoom : room);
+            var cut = Cut(text, spans.Count > 0 ? room - MarkRoom : room, held);
             var open = spans.Where(s => s.Open + s.Mark.Length < cut && s.Close >= cut).Select(s => s.Mark).ToList();
             parts.Add(TrimBreaks(text[..cut]) + string.Concat(Enumerable.Reverse(open)));
             text = string.Concat(open) + TrimBreaks(text[cut..]);
@@ -128,13 +129,13 @@ public static partial class Outgoing
     private static string TrimBreaks(string text) => EdgeBreaks.Replace(text, "");
 
     /// <summary>How much of the text fits, up to a space where there is one.</summary>
-    private static int Cut(string text, int room)
+    private static int Cut(string text, int room, Phrases.Held held)
     {
         var cut = 0;
         for (int i = 0, used = 0; i < text.Length;)
         {
             Rune.DecodeFromUtf16(text.AsSpan(i), out var rune, out var size);
-            used += rune.Utf8SequenceLength;
+            used += held.Bytes(rune);
             if (used > room) break;
             i += size;
             cut = i;

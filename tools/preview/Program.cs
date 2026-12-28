@@ -190,6 +190,12 @@ foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names",
     Shot("settings-" + section.ToLowerInvariant());
 }
 
+// With the time for hiding when idle.
+settings.Section = "Window";
+host.Settings.HideWhenIdle = true;
+Shot("settings-window-idle");
+host.Settings.HideWhenIdle = false;
+
 // After another place for the history was picked.
 settings.Section = "History";
 host.PickHistoryFolder();
@@ -360,6 +366,66 @@ Command("/li ");
 Shot("keys", new Vector2(420, 480));
 Shot("command-wheel", new Vector2(420, 480), () => io.AddMouseWheelEvent(0, -2));
 Clear();
+
+// Auto-translate phrases: Tab opens the list.
+void Say(string what)
+{
+    var text = view.Composer.Text.Replace(Phrases.Open, '{').Replace(Phrases.Close, '}');
+    Console.WriteLine($"  {what}: \"{text}\", typing {io.WantTextInput}");
+}
+
+Command("oh good");
+Keys(ImGuiKey.Tab);
+Shot("phrase-good");
+Keys(ImGuiKey.DownArrow);
+Type(" n");
+Shot("phrase-narrow");
+Keys(ImGuiKey.Enter);
+Say("night");
+Type("welc");
+Keys(ImGuiKey.Tab);
+Keys(ImGuiKey.Tab);
+Type("and more");
+Shot("phrase-in");
+Say("two");
+for (var i = 0; i < 10; i++) Keys(ImGuiKey.LeftArrow);
+Say("left of welcome");
+Keys(ImGuiKey.LeftArrow);
+Type("X");
+Say("X before it");
+Keys(ImGuiKey.RightArrow);
+Keys(ImGuiKey.Backspace);
+Say("welcome gone");
+Type(" limsa");
+Keys(ImGuiKey.Tab);
+Keys(ImGuiKey.Escape);
+Say("escape");
+Keys(ImGuiKey.Tab);
+Shot("phrase-click", new Vector2(420, 480), click: true);
+Shot("keys");
+Say("clicked");
+Type("zzz");
+Keys(ImGuiKey.Tab);
+Shot("phrase-none");
+Type("y");
+Say("none");
+Keys(ImGuiKey.Enter);
+Say("sent");
+Clear();
+Command("");
+Keys(ImGuiKey.Tab);
+Shot("phrase-all");
+Keys(ImGuiKey.Escape);
+Command("Please use it wherever you are and whenever you want, it works fine in every channel and in between words, the auto");
+Keys(ImGuiKey.Tab);
+Keys(ImGuiKey.Enter);
+Shot("phrase-wrapped");
+Say("wrapped");
+Keys(ImGuiKey.LeftArrow);
+Keys(ImGuiKey.Backspace);
+Say("wrapped gone");
+Clear();
+if (Environment.GetEnvironmentVariable("UNTIL") == "phrase") return;
 Shot("channels", new Vector2(330, 556), click: true);
 Shot("channels-shells", new Vector2(420, 917));
 Shot("channels-world", new Vector2(420, 959));
@@ -439,6 +505,26 @@ Shot("picker", new Vector2(286, 552), click: true);
 Shot("picked", new Vector2(400, 340), click: true);
 view.OpenSearch(null);
 Shot("search");
+Shot("keys");
+Type("the");
+Keys(ImGuiKey.Enter);
+Shot("search-all", new Vector2(600, 600));
+Shot("search-tip", new Vector2(421, 151));
+Shot("search-party", new Vector2(421, 151), click: true);
+Shot("search-party", new Vector2(600, 600));
+Shot("search-two", new Vector2(668, 151), click: true);
+Shot("search-two", new Vector2(600, 600));
+host.Settings.LightTheme = true;
+Shot("search-light");
+host.Settings.LightTheme = false;
+size = new Vector2(480, 400);
+Shot("search-narrow");
+size = new Vector2(960, 540);
+host.Settings.TabsWidth = 60;
+Shot("search-wide");
+host.Settings.TabsWidth = 124;
+Shot("search-open", new Vector2(600, 220), click: true);
+Shot("search-open", new Vector2(700, 900));
 host.Settings.SetFont();
 host.Book.Add(new ChatLine { Channel = Channel.System, Runs = [new("[Harbor]", Color: 0xF29BC4), new(" "), new("Welcome back. Your house is unlocked.", Color: 0x9FD9BE), new(" "), new("Dark on dark.", Color: 0x202060)] });
 view.Show(host.Settings.Tabs[0]);
@@ -667,6 +753,59 @@ Shot("mention-card", new Vector2(870, 272), click: true);
 Shot("mention-close", new Vector2(700, 900), click: true);
 Shot("mention-tab", new Vector2(120, 262), click: true, button: 1);
 
+// The game's own actions for a player. Sol is nearby and not in the party, Nell is a friend in it, Wren is far away.
+Shot("actions-close", new Vector2(700, 900), click: true);
+Shot("actions", new Vector2(870, 272), click: true, button: 1);
+for (var i = 0; i < 6; i++) Shot("actions-party", new Vector2(850, 428));
+for (var i = 0; i < 6; i++) Shot("actions-blacklist", new Vector2(850, 470));
+Shot("actions-close", new Vector2(700, 900), click: true);
+Shot("actions-far", new Vector2(120, 300), click: true, button: 1);
+for (var i = 0; i < 6; i++) Shot("actions-far-plate", new Vector2(200, 475));
+
+// An item: the tooltip, its menu, and a link added behind what was typed.
+Shot("item-close", new Vector2(700, 900), click: true);
+host.Book.Add(new ChatLine { Channel = Channel.Party, Player = Story.Nell, Runs = [new("got the "), new("Weathered Shoes", LinkKind.Item, "2"), new("!")] });
+view.Composer.Switch("who needs");
+Shot("item-tip", new Vector2(400, 505));
+Shot("item-menu", new Vector2(400, 505), click: true);
+Shot("item-copy", new Vector2(440, 700), click: true);
+Shot("item-menu-right", new Vector2(400, 505), click: true, button: 1);
+Shot("item-close", new Vector2(200, 900), click: true);
+view.Type(ItemLink.Code, false);
+Shot("item-link");
+Console.WriteLine($"  box: \"{view.Composer.Text}\"");
+
+// Emotes, with their pictures and lists from the folder in PICTURES.
+if (Environment.GetEnvironmentVariable("PICTURES") is { } pictures)
+{
+    Speller.Prepare();
+    Emoji.SetGame(File.ReadLines(Path.Combine(pictures, "game.txt")).Select(l => l.Split('\t')).Select(l => GameEmotes.Make(l[0], uint.Parse(l[1]), l[2], l[3])).OfType<EmojiInfo>());
+    Emoji.SetOnline(BetterTtv.All(host.Speller.IsOrdinary));
+    Console.WriteLine("  words: " + string.Join(' ', Emoji.From(EmojiSource.BetterTtv).Where(e => e.IsWord).Select(e => e.Name)));
+    Console.WriteLine("  between colons: " + string.Join(' ', Emoji.From(EmojiSource.BetterTtv).Where(e => !e.IsWord).Select(e => e.Name)));
+    foreach (var (who, text) in ((PlayerId, string)[])[(Story.Bram, "LF1M :xiv_whm: or :xiv_scholar: for the last clear POGGERS"), (Story.Nell, ":xiv_thumbs_up: :xiv_moogle_dance:"), (Story.Aria, "catJAM peepoHey AngelThump"),
+        (Story.Sol, "stack on :xiv_waymark_a: and I pull :xiv_attack_1: then :xiv_bomb_dance: :tada:"), (Story.Aria, "Sure, that was awkward. :Sadge: Sadge")])
+        host.Book.Add(new ChatLine { Channel = Channel.Party, Player = who, Runs = Links.Find(text).ToArray() });
+    host.Book.Add(new ChatLine { Channel = Channel.Party, Player = Story.Nell, Runs = [new(Reactions.Write("xiv_cheer", "catJAM peepoHey AngelThump", false))] });
+    view.Show(talk);
+    Shot("emotes-chat");
+    Shot("emotes-picker", new Vector2(456, 552), click: true);
+    Shot("emotes-game", new Vector2(720, 519), click: true);
+    Shot("emotes-jobs", new Vector2(550, 574), click: true);
+    Shot("emotes-twitch", new Vector2(890, 519), click: true);
+    Shot("emotes-box", new Vector2(700, 474), click: true);
+    Shot("emotes-search", before: () => { foreach (var c in "dance") ImGui.GetIO().AddInputCharacter(c); });
+    Shot("emotes-close", new Vector2(100, 700), click: true);
+    settingsOpen = true;
+    settings.Section = "Look";
+    Shot("emotes-look-top", new Vector2(500, 850));
+    Shot("emotes-look", new Vector2(500, 850), before: () => ImGui.GetIO().AddMouseWheelEvent(0, -50));
+    settings.Section = "About";
+    Shot("emotes-about-top", new Vector2(500, 850));
+    Shot("emotes-about", new Vector2(500, 850), before: () => ImGui.GetIO().AddMouseWheelEvent(0, -50));
+    settingsOpen = false;
+}
+
 public sealed class FakeHost(Screen screen) : IChatHost
 {
     public ChatSettings Settings { get; } = new();
@@ -674,12 +813,15 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public PlayerId? Me => Story.Me;
     public Speller Speller => field ??= new Speller(Settings, () => Book.Names(Friends, Me));
     public CommandHelp Commands => field ??= new CommandHelp(new FakeCommands());
+    public PhraseBook Phrases => field ??= Story.Phrases();
     public string ShellName(Channel channel) => channel switch { Channel.Linkshell1 => "Harbor Friends", Channel.Linkshell2 => "Hunt Train", Channel.CrossLinkshell1 => "Raid Static", Channel.CrossLinkshell2 => "Glam Club", Channel.CrossLinkshell4 => "Venue Staff", _ => "" };
     public LinkPearlState LinkPearl { get; set; } = LinkPearlState.On;
     public void TurnOffLinkPearl(bool off) => LinkPearl = off ? LinkPearlState.Off : LinkPearlState.On;
     public void OpenLinkPearl() => Console.WriteLine("  opened LinkPearl");
     public ImTextureID? EmojiSheet => screen.Emoji;
     public ImTextureID? Logo => screen.Logo;
+    public EmojiPicture? Picture(EmojiInfo emoji) => screen.Picture(emoji);
+    public void UseBetterTtv(bool on) => Settings.BetterTtv = on;
 
     public IDisposable IconFont() => screen.Fonts.PushIcons();
 
@@ -698,8 +840,14 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public void LookUp(PlayerId player) { }
     public bool FontFailed => screen.Fonts.Failed;
     public void OpenLink(Run link) => Console.WriteLine("  link: " + link.Data);
-    public string Describe(Run link) => "Grade 8 Tincture of Mind\nClick to search your bags";
+    public string Describe(Run link) => "Grade 8 Tincture of Mind\n\nClick for options";
+    public bool ShowItem(Run link) => false;
+    public ItemInfo? Item(Run link) => link.Data == "2" ? new(link.Text, Wearable: true, Craftable: true) : new(link.Text, Craftable: true, Ingredient: true);
+    public void UseItem(Run link, ItemAction action) => Console.WriteLine($"  item: {action} {link.Text}");
+    public string? LinkedItem => "Weathered Shoes";
     public void Invite(PlayerId player) { }
+    public string? Blocked(PlayerAction action, PlayerId player) => PlayerActions.Blocked(action, new PlayerSituation { Known = Nearby.Contains(player), Friend = player == Story.Nell, Grouped = true, InParty = player == Story.Nell, Leader = true });
+    public void Do(PlayerAction action, PlayerId player) => Console.WriteLine($"  {action}: {player}");
     public IEnumerable<PlayerId> Nearby => [Story.Sol, Story.Nell, Story.Me];
     public void Target(PlayerId player) => Console.WriteLine("  target: " + player);
     public void SetRpMode(PlayerId player, bool on)
@@ -749,7 +897,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public void Close() { }
     public void ShowMain() { }
     public void ShowSettings(TabSettings? tab = null) => Console.WriteLine("  settings opened");
-    public void SearchHistory(string text, PlayerId? only, Action<List<HistoryHit>> done) { }
+    public void Search(ChatSearch search, Action<List<ChatLine>> done) => done(ChatSearch.Join([], Book.Search(search)));
     public void DeleteHistory(PlayerId player) { }
     public void DeleteChannels() { }
     public FriendList Friends { get; } = MakeFriends();
@@ -773,6 +921,18 @@ public sealed class FakeHost(Screen screen) : IChatHost
 /// <summary>Made-up people saying made-up things.</summary>
 public static class Story
 {
+    public static PhraseBook Phrases()
+    {
+        var book = new PhraseBook();
+        string[] greetings = ["Good morning!", "Hello!", "Good evening!", "Good night!", "Nice to meet you.", "See you again!", "Good game!", "Welcome back!", "Congratulations!", "Take care."];
+        string[] questions = ["Can you help me?", "Do you need any help?", "Do you want to join a party?", "Where are you?", "Can I help you?", "What do you want me to do?"];
+        string[] tactics = ["Let me know when you need help.", "Please help me.", "Please use the auto-translate function.", "Ready check", "Wait for me", "Help me out!", "Please follow the instructions of the party leader."];
+        string[] places = ["Limsa Lominsa Upper Decks", "Limsa Lominsa Lower Decks", "Old Gridania", "New Gridania", "The Goblet"];
+        uint key = 200;
+        book.Learn(new[] { ("Greetings", 2u, greetings), ("Questions", 3u, questions), ("Tactics", 8u, tactics), ("Places", 51u, places) }.SelectMany(c => c.Item3.Select(t => new Phrase(t, c.Item1, c.Item2, key++))));
+        return book;
+    }
+
     public static readonly PlayerId Me = new("Rowan Hale", "Gilgamesh"), Aria = new("Aria Starling", "Cactuar"), Nell = new("Nell Ashdown", "Gilgamesh"),
         Bram = new("Bram Oakhollow", "Faerie"), Sol = new("Sol Merrin", "Gilgamesh"), Wren = new("Wren Tallow", "Jenova");
 

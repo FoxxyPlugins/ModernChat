@@ -74,6 +74,9 @@ public sealed class ChannelLog(string root)
         if (me is { } who) Open(who);
     }
 
+    /// <summary>The lines that fit, if this character is the one it is open for.</summary>
+    public List<ChatLine> Search(PlayerId who, ChatSearch search) => me == who ? lines.Values.SelectMany(l => l).Where(search.Fits).ToList() : [];
+
     /// <summary>Writes the channels with something new in them.</summary>
     public void Flush()
     {

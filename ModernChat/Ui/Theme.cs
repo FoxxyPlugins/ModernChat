@@ -176,6 +176,31 @@ public static class Theme
         return clicked;
     }
 
+    public static float ChipWidth(string name) => TextWidth(name, Px(13)) + Px(10);
+
+    /// <summary>A small button that is lit while it is on. Returns whether it was clicked.</summary>
+    public static bool Chip(IChatHost host, string name, bool on, uint tint, string tip)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var size = Px(13);
+        var at = ImGui.GetCursorScreenPos();
+        var box = new Vector2(ChipWidth(name), Px(18));
+        var clicked = ImGui.InvisibleButton("##chip-" + name, box + new Vector2(0, Px(2)));
+        var over = ImGui.IsItemHovered();
+        var min = at + new Vector2(0, Px(1));
+        if (on || over) draw.AddRectFilled(min, min + box, on ? Col(tint, over ? 0.28f : 0.18f) : Col(Raised), Px(3));
+        var color = !on ? Muted : host.Settings.IsLight ? Text : Names.Fit(host.Settings, tint);
+        DrawText(draw, min + new Vector2(Px(5), (box.Y - size) / 2 - Px(1.5f)), size, Col(color), name);
+        if (over)
+        {
+            Hand();
+            Tip(tip);
+        }
+
+        ImGui.SameLine(0, Px(3));
+        return clicked;
+    }
+
     public static bool PrimaryButton(string label)
     {
         ImGui.PushStyleColor(ImGuiCol.Button, Vec(Accent));
@@ -212,6 +237,21 @@ public static class Theme
 
     public static void DrawEmoji(IChatHost host, ImDrawListPtr draw, EmojiInfo emoji, Vector2 at, float size)
     {
+        if (emoji.Source != EmojiSource.Standard)
+        {
+            if (host.Picture(emoji) is not { } picture)
+            {
+                draw.AddRectFilled(at + new Vector2(size * 0.1f), at + new Vector2(size * 0.9f), Col(Muted, 0.25f), size * 0.2f);
+                return;
+            }
+
+            // Not all of them are square. They keep their shape, in the middle of the same space.
+            var room = new Vector2(MathF.Min(1, picture.Shape), MathF.Min(1, 1 / picture.Shape)) * size;
+            var corner = at + (new Vector2(size) - room) / 2;
+            draw.AddImage(picture.Texture, corner, corner + room, picture.From, picture.To);
+            return;
+        }
+
         if (host.EmojiSheet is not { } sheet)
         {
             DrawText(draw, at, size * 0.6f, Col(Muted), emoji.Code);

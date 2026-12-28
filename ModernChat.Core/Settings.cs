@@ -30,7 +30,7 @@ public sealed class TabSettings
     /// <summary>What General shows of what the game says, at first. The other tabs have no such default.</summary>
     public static readonly IReadOnlySet<Channel> GeneralGame = new HashSet<Channel>
     {
-        Channel.GameMaster, Channel.System, Channel.Announcement, Channel.Loot, Channel.Error, Channel.Npc, Channel.Roll, Channel.Crafting,
+        Channel.GameMaster, Channel.Echo, Channel.System, Channel.Announcement, Channel.Loot, Channel.Error, Channel.Npc, Channel.Roll, Channel.Crafting,
     };
 
     /// <summary>Also one that was deleted and made again, which has another id.</summary>

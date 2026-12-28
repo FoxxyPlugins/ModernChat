@@ -38,7 +38,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     private readonly SettingsWindow settings;
     private readonly RpWindow rp;
     private readonly GameChat gameChat;
-    private readonly ItemTip itemTip = new();
     private readonly LookupServer server = new();
     private readonly Presence presence;
     private readonly SharedGroups shared;
@@ -206,7 +205,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
         Plugin.PluginInterface.UiBuilder.OpenMainUi -= OpenMain;
         Plugin.PluginInterface.UiBuilder.OpenConfigUi -= OpenSettings;
         gameChat.Dispose();
-        itemTip.Dispose();
         friends.Dispose();
         named.Dispose();
         relay.Dispose();
@@ -628,7 +626,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
 
         StayUp();
         Hide.Update(DateTime.UtcNow, Plugin.Condition[ConditionFlag.InCombat], InDuty);
-        itemTip.Update();
         ShowNews();
         // Also while ModernChat is closed: the chat keys open it again. While logging in there is no character yet, but the
         // game's window is already there.
@@ -1203,19 +1200,23 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
             case LinkKind.Map when MapLink(link) is { } map:
                 Plugin.GameGui.OpenMapWithMapLink(map);
                 break;
+            default:
+                GameLinks.Open(link);
+                break;
         }
     }
 
     public string Describe(Run link)
     {
         if (link.Link == LinkKind.Map) return MapLink(link) is { } map ? $"{map.PlaceName} {map.CoordinateString}\nClick to open the map" : "";
-        return ItemId(link) is { } id ? Items.Describe(id) : "";
+        return link.Link == LinkKind.Item ? link.Text : GameLinks.Describe(link);
     }
 
     private static uint? ItemId(Run link) => link.Link == LinkKind.Item && uint.TryParse(link.Data, out var id) ? id : null;
 
     public ItemInfo? Item(Run link) => ItemId(link) is { } id ? Items.Read(id) : null;
-    public bool ShowItem(Run link) => ItemId(link) is { } id && itemTip.Show(id, ItemUtil.IsEventItem(id));
+    public ItemCard? Card(Run link) => ItemId(link) is { } id ? Items.Card(id) : null;
+    public ImTextureID? GameIcon(uint icon) => icon == 0 ? null : GameEmotePictures.Picture(Plugin.TextureProvider, icon);
     public string? LinkedItem => Items.Linked();
 
     public void UseItem(Run link, Core.ItemAction action)

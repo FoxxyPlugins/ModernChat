@@ -685,6 +685,9 @@ public class CoreTests
         Same(new() { Time = Clock, Channel = Channel.Emote, Player = Me, Own = true, Action = true, Runs = [new("waves")] }, "* Rowan Hale@Gilgamesh waves");
         Same(new() { Time = Clock, Channel = Channel.Npc, Speaker = "Old Merchant", Runs = [new("welcome")] }, "<Old Merchant> welcome");
         Same(new() { Time = Clock, Channel = Channel.Loot, Runs = [new("You obtain a "), new("Potion", LinkKind.Item, "4551"), new(".")] }, "-- You obtain a [Potion](item:4551).");
+        Same(new() { Time = Clock, Channel = Channel.System, Runs = [new("The Active Help entry "), new("Retirement and Covering", LinkKind.Help, "212"), new(" has been added.")] }, "-- The Active Help entry [Retirement and Covering](help:212) has been added.");
+        Same(new() { Time = Clock, Channel = Channel.System, Runs = [new("Quest", LinkKind.Quest, "66236"), new(" "), new("Feat", LinkKind.Achievement, "5"), new(" "), new("Weakness", LinkKind.Status, "43"), new(" "), new("Looking for one", LinkKind.Listing, "123456"), new(" "), new("Party Finder", LinkKind.PartyFinder, "")] },
+            "-- [Quest](quest:66236) [Feat](achievement:5) [Weakness](status:43) [Looking for one](listing:123456) [Party Finder](partyfinder:)");
         Same(new() { Time = Clock, Channel = Channel.System, Runs = [new("Aria Starling@Cactuar: <not a name>")] }, "-- Aria Starling@Cactuar: <not a name>");
         Assert.Null(TextLog.Read("[2026-01-02 03:0", Channel.Say, Me));
     }

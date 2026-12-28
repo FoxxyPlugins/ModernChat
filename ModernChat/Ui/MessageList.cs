@@ -265,7 +265,8 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         if (link != null)
         {
             Theme.Hand();
-            if (link.Link != LinkKind.Item || !host.ShowItem(link)) Theme.Tip(link.Link switch { LinkKind.Url => link.Data ?? "", _ => host.Describe(link) });
+            if (link.Link == LinkKind.Item && host.Card(link) is { } itemCard) ItemPopup.Draw(host, itemCard);
+            else Theme.Tip(link.Link switch { LinkKind.Url => link.Data ?? "", _ => host.Describe(link) });
             if (link.Link == LinkKind.Item)
             {
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) itemMenu.Open(link);

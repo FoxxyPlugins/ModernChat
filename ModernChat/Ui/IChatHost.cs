@@ -61,11 +61,13 @@ public interface IChatHost
     void ReadParty();
     void OpenLink(Run link);
 
-    /// <summary>What the tooltip says about an item or map link.</summary>
+    /// <summary>What the tooltip says about a link of the game.</summary>
     string Describe(Run link);
 
-    /// <summary>Shows the game's own tooltip for an item, as long as this is called in every frame. False when it can't.</summary>
-    bool ShowItem(Run link);
+    /// <summary>What the popup of an item shows. Null when the game doesn't know the item.</summary>
+    ItemCard? Card(Run link);
+    /// <summary>One of the game's icons, or null while it isn't there yet.</summary>
+    ImTextureID? GameIcon(uint icon);
     /// <summary>The item behind a link. Null when the game doesn't know it.</summary>
     ItemInfo? Item(Run link);
     void UseItem(Run link, ItemAction action);

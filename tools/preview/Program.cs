@@ -847,6 +847,14 @@ Shot("item-close", new Vector2(700, 900), click: true);
 host.Book.Add(new ChatLine { Channel = Channel.Party, Player = Story.Nell, Runs = [new("got the "), new("Weathered Shoes", LinkKind.Item, "2"), new("!")] });
 view.Composer.Switch("who needs");
 Shot("item-tip", new Vector2(400, 505));
+host.Book.Add(new ChatLine { Channel = Channel.Party, Player = Story.Nell, Runs = [new("made the "), new("Archeo Kingdom Patas", LinkKind.Item, "3")] });
+Shot("item-weapon", new Vector2(400, 505));
+// With WIDE=1 there is room beside it.
+size.X = 680;
+Shot("item-beside", new Vector2(400, 505));
+host.Book.Add(new ChatLine { Channel = Channel.Party, Player = Story.Nell, Runs = [new("brought "), new("Grade 8 Tincture of Mind", LinkKind.Item, "1")] });
+Shot("item-beside-potion", new Vector2(400, 505));
+size.X = 960;
 Shot("item-menu", new Vector2(400, 505), click: true);
 Shot("item-copy", new Vector2(440, 700), click: true);
 Shot("item-menu-right", new Vector2(400, 505), click: true, button: 1);
@@ -973,7 +981,8 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public bool FontFailed => screen.Fonts.Failed;
     public void OpenLink(Run link) => Console.WriteLine("  link: " + link.Data);
     public string Describe(Run link) => "Grade 8 Tincture of Mind\n\nClick for options";
-    public bool ShowItem(Run link) => false;
+    public ItemCard? Card(Run link) => link.Data switch { "2" => Story.Shoes, "3" => Story.Patas, _ => Story.Tincture };
+    public ImTextureID? GameIcon(uint icon) => screen.Picture(new EmojiInfo(["item"], 0, 0, "") { Source = EmojiSource.Game, Icon = icon })?.Texture;
     public ItemInfo? Item(Run link) => link.Data == "2" ? new(link.Text, Wearable: true, Craftable: true) : new(link.Text, Craftable: true, Ingredient: true);
     public void UseItem(Run link, ItemAction action) => Console.WriteLine($"  item: {action} {link.Text}");
     public string? LinkedItem => "Weathered Shoes";
@@ -1054,6 +1063,34 @@ public sealed class FakeHost(Screen screen) : IChatHost
 /// <summary>Made-up people saying made-up things.</summary>
 public static class Story
 {
+    private static string Stat(uint row) => row switch { 1 => "Strength", 3 => "Vitality", 5 => "Mind", 22 => "Direct Hit Rate", 27 => "Critical Hit", _ => "?" };
+
+    public static ItemCard Shoes => new("Weathered Shoes")
+    {
+        Icon = 46176, Category = "Feet", Marks = "Unique  Untradable", Main = [new("Defense", "7"), new("Magic Defense", "13")],
+        Level = "Item Level 1", Jobs = "All Classes", From = "Lv. 1", Foot = "Sells for 1 gil",
+        Parts = [new("Crafting & Repairs", [new("Repair Level", "Leatherworker Lv. 1"), new("Materials", "Grade 1 Dark Matter")], Wide: true)],
+    };
+
+    public static ItemCard Patas => new("Archeo Kingdom Patas")
+    {
+        Icon = 30847, Color = 0xC0FFC0, HighQuality = true, Category = "Pugilist's Arm",
+        Main = [new("Physical Damage", "141", true), new("Auto-attack", ItemNumbers.AutoAttack(141, 2560), true), new("Delay", ItemNumbers.Seconds(2560))],
+        Level = "Item Level 710", Jobs = "PGL MNK", From = "Lv. 100", Foot = $"Sells for {ItemNumbers.Price(709, true)} gil",
+        Parts =
+        [
+            new("Bonuses", ItemNumbers.Bonuses([(1, 495), (3, 513), (27, 333), (22, 233)], [(1, 55), (3, 57), (27, 37), (22, 26)], Stat)),
+            new("Materia", [], 2),
+            new("Crafting & Repairs", [new("Repair Level", "Blacksmith Lv. 90"), new("Materials", "Grade 8 Dark Matter")], Wide: true),
+        ],
+    };
+
+    public static ItemCard Tincture => new("Grade 8 Tincture of Mind")
+    {
+        Icon = 20708, Category = "Medicine", Description = "This diluted brew temporarily increases mind for twice the duration of similar potions.\n\nEXP Bonus: +3%\nDuration: 30s",
+        Parts = [new("Bonuses", [new(Stat(5), ItemNumbers.Boost(8, 209, true))])], Foot = "Sells for 95 gil",
+    };
+
     public static PhraseBook Phrases()
     {
         var book = new PhraseBook();

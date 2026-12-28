@@ -23,10 +23,10 @@ public readonly record struct PlayerId(string Name, string World)
     public override string ToString() => Key;
 }
 
-public enum LinkKind { None, Item, Map, Url }
+public enum LinkKind { None, Item, Map, Url, Help, Quest, Achievement, Status, Listing, PartyFinder }
 
 /// <summary>A stretch of message text, with what a click on it opens.</summary>
-/// <param name="Data">Item: the raw item id. Map: "territory,map,x,y". Url: the address.</param>
+/// <param name="Data">Item: the raw item id. Map: "territory,map,x,y". Url: the address. PartyFinder: nothing, it is the window itself. All others: their number in the game.</param>
 /// <param name="Color">0xRRGGBB, when the game or a plugin gave it one of its own.</param>
 public sealed record Run(string Text, LinkKind Link = LinkKind.None, string? Data = null, uint? Color = null);
 

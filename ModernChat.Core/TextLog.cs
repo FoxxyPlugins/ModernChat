@@ -22,7 +22,7 @@ public static partial class TextLog
     [GeneratedRegex(@"^\[(?<time>[\d\- :]{19})\] (?:\* (?<doer>\S+ [^\s@]+@\p{L}+) |(?<player>[^\s:@]+ [^\s:@]+@\p{L}+): |<(?<speaker>[^>]*)> |-- )(?<text>.*)$")]
     private static partial Regex Line { get; }
 
-    [GeneratedRegex(@"\[(?<name>[^\[\]]*)\]\((?<kind>item|map):(?<data>[\d,\-]+)\)")]
+    [GeneratedRegex(@"\[(?<name>[^\[\]]*)\]\((?<kind>item|map|help|quest|achievement|status|listing|partyfinder):(?<data>[\d,\-]*)\)")]
     private static partial Regex GameLink { get; }
 
     [GeneratedRegex("<#(?<color>[0-9A-F]{6})>(?<text>.*?)</#>")]
@@ -39,9 +39,8 @@ public static partial class TextLog
         {
             var written = run.Link switch
             {
-                LinkKind.Item => $"[{run.Text}](item:{run.Data})",
-                LinkKind.Map => $"[{run.Text}](map:{run.Data})",
-                _ => run.Text,
+                LinkKind.None or LinkKind.Url => run.Text,
+                _ => $"[{run.Text}]({run.Link.ToString().ToLowerInvariant()}:{run.Data})",
             };
             text.Append(run.Color is { } color ? $"<#{color:X6}>{written}</#>" : written);
         }
@@ -107,7 +106,7 @@ public static partial class TextLog
         foreach (Match match in GameLink.Matches(text))
         {
             runs.AddRange(Links.Find(text[at..match.Index], color));
-            runs.Add(new(match.Groups["name"].Value, match.Groups["kind"].Value == "item" ? LinkKind.Item : LinkKind.Map, match.Groups["data"].Value, color));
+            runs.Add(new(match.Groups["name"].Value, Enum.Parse<LinkKind>(match.Groups["kind"].Value, true), match.Groups["data"].Value, color));
             at = match.Index + match.Length;
         }
 

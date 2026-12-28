@@ -27,6 +27,22 @@ public sealed class TabSettings
         else BattleHidden[what] = hidden;
     }
 
+    /// <summary>What General shows of what the game says, at first. The other tabs have no such default.</summary>
+    public static readonly IReadOnlySet<Channel> GeneralGame = new HashSet<Channel>
+    {
+        Channel.GameMaster, Channel.System, Channel.Announcement, Channel.Loot, Channel.Error, Channel.Npc, Channel.Roll, Channel.Crafting,
+    };
+
+    /// <summary>Also one that was deleted and made again, which has another id.</summary>
+    public bool IsGeneral => !Group && (Id == "general" || Name.Trim().Equals("General", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Puts back what General shows from the game. Chat and linkshells stay as they are.</summary>
+    public void ResetGame()
+    {
+        Channels.RemoveWhere(c => c.Info().Group == ChannelGroup.Game);
+        Channels.UnionWith(GeneralGame);
+    }
+
     /// <summary>Where typing in this tab goes.</summary>
     public Channel SendTo { get; set; } = Channel.Say;
 
@@ -325,7 +341,7 @@ public class ChatSettings
         {
             Id = "general",
             Name = "General",
-            Channels = Channels.All.Select(c => c.Channel).Where(c => c is not (Channel.Battle or Channel.Crafting or Channel.Progress)).ToHashSet(),
+            Channels = Channels.All.Where(c => c.Group != ChannelGroup.Game).Select(c => c.Channel).Concat(TabSettings.GeneralGame).ToHashSet(),
         });
         Tabs.Add(new TabSettings { Id = "party", Name = "Party", Channels = [Channel.Party, Channel.Alliance], SendTo = Channel.Party });
     }

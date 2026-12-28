@@ -47,6 +47,28 @@ public class CoreTests
         Assert.Equal(["General", "Party", "Battle"], Settings().Tabs.Select(t => t.Name));
     }
 
+    [Fact]
+    public void General_gets_its_game_channels_back()
+    {
+        var tab = Settings().Tabs[0];
+        var first = tab.Channels.ToHashSet();
+        Assert.True(tab.IsGeneral);
+        Assert.DoesNotContain(Channel.Battle, first);
+        Assert.Contains(Channel.Crafting, first);
+        // Nothing from the game, then everything. What is off under Chat stays off.
+        tab.Channels.RemoveWhere(c => c.Info().Group == ChannelGroup.Game);
+        tab.Channels.Remove(Channel.Tell);
+        first.Remove(Channel.Tell);
+        tab.ResetGame();
+        Assert.True(first.SetEquals(tab.Channels));
+        tab.Channels.UnionWith(Channels.All.Where(c => c.Group == ChannelGroup.Game).Select(c => c.Channel));
+        tab.ResetGame();
+        Assert.True(first.SetEquals(tab.Channels));
+        Assert.True(new TabSettings { Name = "general " }.IsGeneral);
+        Assert.False(new TabSettings { Name = "General", Group = true }.IsGeneral);
+        Assert.False(Settings().Tabs[1].IsGeneral);
+    }
+
     private static ChatLine Tell(PlayerId with, string text, bool own = false, DateTimeOffset? time = null) => new()
     {
         Channel = Channel.Tell, With = with, Player = own ? Me : with, Own = own, Runs = [new(text)], Time = time ?? DateTimeOffset.Now,

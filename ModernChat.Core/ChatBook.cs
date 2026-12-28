@@ -93,7 +93,7 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
     {
         if (tabs.TryGetValue(tab.Id, out var found)) return found;
         var conversation = tabs[tab.Id] = new Conversation(tab.Id, null) { Rp = tab.Group, Shared = tab.IsShared, Members = tab.Group ? tab.Members().ToList() : [] };
-        IEnumerable<ChatLine> lines = recent.Where(l => tab.Channels.Contains(l.Channel));
+        IEnumerable<ChatLine> lines = recent.Where(tab.Includes);
         if (tab.Group)
         {
             var people = conversation.Members;
@@ -131,6 +131,9 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         if (!notes.TryGetValue(tab.Id, out var known)) notes[tab.Id] = known = [];
         known.Add(line);
     }
+
+    /// <summary>The same in someone's direct messages.</summary>
+    public void Note(PlayerId player, string text) => With(player).Add(new ChatLine { Channel = Channel.Error, Runs = [new(text)] }, limit);
 
     /// <summary>After a tab's channels changed or it was deleted: it is sorted again when next shown.</summary>
     public void ResetTab(TabSettings tab) => tabs.Remove(tab.Id);
@@ -281,6 +284,22 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         foreach (var tab in settings.Tabs.Where(t => t.ShowsTells(player))) Refill(tab);
         lastTalk.Remove(player);
     }
+
+    /// <summary>Takes one line off the screen.</summary>
+    public void Remove(ChatLine line)
+    {
+        recent.Remove(line);
+        foreach (var conversation in tabs.Values.Concat(direct.Values).Concat(stories.Values.Select(s => s.Conversation)))
+        {
+            conversation.Lines.Remove(line);
+            conversation.Copies.Remove(line);
+            if (conversation.FirstUnread == line) conversation.FirstUnread = null;
+        }
+    }
+
+    /// <summary>What fits of everything on screen, also when it isn't saved.</summary>
+    public List<ChatLine> Search(ChatSearch search) =>
+        recent.Where(l => l.Channel != Channel.Tell || l.Group != null).Concat(direct.Values.SelectMany(c => c.Lines)).Where(search.Fits).ToList();
 
     /// <summary>Forgets everything on screen, such as when another character logs in.</summary>
     public void Clear()

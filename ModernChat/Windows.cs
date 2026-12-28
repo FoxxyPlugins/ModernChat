@@ -44,8 +44,9 @@ public abstract class ChatWindow : Window
         drawn = DateTime.UtcNow;
         Id = ImGuiP.GetCurrentWindow().ID;
         Content();
+        if (InUse()) Host.InUse();
         if ((Flags & (ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize)) == 0) Corner.Outline();
-        if (Typing || ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) Used = DateTime.UtcNow;
+        if (Typing || (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) Used = DateTime.UtcNow;
     }
 
     /// <summary>ImGui's own id for it, once drawn.</summary>
@@ -54,6 +55,32 @@ public abstract class ChatWindow : Window
     /// <summary>When it was last clicked or typed in.</summary>
     public DateTime Used { get; private set; }
     protected virtual bool Typing => false;
+
+    /// <summary>Out of sight by itself for now, though it is open.</summary>
+    protected virtual bool Hidden => false;
+    private bool returning;
+
+    public override bool DrawConditions()
+    {
+        if (Hidden)
+        {
+            returning = true;
+            return false;
+        }
+
+        // Coming back must not take the keyboard from what someone is typing elsewhere.
+        if (returning) Flags |= ImGuiWindowFlags.NoFocusOnAppearing;
+        return true;
+    }
+
+    /// <summary>Someone does something with it: types, moves the mouse over it, or has one of its menus open.</summary>
+    private static bool InUse()
+    {
+        var io = ImGui.GetIO();
+        if (ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem | ImGuiHoveredFlags.AllowWhenBlockedByPopup)
+            && (io.MouseDelta != Vector2.Zero || io.MouseWheel != 0 || ImGui.IsAnyMouseDown())) return true;
+        return ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows) && (ImGui.IsAnyItemActive() || ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup));
+    }
 
     private bool padded = true;
 
@@ -71,6 +98,12 @@ public abstract class ChatWindow : Window
             corner.After(false);
         }
 
+        if (returning)
+        {
+            returning = false;
+            Flags &= ~ImGuiWindowFlags.NoFocusOnAppearing;
+        }
+
         padded = true;
         theme?.Dispose();
         font?.Dispose();
@@ -81,6 +114,7 @@ public sealed class MainWindow(PluginHost host) : ChatWindow("ModernChat###Moder
 {
     public ChatView View { get; } = new(host);
     protected override bool Typing => View.Typing;
+    protected override bool Hidden => Host.Hide is { Away: true } or { Idle: true };
 
     public override void Update()
     {
@@ -123,10 +157,13 @@ public sealed class PopoutWindow : ChatWindow
         IsOpen = true;
     }
 
+    protected override bool Hidden => Host.Hide is { Away: true } or { Idle: true };
     private Conversation Conversation => person is { } player ? Host.Book.With(player) : Host.Book.Tab(tab!);
 
     public bool Shows(Conversation conversation) => person != null ? conversation.With == person && !conversation.Rp : conversation.Id == tab!.Id;
     public bool IsReading(Conversation conversation) => Visible && pane.AtBottom && Shows(conversation);
+    public Composer Composer => pane.Composer;
+    protected override bool Typing => pane.Composer.Active;
 
     public override void Update()
     {
@@ -147,6 +184,8 @@ public sealed class RpWindow(PluginHost host) : ChatWindow("RP###ModernChatRp", 
     public RpView View { get; } = new(host, host.ShowPerson);
     protected override bool Rp => true;
     protected override bool Typing => View.Composer.Active;
+    /// <summary>Not when idle: long posts take a while to read.</summary>
+    protected override bool Hidden => Host.Hide.Away;
 
     public override void Update()
     {
@@ -203,7 +242,7 @@ public sealed class NewsWindow : ChatWindow
     }
 
     /// <summary>Not over the title screen after logging out.</summary>
-    public override bool DrawConditions() => Host.Me != null;
+    public override bool DrawConditions() => Host.Me != null && base.DrawConditions();
 
     public override void PreDraw()
     {

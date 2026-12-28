@@ -1,11 +1,14 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Style;
 using ModernChat.Core;
 using ModernChat.Preview;
 using ModernChat.Ui;
 
 // Usage: dotnet run -- <text font.ttf> <icon font.ttf> <output folder>
-const int Width = 1040, Height = 1040;
+// WIDE=1 makes room for a wide settings window; clicks in the other pictures are for the usual size.
+var Width = Environment.GetEnvironmentVariable("WIDE") != null ? 1500 : 1040;
+const int Height = 1040;
 var output = args[2];
 Directory.CreateDirectory(output);
 var screen = new Screen(Width, Height, float.Parse(args.ElementAtOrDefault(5) ?? "34"), args[0], args[1], Path.Combine(AppContext.BaseDirectory, "emoji.png"),
@@ -14,10 +17,12 @@ var host = new FakeHost(screen);
 var view = new ChatView(host);
 var settings = new SettingsPage(host, view, () => { });
 var settingsOpen = false;
+var settingsWidth = 880f;
 var asking = false;
 var news = false;
 RpView? rp = null;
 Box[] holes = [];
+WindowFrame? frame = null;
 TabSettings? rpGroup = null;
 var corner = new Corner();
 var size = new Vector2(960, 540);
@@ -40,7 +45,7 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             using var theme = Theme.Push(host.Settings);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
             ImGui.SetNextWindowPos(place);
-            ImGui.SetNextWindowSize(settingsOpen ? new Vector2(880, 920) : size);
+            ImGui.SetNextWindowSize(settingsOpen ? new Vector2(settingsWidth, 920) : size);
             corner.Before();
             ImGui.Begin("ModernChat", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollWithMouse);
             corner.After(true);
@@ -51,7 +56,7 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             Corner.Outline();
             var id = ImGuiP.GetCurrentWindow().ID;
             ImGui.End();
-            if (holes.Length > 0) Behind.Cut([id], holes);
+            if (holes.Length > 0) Behind.Cut([id], holes.Select(h => frame == null ? new Cover(h) : new Cover(h, frame.Fill(h, 1))).ToList());
             if (news)
             {
                 ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
@@ -183,12 +188,18 @@ Shot("has", new Vector2(810, 58));
 host.Settings.Confirmed.Remove(Story.Aria.Key);
 view.Show(host.Settings.Tabs[1]);
 Shot("party");
-foreach (var section in (string[])["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"])
+foreach (var section in (string[])["General", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"])
 {
     settingsOpen = true;
     settings.Section = section;
     Shot("settings-" + section.ToLowerInvariant());
 }
+
+// With the time for hiding when idle.
+settings.Section = "General";
+host.Settings.HideWhenIdle = true;
+Shot("settings-general-idle");
+host.Settings.HideWhenIdle = false;
 
 // After another place for the history was picked.
 settings.Section = "History";
@@ -218,7 +229,51 @@ Shot("tint-away", new Vector2(850, 120), click: true);
 Console.WriteLine("  picked: " + string.Join(", ", host.Settings.ChannelColors.Select(c => $"{c.Key} {c.Value:X6}")));
 Shot("tint-reset", square, click: true, button: 1);
 Console.WriteLine("  after a right click: " + host.Settings.ChannelColors.Count);
+
+// The battle log's grid: too narrow for all of it, scrolled sideways, and wide enough.
+var fight = host.Settings.Tabs.First(t => t.Id == "battle");
+Story.Fight(host);
 settingsOpen = false;
+view.Show(fight);
+Shot("battle-all");
+settingsOpen = true;
+settings.EditTab(fight);
+Shot("battle-grid", new Vector2(700, 750));
+Shot("battle-grid", new Vector2(700, 750), () => ImGui.GetIO().AddMouseWheelEvent(0, -40));
+// The wheel stays with the page until the mouse moves.
+Shot("battle-grid-moved", new Vector2(300, 200));
+Shot("battle-grid-moved", new Vector2(700, 650));
+Shot("battle-grid-right", new Vector2(700, 650), () => ImGui.GetIO().AddMouseWheelEvent(-40, 0));
+host.Settings.LightTheme = true;
+Shot("battle-grid-light", new Vector2(700, 200));
+host.Settings.LightTheme = false;
+host.Settings.MatchDalamud = true;
+Shot("battle-grid-dalamud", new Vector2(700, 200));
+host.Settings.MatchDalamud = false;
+Shot("battle-grid-moved", new Vector2(300, 200));
+Shot("battle-grid-moved", new Vector2(700, 650));
+Shot("battle-grid-up", new Vector2(700, 650), () => ImGui.GetIO().AddMouseWheelEvent(0, 3));
+Shot("battle-grid-moved", new Vector2(300, 200));
+Shot("battle-grid-left", new Vector2(700, 650), () => ImGui.GetIO().AddMouseWheelEvent(0, -40));
+Shot("battle-grid-left", new Vector2(700, 650), () => ImGui.GetIO().AddMouseWheelEvent(40, -40));
+settingsWidth = 1420;
+Shot("battle-grid-wide", new Vector2(1000, 200));
+if (Width > 1040)
+{
+    // Off by its name at the top: other players. Then one box, then a row.
+    Shot("battle-grid-column", new Vector2(1025, 400), click: true);
+    Shot("battle-grid-box", new Vector2(600, 499), click: true);
+    Shot("battle-grid-row", new Vector2(118, 699), click: true);
+    Shot("battle-grid-away", new Vector2(1000, 200));
+}
+
+Console.WriteLine("  hidden: " + string.Join(", ", fight.BattleHidden.Select(h => $"{h.Key} {h.Value}")));
+settingsWidth = 880;
+settingsOpen = false;
+view.Show(fight);
+Shot("battle-some");
+fight.BattleHidden.Clear();
+host.Book.ResetTab(fight);
 view.Show(host.Settings.Tabs[0]);
 Shot("tint-usual");
 host.Settings.ChannelColors[Channel.CrossLinkshell1] = 0x39FF14;
@@ -360,6 +415,66 @@ Command("/li ");
 Shot("keys", new Vector2(420, 480));
 Shot("command-wheel", new Vector2(420, 480), () => io.AddMouseWheelEvent(0, -2));
 Clear();
+
+// Auto-translate phrases: Tab opens the list.
+void Say(string what)
+{
+    var text = view.Composer.Text.Replace(Phrases.Open, '{').Replace(Phrases.Close, '}');
+    Console.WriteLine($"  {what}: \"{text}\", typing {io.WantTextInput}");
+}
+
+Command("oh good");
+Keys(ImGuiKey.Tab);
+Shot("phrase-good");
+Keys(ImGuiKey.DownArrow);
+Type(" n");
+Shot("phrase-narrow");
+Keys(ImGuiKey.Enter);
+Say("night");
+Type("welc");
+Keys(ImGuiKey.Tab);
+Keys(ImGuiKey.Tab);
+Type("and more");
+Shot("phrase-in");
+Say("two");
+for (var i = 0; i < 10; i++) Keys(ImGuiKey.LeftArrow);
+Say("left of welcome");
+Keys(ImGuiKey.LeftArrow);
+Type("X");
+Say("X before it");
+Keys(ImGuiKey.RightArrow);
+Keys(ImGuiKey.Backspace);
+Say("welcome gone");
+Type(" limsa");
+Keys(ImGuiKey.Tab);
+Keys(ImGuiKey.Escape);
+Say("escape");
+Keys(ImGuiKey.Tab);
+Shot("phrase-click", new Vector2(420, 480), click: true);
+Shot("keys");
+Say("clicked");
+Type("zzz");
+Keys(ImGuiKey.Tab);
+Shot("phrase-none");
+Type("y");
+Say("none");
+Keys(ImGuiKey.Enter);
+Say("sent");
+Clear();
+Command("");
+Keys(ImGuiKey.Tab);
+Shot("phrase-all");
+Keys(ImGuiKey.Escape);
+Command("Please use it wherever you are and whenever you want, it works fine in every channel and in between words, the auto");
+Keys(ImGuiKey.Tab);
+Keys(ImGuiKey.Enter);
+Shot("phrase-wrapped");
+Say("wrapped");
+Keys(ImGuiKey.LeftArrow);
+Keys(ImGuiKey.Backspace);
+Say("wrapped gone");
+Clear();
+if (Environment.GetEnvironmentVariable("UNTIL") == "phrase") return;
 Shot("channels", new Vector2(330, 556), click: true);
 Shot("channels-shells", new Vector2(420, 917));
 Shot("channels-world", new Vector2(420, 959));
@@ -439,6 +554,26 @@ Shot("picker", new Vector2(286, 552), click: true);
 Shot("picked", new Vector2(400, 340), click: true);
 view.OpenSearch(null);
 Shot("search");
+Shot("keys");
+Type("the");
+Keys(ImGuiKey.Enter);
+Shot("search-all", new Vector2(600, 600));
+Shot("search-tip", new Vector2(421, 151));
+Shot("search-party", new Vector2(421, 151), click: true);
+Shot("search-party", new Vector2(600, 600));
+Shot("search-two", new Vector2(668, 151), click: true);
+Shot("search-two", new Vector2(600, 600));
+host.Settings.LightTheme = true;
+Shot("search-light");
+host.Settings.LightTheme = false;
+size = new Vector2(480, 400);
+Shot("search-narrow");
+size = new Vector2(960, 540);
+host.Settings.TabsWidth = 60;
+Shot("search-wide");
+host.Settings.TabsWidth = 124;
+Shot("search-open", new Vector2(600, 220), click: true);
+Shot("search-open", new Vector2(700, 900));
 host.Settings.SetFont();
 host.Book.Add(new ChatLine { Channel = Channel.System, Runs = [new("[Harbor]", Color: 0xF29BC4), new(" "), new("Welcome back. Your house is unlocked.", Color: 0x9FD9BE), new(" "), new("Dark on dark.", Color: 0x202060)] });
 view.Show(host.Settings.Tabs[0]);
@@ -450,6 +585,16 @@ Shot("behind", new Vector2(600, 150));
 Console.WriteLine("  mouse on a hole: " + ImGui.GetIO().WantCaptureMouse);
 Shot("behind", new Vector2(100, 540));
 Console.WriteLine("  mouse on the other hole: " + ImGui.GetIO().WantCaptureMouse);
+// The same windows with an empty edge and round corners, as the game draws them. FRAME is its picture WindowA_BgSelected_Corner_hr1.
+if (Environment.GetEnvironmentVariable("FRAME") is { } art)
+{
+    var (w, h, rgba) = Png.Read(art);
+    var picture = new WindowFrame.Picture([.. Enumerable.Range(0, w * h).Select(i => rgba[i * 4 + 3])], w, h, 2);
+    frame = WindowFrame.Cut(new(picture, 0, 0, 32, 96), 15, 64, 15, 31);
+    Shot("behind-fitted");
+    frame = null;
+}
+
 holes = [];
 foreach (var x in (float[])[287, 287, 287, 400, 460, 460])
     screen.Frame(() => Drag(x));
@@ -667,6 +812,109 @@ Shot("mention-card", new Vector2(870, 272), click: true);
 Shot("mention-close", new Vector2(700, 900), click: true);
 Shot("mention-tab", new Vector2(120, 262), click: true, button: 1);
 
+// The game's own actions for a player. Sol is nearby and not in the party, Nell is a friend in it, Wren is far away.
+Shot("actions-close", new Vector2(700, 900), click: true);
+Shot("actions", new Vector2(870, 272), click: true, button: 1);
+for (var i = 0; i < 6; i++) Shot("actions-party", new Vector2(850, 428));
+for (var i = 0; i < 6; i++) Shot("actions-blacklist", new Vector2(850, 470));
+Shot("actions-close", new Vector2(700, 900), click: true);
+Shot("actions-far", new Vector2(120, 300), click: true, button: 1);
+for (var i = 0; i < 6; i++) Shot("actions-far-plate", new Vector2(200, 475));
+
+// An item: the tooltip, its menu, and a link added behind what was typed.
+Shot("item-close", new Vector2(700, 900), click: true);
+host.Book.Add(new ChatLine { Channel = Channel.Party, Player = Story.Nell, Runs = [new("got the "), new("Weathered Shoes", LinkKind.Item, "2"), new("!")] });
+view.Composer.Switch("who needs");
+Shot("item-tip", new Vector2(400, 505));
+Shot("item-menu", new Vector2(400, 505), click: true);
+Shot("item-copy", new Vector2(440, 700), click: true);
+Shot("item-menu-right", new Vector2(400, 505), click: true, button: 1);
+Shot("item-close", new Vector2(200, 900), click: true);
+view.Type(ItemLink.Code, false);
+Shot("item-link");
+Console.WriteLine($"  box: \"{view.Composer.Text}\"");
+
+// Emotes, with their pictures and lists from the folder in PICTURES.
+if (Environment.GetEnvironmentVariable("PICTURES") is { } pictures)
+{
+    Speller.Prepare();
+    Emoji.SetGame(File.ReadLines(Path.Combine(pictures, "game.txt")).Select(l => l.Split('\t')).Select(l => GameEmotes.Make(l[0], uint.Parse(l[1]), l[2], l[3])).OfType<EmojiInfo>());
+    Emoji.SetOnline(BetterTtv.All(host.Speller.IsOrdinary));
+    Console.WriteLine("  words: " + string.Join(' ', Emoji.From(EmojiSource.BetterTtv).Where(e => e.IsWord).Select(e => e.Name)));
+    Console.WriteLine("  between colons: " + string.Join(' ', Emoji.From(EmojiSource.BetterTtv).Where(e => !e.IsWord).Select(e => e.Name)));
+    foreach (var (who, text) in ((PlayerId, string)[])[(Story.Bram, "LF1M :xiv_whm: or :xiv_scholar: for the last clear POGGERS"), (Story.Nell, ":xiv_thumbs_up: :xiv_moogle_dance:"), (Story.Aria, "catJAM peepoHey AngelThump"),
+        (Story.Sol, "stack on :xiv_waymark_a: and I pull :xiv_attack_1: then :xiv_bomb_dance: :tada:"), (Story.Aria, "Sure, that was awkward. :Sadge: Sadge")])
+        host.Book.Add(new ChatLine { Channel = Channel.Party, Player = who, Runs = Links.Find(text).ToArray() });
+    host.Book.Add(new ChatLine { Channel = Channel.Party, Player = Story.Nell, Runs = [new(Reactions.Write("xiv_cheer", "catJAM peepoHey AngelThump", false))] });
+    view.Show(talk);
+    Shot("emotes-chat");
+    Shot("emotes-picker", new Vector2(456, 552), click: true);
+    Shot("emotes-game", new Vector2(720, 519), click: true);
+    Shot("emotes-jobs", new Vector2(550, 574), click: true);
+    Shot("emotes-twitch", new Vector2(890, 519), click: true);
+    Shot("emotes-box", new Vector2(700, 474), click: true);
+    Shot("emotes-search", before: () => { foreach (var c in "dance") ImGui.GetIO().AddInputCharacter(c); });
+    Shot("emotes-close", new Vector2(100, 700), click: true);
+    settingsOpen = true;
+    settings.Section = "Look";
+    Shot("emotes-look-top", new Vector2(500, 850));
+    Shot("emotes-look", new Vector2(500, 850), before: () => ImGui.GetIO().AddMouseWheelEvent(0, -50));
+    settings.Section = "About";
+    Shot("emotes-about-top", new Vector2(500, 850));
+    Shot("emotes-about", new Vector2(500, 850), before: () => ImGui.GetIO().AddMouseWheelEvent(0, -50));
+    settingsOpen = false;
+}
+
+// The look of Dalamud's own windows, in the styles that come with it and in two that people could have made.
+host.Settings.MatchDalamud = true;
+var light = StyleModelV1.DalamudStandard;
+foreach (var (name, value) in ((string, Vector4)[])[("WindowBg", new(0.95f, 0.93f, 0.9f, 1)), ("PopupBg", new(1, 1, 1, 1)), ("Text", new(0.12f, 0.1f, 0.1f, 1)), ("FrameBg", new(1, 1, 1, 1)), ("FrameBgHovered", new(0.85f, 0.88f, 0.95f, 1)), ("CheckMark", new(0.2f, 0.4f, 0.9f, 1))]) light.Colors[name] = value;
+var round = StyleModelV1.DalamudStandard;
+(round.WindowRounding, round.FrameRounding, round.WindowBorderSize) = (12, 9, 2);
+foreach (var (name, value) in ((string, Vector4)[])[("WindowBg", new(0.1f, 0.07f, 0.16f, 0.85f)), ("Border", new(0.6f, 0.4f, 0.9f, 1)), ("FrameBg", new(0.2f, 0.14f, 0.3f, 1)), ("CheckMark", new(0.75f, 0.55f, 1, 1)), ("Button", new(0.4f, 0.25f, 0.65f, 1))]) round.Colors[name] = value;
+foreach (var (name, style) in ((string, StyleModelV1)[])[("standard", StyleModelV1.DalamudStandard), ("classic", StyleModelV1.DalamudClassic), ("light", light), ("round", round)])
+{
+    style.Apply();
+    view.Show(host.Settings.Tabs[0]);
+    Shot("style-" + name);
+    view.Show(host.Settings.Tabs[0]);
+    Shot($"style-{name}-menu", new Vector2(870, 272), click: true, button: 1);
+    Shot("style-close", new Vector2(700, 900), click: true);
+    settingsOpen = true;
+    foreach (var section in (string[])["Look", "Tabs"])
+    {
+        settings.Section = section;
+        Shot($"style-{name}-{section.ToLowerInvariant()}");
+    }
+
+    settingsOpen = false;
+}
+
+settingsOpen = true;
+settings.Section = "Look";
+StyleModelV1.DalamudStandard.Apply();
+host.Settings.MatchDalamud = false;
+Shot("style-off");
+
+// Tells to someone who is offline: on the server, not there yet, too long for the line, too late, and one that arrived.
+foreach (var (text, state) in ((string, WaitingTell)[])[
+    ("Did you ever find that chocobo?", new() { Delivered = true }),
+    ("Are we still on for tonight?", new() { Kept = true }),
+    ("Never mind, I have to work late today, but I could do Saturday or Sunday evening instead if that suits you", new() { Kept = true }),
+    ("Happy new year!", new() { Expired = true }),
+    ("Oops, wrong person", new() { Kept = true, TakeBack = true }),
+    ("Call me when you are back", new())])
+{
+    state.Text = text;
+    host.Book.Add(new ChatLine { Channel = Channel.Tell, Player = Story.Me, With = Story.Nell, Own = true, Runs = [new(text)], Marked = true, Waiting = state });
+}
+
+host.Settings.SetListed(Story.Nell, true);
+view.Show(Story.Nell);
+Shot("waiting", new Vector2(600, 100));
+Shot("waiting-menu", new Vector2(500, 505), click: true, button: 1);
+settingsOpen = false;
+
 public sealed class FakeHost(Screen screen) : IChatHost
 {
     public ChatSettings Settings { get; } = new();
@@ -674,15 +922,19 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public PlayerId? Me => Story.Me;
     public Speller Speller => field ??= new Speller(Settings, () => Book.Names(Friends, Me));
     public CommandHelp Commands => field ??= new CommandHelp(new FakeCommands());
+    public PhraseBook Phrases => field ??= Story.Phrases();
     public string ShellName(Channel channel) => channel switch { Channel.Linkshell1 => "Harbor Friends", Channel.Linkshell2 => "Hunt Train", Channel.CrossLinkshell1 => "Raid Static", Channel.CrossLinkshell2 => "Glam Club", Channel.CrossLinkshell4 => "Venue Staff", _ => "" };
     public LinkPearlState LinkPearl { get; set; } = LinkPearlState.On;
     public void TurnOffLinkPearl(bool off) => LinkPearl = off ? LinkPearlState.Off : LinkPearlState.On;
     public void OpenLinkPearl() => Console.WriteLine("  opened LinkPearl");
     public ImTextureID? EmojiSheet => screen.Emoji;
     public ImTextureID? Logo => screen.Logo;
+    public EmojiPicture? Picture(EmojiInfo emoji) => screen.Picture(emoji);
+    public void UseBetterTtv(bool on) => Settings.BetterTtv = on;
 
     public IDisposable IconFont() => screen.Fonts.PushIcons();
 
+    public void TakeBack(WaitingTell tell) => Console.WriteLine("  taken back: " + tell.Text);
     public void Send(string prefix, string text) => Console.WriteLine("  sent: " + string.Join(" | ", Settings.Lines(prefix, text)));
     public void SendAll(TabSettings group, string text)
     {
@@ -698,8 +950,14 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public void LookUp(PlayerId player) { }
     public bool FontFailed => screen.Fonts.Failed;
     public void OpenLink(Run link) => Console.WriteLine("  link: " + link.Data);
-    public string Describe(Run link) => "Grade 8 Tincture of Mind\nClick to search your bags";
+    public string Describe(Run link) => "Grade 8 Tincture of Mind\n\nClick for options";
+    public bool ShowItem(Run link) => false;
+    public ItemInfo? Item(Run link) => link.Data == "2" ? new(link.Text, Wearable: true, Craftable: true) : new(link.Text, Craftable: true, Ingredient: true);
+    public void UseItem(Run link, ItemAction action) => Console.WriteLine($"  item: {action} {link.Text}");
+    public string? LinkedItem => "Weathered Shoes";
     public void Invite(PlayerId player) { }
+    public string? Blocked(PlayerAction action, PlayerId player) => PlayerActions.Blocked(action, new PlayerSituation { Known = Nearby.Contains(player), Friend = player == Story.Nell, Grouped = true, InParty = player == Story.Nell, Leader = true });
+    public void Do(PlayerAction action, PlayerId player) => Console.WriteLine($"  {action}: {player}");
     public IEnumerable<PlayerId> Nearby => [Story.Sol, Story.Nell, Story.Me];
     public void Target(PlayerId player) => Console.WriteLine("  target: " + player);
     public void SetRpMode(PlayerId player, bool on)
@@ -749,7 +1007,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public void Close() { }
     public void ShowMain() { }
     public void ShowSettings(TabSettings? tab = null) => Console.WriteLine("  settings opened");
-    public void SearchHistory(string text, PlayerId? only, Action<List<HistoryHit>> done) { }
+    public void Search(ChatSearch search, Action<List<ChatLine>> done) => done(ChatSearch.Join([], Book.Search(search)));
     public void DeleteHistory(PlayerId player) { }
     public void DeleteChannels() { }
     public FriendList Friends { get; } = MakeFriends();
@@ -773,6 +1031,18 @@ public sealed class FakeHost(Screen screen) : IChatHost
 /// <summary>Made-up people saying made-up things.</summary>
 public static class Story
 {
+    public static PhraseBook Phrases()
+    {
+        var book = new PhraseBook();
+        string[] greetings = ["Good morning!", "Hello!", "Good evening!", "Good night!", "Nice to meet you.", "See you again!", "Good game!", "Welcome back!", "Congratulations!", "Take care."];
+        string[] questions = ["Can you help me?", "Do you need any help?", "Do you want to join a party?", "Where are you?", "Can I help you?", "What do you want me to do?"];
+        string[] tactics = ["Let me know when you need help.", "Please help me.", "Please use the auto-translate function.", "Ready check", "Wait for me", "Help me out!", "Please follow the instructions of the party leader."];
+        string[] places = ["Limsa Lominsa Upper Decks", "Limsa Lominsa Lower Decks", "Old Gridania", "New Gridania", "The Goblet"];
+        uint key = 200;
+        book.Learn(new[] { ("Greetings", 2u, greetings), ("Questions", 3u, questions), ("Tactics", 8u, tactics), ("Places", 51u, places) }.SelectMany(c => c.Item3.Select(t => new Phrase(t, c.Item1, c.Item2, key++))));
+        return book;
+    }
+
     public static readonly PlayerId Me = new("Rowan Hale", "Gilgamesh"), Aria = new("Aria Starling", "Cactuar"), Nell = new("Nell Ashdown", "Gilgamesh"),
         Bram = new("Bram Oakhollow", "Faerie"), Sol = new("Sol Merrin", "Gilgamesh"), Wren = new("Wren Tallow", "Jenova");
 
@@ -785,6 +1055,20 @@ public static class Story
     }
 
     public static void Say(FakeHost host, PlayerId who, string text) => host.Book.Add(new ChatLine { Channel = Channel.Say, Player = who, Runs = Links.Find(text).ToArray() });
+
+    public static void Fight(FakeHost host)
+    {
+        void Line(BattleWho who, BattleWhat what, string text) => host.Book.Add(new ChatLine { Channel = Channel.Battle, Battle = new(who, what), Runs = [new(text)] });
+        Line(BattleWho.ByYou, BattleWhat.Actions, "You use Heavy Swing.");
+        Line(BattleWho.ByYou, BattleWhat.Damage, "You hit the striking wolf for 8421 damage.");
+        Line(BattleWho.ToYou, BattleWhat.Damage, "The striking wolf hits you for 3107 damage.");
+        Line(BattleWho.Party, BattleWhat.Damage, "Nell Ashdown hits the striking wolf for 6310 damage.");
+        Line(BattleWho.ToYou, BattleWhat.Healing, "You recover 5230 HP.");
+        Line(BattleWho.Others, BattleWhat.Damage, "Bram Oakhollow hits the little ladybug for 2044 damage.");
+        Line(BattleWho.Others, BattleWhat.Buffs, "Wren Tallow gains the effect of Peloton.");
+        Line(BattleWho.ToYou, BattleWhat.Endings, "You lose the effect of Regen.");
+        Line(BattleWho.ByYou, BattleWhat.Defeats, "You defeat the striking wolf.");
+    }
 
     public static void Scene(FakeHost host)
     {

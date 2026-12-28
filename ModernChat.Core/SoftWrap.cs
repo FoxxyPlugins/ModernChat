@@ -22,6 +22,13 @@ public sealed class SoftWrap
         return soft.Count == 0 ? text : string.Concat(text.Where((_, i) => !soft.Contains(i)));
     }
 
+    /// <summary>Where a place in the box is in the text without those breaks.</summary>
+    public int PlainAt(string text, int at)
+    {
+        Follow(text);
+        return at - soft.Count(p => p < at);
+    }
+
     /// <summary>Wraps again after an edit or a new size. The cursor keeps its place in the words.</summary>
     /// <param name="size">The text size, only to notice when it changes.</param>
     public (string Text, int Cursor) Fit(string text, int cursor, float width, float size, Func<char, float> measure)

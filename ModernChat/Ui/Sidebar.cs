@@ -98,8 +98,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
     {
         var conversation = host.Book.Tab(tab);
         var selected = view.IsShown(conversation);
-        // Quiet badge for tabs, strong for direct messages: those are the ones waiting for an answer.
-        if (Row(tab.Id, tab.Name, selected || conversation.Unread > 0 ? Theme.Text : Theme.Muted, selected, conversation.Unread, tab.Alert)) view.Show(tab);
+        if (Row(tab.Id, tab.Name, selected || conversation.Unread > 0 ? Theme.Text : Theme.Muted, selected, conversation.Unread, true)) view.Show(tab);
         if (!ImGui.BeginPopupContextItem("##menu" + tab.Id)) return;
         // One always stays, so that there is something to show.
         ImGui.BeginDisabled(host.Settings.Tabs.Count(t => !t.Closed) == 1);
@@ -132,7 +131,8 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         ImGui.Separator();
         if (ImGui.Selectable(person?.Pinned == true ? "Unpin" : "Pin to the top")) Edit(player, p => p.Pinned = !p.Pinned);
         if (ImGui.Selectable("RP mode", person?.RpMode == true)) host.SetRpMode(player, person?.RpMode != true);
-        PersonCard.TargetItem(host, player);
+        ImGui.Separator();
+        PersonCard.Actions(host, player);
         if (ImGui.Selectable("Player options...")) view.OpenCard(player);
         if (ImGui.Selectable("Open in its own window")) host.PopOut(conversation);
         if (ImGui.Selectable("Mark as read")) ChatBook.Read(conversation);

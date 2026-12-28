@@ -12,6 +12,21 @@ public sealed class TabSettings
     public string Name { get; set; } = "New tab";
     public HashSet<Channel> Channels { get; set; } = [];
 
+    /// <summary>What of the battle log is left out here, and whose. Only what is hidden, so that everything shows at first.</summary>
+    public Dictionary<BattleWhat, BattleWho> BattleHidden { get; set; } = [];
+    public bool ShowsAllBattle => BattleHidden.Count == 0;
+
+    /// <summary>Whether all of these show.</summary>
+    public bool ShowsBattle(BattleWhat what, BattleWho who) => (BattleHidden.GetValueOrDefault(what) & who) == 0;
+
+    public void ShowBattle(BattleWhat what, BattleWho who, bool show)
+    {
+        var hidden = BattleHidden.GetValueOrDefault(what);
+        hidden = show ? hidden & ~who : hidden | who;
+        if (hidden == BattleWho.None) BattleHidden.Remove(what);
+        else BattleHidden[what] = hidden;
+    }
+
     /// <summary>Where typing in this tab goes.</summary>
     public Channel SendTo { get; set; } = Channel.Say;
 
@@ -83,7 +98,7 @@ public sealed class TabSettings
     public bool ShowsTells(PlayerId player) => Group && Channels.Contains(Channel.Tell) && Has(player) && !IsShared;
 
     /// <summary>Whether someone else's line belongs here.</summary>
-    public bool Includes(ChatLine line) => Channels.Contains(line.Channel) && (!Group || (line.Group is { } code ? Knows(code)
+    public bool Includes(ChatLine line) => Channels.Contains(line.Channel) && (line.Battle is not { } battle || ShowsBattle(battle.What, battle.Who)) && (!Group || (line.Group is { } code ? Knows(code)
         // Between just the two of you, so the others in a shared chat don't see it. An answer from someone without ModernChat can't come any other way.
         : !(IsShared && line.Channel == Channel.Tell && (line.Own || line.With is { } with && Joined.Contains(with.Key))) && RpStory.IsAbout(line, Members())));
 }
@@ -167,6 +182,12 @@ public class ChatSettings
     public string PresenceKey { get; set; } = "";
     /// <summary>Shared group chats that were left without the server knowing yet.</summary>
     public List<LeftGroup> LeftGroups { get; set; } = [];
+    /// <summary>Direct messages to people who are offline wait for them on the server. See <see cref="WaitingTell"/>.</summary>
+    public bool KeepTells { get; set; } = true;
+    public List<TellKey> TellKeys { get; set; } = [];
+    public List<WaitingTell> WaitingTells { get; set; } = [];
+    /// <summary>Messages that waited for this person and are shown already, by their ids, so that none comes twice.</summary>
+    public Dictionary<string, DateTime> HeardTells { get; set; } = [];
     /// <summary>Send formatting to Free Company, linkshells and other shared channels too, where not everyone may have ModernChat.</summary>
     public bool FormatInGroups { get; set; }
 
@@ -192,6 +213,8 @@ public class ChatSettings
     public bool StreamerMode { get; set; }
 
     public bool Faces { get; set; } = true;
+    /// <summary>Emotes from betterttv.com, which are downloaded from there.</summary>
+    public bool BetterTtv { get; set; } = true;
     /// <summary>Show **bold**, *italic* and so on formatted instead of with their marks.</summary>
     public bool Markdown { get; set; } = true;
     public bool BigEmoji { get; set; } = true;
@@ -201,9 +224,16 @@ public class ChatSettings
     /// <summary>A background color of one's own, instead of the theme's. The other colors follow it.</summary>
     public uint? Background { get; set; }
     public const uint DarkBack = 0x161A1F, LightBack = 0xF8F9FA;
+    /// <summary>Look like Dalamud's own windows. The colors above are kept for when this is turned off.</summary>
+    public bool MatchDalamud { get; set; }
+    private uint dalamudBack = DarkBack;
+    /// <summary>Tells the background of Dalamud's windows, which is only known while drawing.</summary>
+    public void SetDalamudBack(uint back) => dalamudBack = back;
+    /// <summary>A background that is not one of the two themes', so other colors have to be fitted to it.</summary>
+    public uint? OtherBack => MatchDalamud ? dalamudBack : Background;
     /// <summary>The background in use.</summary>
-    public uint Back => Background ?? (LightTheme ? LightBack : DarkBack);
-    public bool IsLight => Background is { } back ? Contrast.IsLight(back) : LightTheme;
+    public uint Back => OtherBack ?? (LightTheme ? LightBack : DarkBack);
+    public bool IsLight => OtherBack is { } back ? Contrast.IsLight(back) : LightTheme;
     public uint Accent { get; set; } = DefaultAccent;
     public float Opacity { get; set; } = 0.96f;
     public TextFont Font { get; set; }
@@ -248,11 +278,18 @@ public class ChatSettings
     public bool SpellCheck { get; set; } = true;
     /// <summary>Shows plugin commands to pick from after a slash.</summary>
     public bool SuggestCommands { get; set; } = true;
+    /// <summary>Tab lists the game's auto-translate phrases that fit what was typed.</summary>
+    public bool SuggestPhrases { get; set; } = true;
     /// <summary>Words someone added to their own dictionary.</summary>
     public List<string> Words { get; set; } = [];
 
     /// <summary>Stay up in cutscenes and group pose, as the game's own chat can. Loading screens never hide it.</summary>
     public bool ShowInCutscenes { get; set; } = true;
+    /// <summary>When the chat hides by itself. See <see cref="AutoHide"/>.</summary>
+    public bool HideInCombat { get; set; }
+    public bool HideInDuties { get; set; }
+    public bool HideWhenIdle { get; set; }
+    public int IdleSeconds { get; set; } = 30;
     public bool LockWindow { get; set; }
     /// <summary>The game's own windows cover the chat, not the other way around.</summary>
     public bool BehindGame { get; set; } = true;

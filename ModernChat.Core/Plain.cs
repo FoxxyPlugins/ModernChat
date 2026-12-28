@@ -41,7 +41,7 @@ public static class Plain
     }
 
     /// <summary>What stands for an emoji: a face or symbol, or else its name, like (pizza).</summary>
-    public static string For(EmojiInfo emoji) => StandIns.GetValueOrDefault(emoji.Name) ?? $"({emoji.Name.Replace('_', ' ')})";
+    public static string For(EmojiInfo emoji) => StandIns.GetValueOrDefault(emoji.Name) ?? emoji.Words ?? $"({emoji.Name.Replace('_', ' ')})";
 
     /// <summary>What stands for an emoji where it has to be read back as the same one, so without spaces.</summary>
     public static string Exact(EmojiInfo emoji) =>

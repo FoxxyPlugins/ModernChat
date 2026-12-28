@@ -27,6 +27,9 @@ public sealed partial class Speller(ChatSettings settings, Func<IEnumerable<stri
     /// <summary>Words of the game itself, such as places and actions. Never wrong, and never offered.</summary>
     public void Learn(IEnumerable<string> texts) => game = Split(texts);
 
+    /// <summary>Whether people write this without meaning an emote.</summary>
+    public bool IsOrdinary(string word) => Dictionary.Value.Known.Contains(word) || game.Contains(word) || Drawn().IsMatch(word);
+
     /// <summary>Waits for the word list.</summary>
     public static void Prepare() => _ = Dictionary.Value;
 
@@ -42,9 +45,11 @@ public sealed partial class Speller(ChatSettings settings, Func<IEnumerable<stri
             return wrong;
         }
 
+        var phrases = Phrases.Find(text);
         foreach (Match match in Tokens().Matches(text))
         {
             var word = match.Groups["word"];
+            if (phrases.Any(p => match.Index < p.End && match.Index + match.Length > p.Start)) continue;
             if (!word.Success || word.Index + word.Length == cursor) continue;
             if (!IsRight(word.Value, text, word.Index)) wrong.Add(new(word.Index, word.Value));
         }
@@ -73,7 +78,7 @@ public sealed partial class Speller(ChatSettings settings, Func<IEnumerable<stri
         // "W-what", "th-the" and "re-read".
         var end = at + word.Length;
         if (word.Length < 4 && (end < text.Length && text[end] == '-' || at > 0 && text[at - 1] == '-')) return true;
-        if (Knows(word)) return true;
+        if (Knows(word) || Emoji.Word(word) != null) return true;
         foreach (var ending in Endings)
             if (word.EndsWith(ending, StringComparison.OrdinalIgnoreCase) && Knows(word[..^ending.Length])) return true;
         // Nothin' and goin'.

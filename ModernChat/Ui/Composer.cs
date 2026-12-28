@@ -26,7 +26,11 @@ public sealed class Composer
     private int cursor;
     private List<EmojiInfo> suggestions = [];
     private readonly CommandPopup commands;
-    private bool stay;
+    private readonly PhrasePopup phrases;
+    private bool stay, tabbed;
+    private int refocused;
+    // What was in the box after the last edit, to tell what the next one changes.
+    private string last = "";
 
     public Composer(IChatHost host, EmojiPicker picker)
     {
@@ -35,6 +39,7 @@ public sealed class Composer
         onEdit = OnEdit;
         spelling = new SpellMarks(host);
         commands = new CommandPopup(host);
+        phrases = new PhrasePopup(host);
     }
 
     public string Text
@@ -58,6 +63,7 @@ public sealed class Composer
     public void Switch(string draft)
     {
         Text = draft;
+        phrases.Close();
         // The box has its own copy while it is in use, which would come back over this one.
         (replace, replaceAt) = (active ? draft : null, Outgoing.Bytes(draft));
     }
@@ -67,7 +73,8 @@ public sealed class Composer
     /// <param name="slash">Opened by the slash key, so its own slash may still come. It is not typed, because <paramref name="start"/> has it.</param>
     public void OpenFromKey(string start = "", bool slash = true)
     {
-        if (text.Length == 0) text = start;
+        // What the game wants to add, such as an item, goes behind what is already there.
+        if (Text is var typed && ItemLink.Join(typed, start) is var joined && joined != typed) Text = joined;
         (opening, dropSlash) = (true, slash);
         openedAt = ImGui.GetTime();
         FocusAtEnd();
@@ -128,24 +135,52 @@ public sealed class Composer
         // Enter sends. With Shift held the flag is left out, which turns it around: Enter is a new line.
         var flags = ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.CallbackAlways | ImGuiInputTextFlags.CallbackCharFilter | ImGuiInputTextFlags.CallbackCompletion;
         if (!ImGui.GetIO().KeyShift) flags |= ImGuiInputTextFlags.CtrlEnterForNewLine;
-        // While a command is typed, up and down go through the list of them.
-        stay = active && commands.Keys();
+        // While a command or a phrase is typed, up and down go through the list of them.
+        stay = active && (phrases.Open ? phrases.Keys() : commands.Keys());
         if (active && !stay) Older();
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(Theme.Px(5), Theme.Px(2)));
         room = max.X - x - Theme.Px(10) - (text.Count(c => c == '\n') >= Lines + 5 ? ImGui.GetStyle().ScrollbarSize : 0);
-        if (!active) text = WrapBox.Fit(wrap, text, 0, room).Text;
+        if (!active) last = text = WrapBox.Fit(wrap, text, 0, room).Text;
+        // Escape makes ImGui's box forget what was typed. With the list open it is only meant for that.
+        var kept = active && phrases.Open && ImGui.IsKeyPressed(ImGuiKey.Escape) ? text : null;
         var enter = ImGui.InputTextMultiline("##compose", ref text, 4000, new Vector2(max.X - x, size.Y), flags, onEdit);
         ImGui.PopStyleVar();
+        if (kept != null)
+        {
+            text = kept;
+            phrases.Close();
+            FocusAtCursor();
+        }
+
         if (text.Length == 0) Theme.DrawText(draw, new Vector2(x + Theme.Px(6), min.Y + Theme.Px(2)), ImGui.GetFontSize(), Theme.Col(Theme.Muted), Theme.Fit(hint, max.X - x - Theme.Px(10), ImGui.GetFontSize()));
         ImGui.PopStyleColor(3);
         var was = active;
         active = ImGui.IsItemActive();
-        // A click on the list of commands takes the keyboard away, but the line goes on.
-        var pressed = commands.Pressed;
+        if (tabbed && active && !commands.Open)
+        {
+            var (line, at) = Line();
+            if (phrases.HasItems) FillPhrase();
+            else phrases.Start(line, at);
+        }
+
+        tabbed = false;
+        // A click on the list of commands or phrases takes the keyboard away, but the line goes on.
+        var pressed = commands.Pressed || phrases.Pressed;
         if (!pressed)
         {
-            if (active) commands.Update(wrap.Plain(text), cursor >= Outgoing.Bytes(text));
-            else if (!enter) commands.Close();
+            if (active)
+            {
+                commands.Update(wrap.Plain(text), cursor >= Outgoing.Bytes(text));
+                if (commands.Open) phrases.Close();
+                var (line, at) = Line();
+                phrases.Update(line, at);
+            }
+            else if (!enter)
+            {
+                commands.Close();
+                // It takes a moment until the box has the keyboard again after a click on the list.
+                if (ImGui.GetFrameCount() > refocused + 3) phrases.Close();
+            }
         }
 
         // Started a command and thought better of it.
@@ -166,13 +201,19 @@ public sealed class Composer
             FocusAtEnd();
         }
 
-        if (commands.Draw(min, max) is { } picked) Fill(picked);
+        if (phrases.Draw(min, max) is { } phrase) FillPhrase(phrase);
+        else if (enter && phrases.HasItems)
+        {
+            enter = false;
+            FillPhrase();
+        }
+        else if (commands.Draw(min, max) is { } picked) Fill(picked);
         else if (enter && commands is { Picking: true, Chosen: { } marked })
         {
             enter = false;
             Fill(marked);
         }
-        else if (pressed) FocusAtEnd();
+        else if (pressed) FocusAtCursor();
 
         var typed = wrap.Plain(text);
         var emote = italics ? Outgoing.Italics(typed) : null;
@@ -186,6 +227,7 @@ public sealed class Composer
         if (relayed) members = members!.Where(m => !tab!.Joined.Contains(m.Key)).ToList();
         var lines = relayed ? Outgoing.Bytes(SharedGroups.Text(written)) <= GroupLock.Longest ? [""] : [] : copies != null ? copies.Where(c => c.To == members![0]).Select(c => c.Line).ToList() : ready ? host.Settings.Lines(prefix, written) : [];
         var notes = new List<string>();
+        if (written.Contains(ItemLink.Code) && host.LinkedItem is { } item) notes.Add($"{ItemLink.Code} is {item}");
         if (emote != null) notes.Add("sends as *italics*");
         if (relayed && members!.Count > 0) notes.Add($"{members.Count} without this group chat {(members.Count == 1 ? "gets a tell" : "get tells")}");
         else if (copies != null && !relayed)
@@ -224,10 +266,11 @@ public sealed class Composer
             sent.Add(typed);
             sentAt = sent.Count;
             Text = "";
+            phrases.Close();
             focus = host.Settings.KeepTyping;
         }
 
-        if (!commands.Open) Suggest(min);
+        if (!commands.Open && !phrases.Open) Suggest(min);
     }
 
     /// <summary>Puts a picked command in the line. It is not sent.</summary>
@@ -236,6 +279,25 @@ public sealed class Composer
         Text = command;
         FocusAtEnd();
         commands.Close();
+    }
+
+    private void FocusAtCursor() => (focus, replace, replaceAt, refocused) = (true, text, cursor, ImGui.GetFrameCount());
+
+    /// <summary>The text without the breaks that only make it fit, and the cursor in it.</summary>
+    private (string Text, int Cursor) Line()
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        var at = System.Text.Encoding.UTF8.GetString(bytes, 0, Math.Clamp(cursor, 0, bytes.Length)).Length;
+        return (wrap.Plain(text), wrap.PlainAt(text, at));
+    }
+
+    /// <summary>Puts a phrase in the line, the marked one unless another was clicked.</summary>
+    private void FillPhrase(int? item = null)
+    {
+        if (phrases.Fill(Line().Text, item) is not var (line, at)) return;
+        Text = line;
+        cursor = Outgoing.Bytes(line[..at]);
+        FocusAtCursor();
     }
 
     private float ChannelChip(TabSettings tab, bool italics, Vector2 at)
@@ -348,6 +410,7 @@ public sealed class Composer
             return 0;
         }
 
+        if (data.EventFlag == ImGuiInputTextFlags.CallbackCompletion && (phrases.Open || suggestions.Count == 0)) tabbed = true;
         if (data.EventFlag == ImGuiInputTextFlags.CallbackCompletion && commands.Chosen is { } command)
         {
             wrap.Reset();
@@ -355,7 +418,7 @@ public sealed class Composer
         }
 
         // The arrow keys moved the mark in the list, not the cursor.
-        if (stay) data.CursorPos = data.SelectionStart = data.SelectionEnd = data.BufTextLen;
+        if (stay) data.CursorPos = data.SelectionStart = data.SelectionEnd = phrases.Open ? Math.Min(cursor, data.BufTextLen) : data.BufTextLen;
         if (replace != null)
         {
             // The box keeps its own copy of the text while it has the keyboard, so changes go in through here.
@@ -363,17 +426,36 @@ public sealed class Composer
             replace = null;
             WrapBox.Fit(wrap, ref data, room);
             cursor = data.CursorPos;
+            last = System.Text.Encoding.UTF8.GetString(data.BufTextSpan);
             return 0;
         }
 
-        if (data.EventFlag == ImGuiInputTextFlags.CallbackCompletion && suggestions.Count > 0 && !commands.Open) Complete(ref data, suggestions[0]);
+        if (data.EventFlag == ImGuiInputTextFlags.CallbackCompletion && suggestions.Count > 0 && !commands.Open && !phrases.Open) Complete(ref data, suggestions[0]);
+        KeepWhole(ref data);
 
         WrapBox.Fit(wrap, ref data, room);
         cursor = data.CursorPos;
+        last = System.Text.Encoding.UTF8.GetString(data.BufTextSpan);
         spelling.Follow(ref data);
         var word = Word(ref data);
         suggestions = word.Length < 3 ? [] : Emoji.Search(word[1..]).Take(6).ToList();
         return 0;
+    }
+
+    /// <summary>An auto-translate phrase is deleted as a whole, and the cursor goes over it in one step.</summary>
+    private void KeepWhole(ref ImGuiInputTextCallbackData data)
+    {
+        if (!last.Contains(Phrases.Open)) return;
+        var now = System.Text.Encoding.UTF8.GetString(data.BufTextSpan);
+        var at = System.Text.Encoding.UTF8.GetString(data.BufTextSpan[..data.CursorPos]).Length;
+        var (tidy, place) = Phrases.Tidy(last, now, at);
+        if (tidy != now) Set(ref data, tidy, Outgoing.Bytes(tidy[..place]));
+        else if (now == last && data.SelectionStart == data.SelectionEnd)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(last);
+            var step = Phrases.Step(now, at, System.Text.Encoding.UTF8.GetString(bytes, 0, Math.Clamp(cursor, 0, bytes.Length)).Length);
+            if (step != at) data.CursorPos = data.SelectionStart = data.SelectionEnd = Outgoing.Bytes(now[..step]);
+        }
     }
 
     private static void Set(ref ImGuiInputTextCallbackData data, string value, int cursor)

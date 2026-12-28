@@ -7,7 +7,7 @@ namespace ModernChat.Ui;
 /// <summary>The scrolling messages of one conversation. Only what is in view is drawn.</summary>
 public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard card)
 {
-    private sealed record Placed(MessageLayout Layout, int Revision, bool Day, bool PillsBelow, float TextTop, float Height);
+    private sealed record Placed(MessageLayout Layout, int Revision, bool Day, bool PillsBelow, bool Waits, bool WaitsBelow, float TextTop, float Height);
 
     private readonly Dictionary<ChatLine, Placed> placed = [];
     private Conversation? shown;
@@ -22,6 +22,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     private bool openMenu;
     private ChatLine? pinnedHover;
     private bool rp;
+    private readonly ItemMenu itemMenu = new(host);
 
     /// <summary>Goes to the newest message.</summary>
     public void ToBottom() => jump = true;
@@ -41,7 +42,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         times = s.ShowTimestamps ? TimeColumn.For(font, s.Clock24) : default;
 
         // Anything that changes how a message is laid out empties the cache.
-        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}";
+        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}|{Emoji.Version}";
         if (shown != conversation || look != now)
         {
             placed.Clear();
@@ -95,6 +96,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         AtBottom = stick;
         ImGui.EndChild();
         Menu();
+        itemMenu.Draw();
     }
 
     public bool AtBottom { get; private set; } = true;
@@ -104,7 +106,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     private Placed Place(List<ChatLine> lines, int i, bool combined, Conversation conversation, float width, float font)
     {
         var line = lines[i];
-        if (placed.TryGetValue(line, out var found) && found.Revision == line.Revision) return found;
+        if (placed.TryGetValue(line, out var found) && found.Revision == line.Revision && found.Waits == Waits(line)) return found;
         var before = i > 0 ? lines[i - 1] : null;
         var date = line.Time.LocalDateTime.Date;
         var day = before == null ? date != DateTime.Today : before.Time.LocalDateTime.Date != date;
@@ -114,7 +116,9 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         var textTop = day ? Theme.Px(18) : 0;
         // Reactions stand behind the text; they only take a line of their own when there is no room left.
         var below = line.Reactions.Count > 0 && layout.End + Theme.Px(6) + PillsWidth(line) > room;
-        return placed[line] = new(layout, line.Revision, day, below, textTop, textTop + layout.Height + (below ? Theme.Px(19) : 0) + Theme.Px(1));
+        var waits = Waits(line);
+        var waitsBelow = waits && layout.End + Theme.Px(6) + Theme.TextWidth(WaitText(line.Waiting!, line) + WaitAction(line.Waiting!), font * 0.85f) + Theme.Px(6) > room;
+        return placed[line] = new(layout, line.Revision, day, below, waits, waitsBelow, textTop, textTop + layout.Height + (below ? Theme.Px(19) : 0) + (waitsBelow ? MathF.Ceiling(font * 1.1f) : 0) + Theme.Px(1));
     }
 
     /// <summary>Someone's words, as opposed to a line the game wrote.</summary>
@@ -261,12 +265,17 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         if (link != null)
         {
             Theme.Hand();
-            Theme.Tip(link.Link switch { LinkKind.Url => link.Data ?? "", _ => host.Describe(link) });
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) host.OpenLink(link);
+            if (link.Link != LinkKind.Item || !host.ShowItem(link)) Theme.Tip(link.Link switch { LinkKind.Url => link.Data ?? "", _ => host.Describe(link) });
+            if (link.Link == LinkKind.Item)
+            {
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) itemMenu.Open(link);
+            }
+            else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) host.OpenLink(link);
         }
 
         if (line.Reactions.Count > 0) Pills(line, body + (p.PillsBelow ? new Vector2(0, p.Layout.Height + Theme.Px(1)) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - (p.Layout.LineHeight + Theme.Px(17)) / 2)), over);
         if (line.Delivery is { } delivery) Arrived(draw, delivery, body, p, width, small, over, line);
+        if (line.Waiting is { } waiting) Waiting(draw, waiting, body, p, small, over, line);
         var people = mention != null ? Who(mention).People : [];
         if (people.Count > 0)
         {
@@ -279,7 +288,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             }
         }
 
-        if (over && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) (menuLine, menuPeople, openMenu) = (line, people, true);
+        if (over && link?.Link != LinkKind.Item && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) (menuLine, menuPeople, openMenu) = (line, people, true);
     }
 
     /// <summary>The person a word names with an @, if there is one. The word behind a first name only counts when it is their last name.</summary>
@@ -313,6 +322,53 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         if (over && Theme.Hit(spot, spot + new Vector2(length, size * 1.3f)))
             Theme.Tip(!delivery.Sent ? "Not on the server yet. It goes out as soon as there is a connection." : delivery.Done ? "Everyone has it, and the server deleted it."
                 : $"{missing} will get it when they are back, within 7 days. Until then the server keeps it, encrypted.");
+    }
+
+    private static bool Waits(ChatLine line) => line.Waiting is { Delivered: false };
+
+    private string WaitText(WaitingTell tell, ChatLine line) => tell.Expired ? "not delivered" : $"waiting for {Names.Display(host.Settings, line.With!.Value)}";
+
+    private static string WaitAction(WaitingTell tell) => tell.Expired ? "Remove" : "Take back";
+
+    /// <summary>Behind an own direct message to someone who was offline: that it waits, with a way to take it back, or a check mark.</summary>
+    private void Waiting(ImDrawListPtr draw, WaitingTell tell, Vector2 body, Placed p, float size, bool over, ChatLine line)
+    {
+        if (tell.Delivered)
+        {
+            if (Check(draw, body, p, line) is { } at && over && Theme.Hit(at.Min, at.Max)) Theme.Tip("Delivered, and deleted from the server.");
+            return;
+        }
+
+        var name = Names.Display(host.Settings, line.With!.Value);
+        var spot = body + (p.WaitsBelow ? new Vector2(times.Width, p.Layout.Height) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - p.Layout.LineHeight / 2 - size * 0.62f));
+        var text = tell.TakeBack ? "taking it back" : WaitText(tell, line);
+        Theme.DrawText(draw, spot, size, Theme.Col(Theme.Faint), text);
+        var length = new Vector2(Theme.TextWidth(text, size), size * 1.3f);
+        if (over && Theme.Hit(spot, spot + length))
+            Theme.Tip(tell.Expired ? $"{name} didn't come online within 14 days, so the server deleted it." : !tell.Kept ? $"{name} is offline. It goes to the server as soon as there is a connection."
+                : $"{name} is offline and gets it when they are back, within 14 days. Until then the server keeps it, encrypted.");
+        if (tell.TakeBack) return;
+        spot.X += length.X + Theme.Px(6);
+        var action = WaitAction(tell);
+        length.X = Theme.TextWidth(action, size);
+        var on = over && Theme.Hit(spot, spot + length);
+        Theme.DrawText(draw, spot, size, Theme.Col(Theme.Accent), action);
+        if (!on) return;
+        Theme.Hand();
+        draw.AddLine(spot + new Vector2(0, size * 1.2f), spot + new Vector2(length.X, size * 1.2f), Theme.Col(Theme.Accent));
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) host.TakeBack(tell);
+    }
+
+    /// <summary>The check mark behind a message that arrived, and where it is. Null when there is no room for it.</summary>
+    private (Vector2 Min, Vector2 Max)? Check(ImDrawListPtr draw, Vector2 body, Placed p, ChatLine line)
+    {
+        var x = p.Layout.End + Theme.Px(6) + (line.Reactions.Count > 0 && !p.PillsBelow ? PillsWidth(line) + Theme.Px(4) : 0);
+        var length = Theme.Px(9);
+        if (body.X + x + length > ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - Theme.Px(7)) return null;
+        var at = body + new Vector2(x, p.Layout.Height - p.Layout.LineHeight / 2);
+        draw.AddLine(at, at + new Vector2(length * 0.35f, length * 0.35f), Theme.Col(Theme.Faint), Theme.Px(1.2f));
+        draw.AddLine(at + new Vector2(length * 0.35f, length * 0.35f), at + new Vector2(length, -length * 0.35f), Theme.Col(Theme.Faint), Theme.Px(1.2f));
+        return (at - new Vector2(0, length * 0.6f), at + new Vector2(length, length * 0.6f));
     }
 
     private void NameClick(ChatLine line, bool over, Vector2 min, Vector2 max, Vector2 textAt, float font, uint color, string name)
@@ -364,7 +420,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     /// Whether a reaction can be sent back to where the line came from. Not in the open channels: a reaction is a
     /// chat message, and strangers nearby would only see odd lines.
     /// </summary>
-    private bool CanReact(ChatLine line) => line.Player != null && (line.Group == null || host.Settings.Shared(line.Group) != null) && line.Channel.IsConversation()
+    private bool CanReact(ChatLine line) => line.Player != null && !Waits(line) && (line.Group == null || host.Settings.Shared(line.Group) != null) && line.Channel.IsConversation()
         && line.Channel is not (Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork)
         && (line.With != null || line.Group != null || line.Channel.Info().Command != null) && Reactions.Quote(line.Text).Length > 0;
 
@@ -430,13 +486,20 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         if (!Menus.Begin("##message")) return;
         if (menuPeople.Count > 0)
         {
-            foreach (var person in menuPeople) PersonCard.TargetItem(host, person, true);
+            // Several people can have the first name that was mentioned: then each has a menu of their own.
             foreach (var person in menuPeople)
-                if (ImGui.Selectable(menuPeople.Count == 1 ? "Player options..." : $"{person.Key}...")) card.Open(person);
+            {
+                var own = menuPeople.Count > 1;
+                if (own && !ImGui.BeginMenu(person.Key)) continue;
+                PersonCard.Actions(host, person, !own);
+                if (ImGui.Selectable("Player options...")) card.Open(person);
+                if (own) ImGui.EndMenu();
+            }
         }
         else if (menuLine is { } line)
         {
-            if ((line.With ?? line.Player) is { } sender) PersonCard.TargetItem(host, sender, true);
+            if ((line.With ?? line.Player) is { } sender) PersonCard.Actions(host, sender, true);
+            if (line.Waiting is { Delivered: false, TakeBack: false } waits && ImGui.Selectable(WaitAction(waits))) host.TakeBack(waits);
             if (ImGui.Selectable("Copy message")) ImGui.SetClipboardText(line.IsWritten ? (line.Action ? Name(line, false) + " " : "") + Markdown.Split(line.Text) : line.Text);
             if ((line.With ?? line.Player) is { } player)
             {

@@ -1,7 +1,12 @@
+using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using ModernChat.Core;
 
 namespace ModernChat.Ui;
+
+/// <summary>Where a picture is on a texture.</summary>
+/// <param name="Shape">Its width divided by its height.</param>
+public readonly record struct EmojiPicture(ImTextureID Texture, Vector2 From, Vector2 To, float Shape);
 
 /// <summary>What the screens need from the game. The preview tool has its own, so the real screens can be drawn without the game.</summary>
 public interface IChatHost
@@ -14,6 +19,9 @@ public interface IChatHost
 
     /// <summary>The emoji pictures, once loaded.</summary>
     ImTextureID? EmojiSheet { get; }
+    /// <summary>The picture of an emoji that is not on the sheet. Null while it is loading, or when it can't be had.</summary>
+    EmojiPicture? Picture(EmojiInfo emoji);
+    void UseBetterTtv(bool on);
     /// <summary>ModernChat's logo, once loaded.</summary>
     ImTextureID? Logo { get; }
 
@@ -24,6 +32,9 @@ public interface IChatHost
 
     /// <summary>The commands of other plugins, to pick from while typing.</summary>
     CommandHelp Commands { get; }
+
+    /// <summary>The game's auto-translate phrases.</summary>
+    PhraseBook Phrases { get; }
 
     /// <summary>What a linkshell is called. Empty when there is none in that place, or when it isn't known.</summary>
     string ShellName(Channel channel);
@@ -40,6 +51,8 @@ public interface IChatHost
 
     /// <summary>Sends text with a channel command in front. Long text goes out in several lines.</summary>
     void Send(string prefix, string text);
+    /// <summary>Takes back an own direct message that waits for someone who is offline.</summary>
+    void TakeBack(WaitingTell tell);
     /// <summary>Sends everyone in a group chat their own copy.</summary>
     void SendAll(TabSettings group, string text);
     /// <summary>Someone's conversation is on screen: find out whether they have ModernChat.</summary>
@@ -48,7 +61,18 @@ public interface IChatHost
 
     /// <summary>What the tooltip says about an item or map link.</summary>
     string Describe(Run link);
+
+    /// <summary>Shows the game's own tooltip for an item, as long as this is called in every frame. False when it can't.</summary>
+    bool ShowItem(Run link);
+    /// <summary>The item behind a link. Null when the game doesn't know it.</summary>
+    ItemInfo? Item(Run link);
+    void UseItem(Run link, ItemAction action);
+    /// <summary>What the item is called that goes out in place of <see cref="ItemLink.Code"/>.</summary>
+    string? LinkedItem { get; }
     void Invite(PlayerId player);
+    /// <summary>Why something can't be done with a player now, or null when it can.</summary>
+    string? Blocked(PlayerAction action, PlayerId player);
+    void Do(PlayerAction action, PlayerId player);
 
     /// <summary>The players around this one who can be targeted.</summary>
     IEnumerable<PlayerId> Nearby { get; }
@@ -79,7 +103,8 @@ public interface IChatHost
 
     /// <summary>Opens the settings, on one tab's when given.</summary>
     void ShowSettings(TabSettings? tab = null);
-    void SearchHistory(string text, PlayerId? only, Action<List<HistoryHit>> done);
+    /// <summary>Looks through everything saved and on screen, newest first. The answer comes later, on the thread the screens are drawn on.</summary>
+    void Search(ChatSearch search, Action<List<ChatLine>> done);
     void DeleteHistory(PlayerId player);
     void DeleteChannels();
     void OpenHistoryFolder();

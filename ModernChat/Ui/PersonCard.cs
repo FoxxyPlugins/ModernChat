@@ -65,12 +65,48 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
 
     /// <summary>The line in right-click menus that targets someone in the game. Grey while they are too far away.</summary>
     /// <param name="named">With their name, where it isn't clear whose menu it is.</param>
-    public static void TargetItem(IChatHost host, PlayerId player, bool named = false)
+    private static void TargetItem(IChatHost host, PlayerId player, bool named = false)
     {
         if (player == host.Me) return;
         var near = host.Nearby.Contains(player);
         if (ImGui.Selectable(named ? $"Target {Names.Full(host.Settings, player)}##{player.Key}" : "Target", false, near ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.Disabled)) host.Target(player);
         if (!near && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) Theme.Tip("Not Nearby");
+    }
+
+    /// <summary>What the right-click menus have for a player: the game's own actions for them.</summary>
+    /// <param name="named">With their name, where it isn't clear whose menu it is.</param>
+    public static void Actions(IChatHost host, PlayerId player, bool named = false)
+    {
+        if (player == host.Me) return;
+        ImGui.PushID(player.Key);
+        TargetItem(host, player, named);
+        Item(host, player, PlayerAction.Plate, "Adventurer Plate");
+        Item(host, player, PlayerAction.AddFriend, "Add Friend");
+        if (ImGui.BeginMenu("Party Options"))
+        {
+            Item(host, player, PlayerAction.Invite, "Add to Party");
+            Item(host, player, PlayerAction.Promote, "Promote");
+            Item(host, player, PlayerAction.Kick, "Kick");
+            ImGui.EndMenu();
+        }
+
+        // One step more, so that a slip of the mouse doesn't do it.
+        if (ImGui.BeginMenu("Blacklist"))
+        {
+            Item(host, player, PlayerAction.Blacklist, $"Blacklist {Names.Full(host.Settings, player)}");
+            ImGui.EndMenu();
+        }
+
+        ImGui.Separator();
+        ImGui.PopID();
+    }
+
+    /// <summary>Grey when it can't be done, with the reason on hover.</summary>
+    private static void Item(IChatHost host, PlayerId player, PlayerAction action, string label)
+    {
+        var blocked = host.Blocked(action, player);
+        if (ImGui.Selectable(label, false, blocked == null ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.Disabled)) host.Do(action, player);
+        if (blocked != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) Theme.Tip(blocked);
     }
 
     /// <summary>Room for the longest name of a setting, which is wider in some fonts.</summary>

@@ -962,8 +962,8 @@ public class CoreTests
             Assert.Equal(["look Potion", "live"], book.With(Nell).Lines.Select(l => l.Text));
             Assert.Single(book.With(Nell).Lines[0].Reactions);
 
-            Assert.Equal(Nell, Assert.Single(history.Search(Me, "potion")).With);
-            Assert.Empty(history.Search(Aria, "potion"));
+            Assert.Equal(Nell, Assert.Single(history.Search(Me, new("potion", []))).With);
+            Assert.Empty(history.Search(Aria, new("potion", [])));
             Assert.Equal(2, history.Recent(Me).Count);
             history.Delete(Me, Nell);
             Assert.Empty(history.Load(Me, Nell));
@@ -1086,6 +1086,59 @@ public class CoreTests
                 Assert.Equal(chat.Contains(x, y) && !holes.Any(h => h.Contains(x, y)) ? 1 : 0, left.Count(b => b.Contains(x, y)));
         Assert.Equal([chat], Cutout.Without(chat, [holes[2]]));
         Assert.Empty(Cutout.Without(chat, [new(-1, -1, 11, 11)]));
+    }
+
+    /// <summary>A round frame of 32 by 96 with 2 empty at the top and the sides and 10 at the bottom, in high resolution.</summary>
+    private static WindowFrame RoundFrame(byte solid = 255, bool hollow = false)
+    {
+        var dots = new byte[64 * 192];
+        for (var y = 0; y < 192; y++)
+            for (var x = 0; x < 64; x++)
+            {
+                // 2 units is 4 dots; the corners have a radius of 16 dots.
+                var (dx, dy) = (MathF.Max(0, MathF.Max(20 - x - 0.5f, x + 0.5f - 44)), MathF.Max(0, MathF.Max(20 - y - 0.5f, y + 0.5f - 156)));
+                var far = MathF.Sqrt(dx * dx + dy * dy);
+                if (far <= 16 && !(hollow && far < 12 && x is > 12 and < 52 && y is > 12 and < 160)) dots[y * 64 + x] = solid;
+            }
+
+        return WindowFrame.Cut(new(new(dots, 64, 192, 2), 0, 0, 32, 96), 15, 64, 15, 31);
+    }
+
+    [Theory]
+    [InlineData(255, false)]
+    [InlineData(100, false)] // See-through windows count too.
+    [InlineData(255, true)]
+    public void A_game_window_covers_only_what_its_frame_fills(byte solid, bool hollow)
+    {
+        var parts = RoundFrame(solid, hollow).Fill(new(100, 200, 500, 500), 1);
+        Assert.Equal(202, parts[0].Top);
+        Assert.Equal(490, parts[^1].Bottom);
+        Assert.Equal((102, 498), (parts.Min(p => p.Left), parts.Max(p => p.Right)));
+        // Round: narrower at the top and the bottom, the same on both sides, without gaps between the rows.
+        Assert.InRange(parts[0].Left, 106, 110);
+        Assert.InRange(parts[^1].Left, 106, 110);
+        Assert.All(parts, p => Assert.Equal(p.Left - 100, 500 - p.Right));
+        for (var i = 1; i < parts.Count; i++) Assert.Equal(parts[i - 1].Bottom, parts[i].Top);
+        Assert.InRange(parts.Count, 5, 20);
+    }
+
+    [Fact]
+    public void A_frame_grows_with_the_size_of_the_games_windows()
+    {
+        var parts = RoundFrame().Fill(new(0, 0, 800, 600), 2);
+        Assert.Equal((4f, 580f), (parts[0].Top, parts[^1].Bottom));
+        Assert.Equal((4f, 796f), (parts.Min(p => p.Left), parts.Max(p => p.Right)));
+        // Between two pixels, as while a window opens, there are only whole ones.
+        Assert.All(RoundFrame().Fill(new(10.4f, 20.6f, 400.3f, 300.7f), 0.87f), p => Assert.Equal(p, new(MathF.Round(p.Left), MathF.Round(p.Top), MathF.Round(p.Right), MathF.Round(p.Bottom))));
+    }
+
+    [Fact]
+    public void A_place_too_small_for_the_frame_or_without_a_picture_is_covered_whole()
+    {
+        var small = new Box(0, 0, 20, 20);
+        Assert.Equal([small], RoundFrame().Fill(small, 1));
+        var place = new Box(0, 0, 200, 200);
+        Assert.Equal([place], RoundFrame(0).Fill(place, 1));
     }
 
     /// <summary>A font with H (4 wide, 8 high, 2 below the top of its place), é and a space, in the game's format.</summary>

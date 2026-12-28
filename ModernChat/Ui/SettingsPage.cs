@@ -6,7 +6,7 @@ namespace ModernChat.Ui;
 
 public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
 {
-    private static readonly string[] Sections = ["Window", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"];
+    private static readonly string[] Sections = ["General", "Tabs", "Look", "Sending", "Names", "Alerts", "People", "History", "About"];
     private TabSettings? editing;
     private string newKeyword = "";
     private string newPerson = "";
@@ -15,7 +15,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     private bool deletingChannels;
     private bool recolored;
 
-    public string Section { get; set; } = "Window";
+    public string Section { get; set; } = "General";
 
     public void EditTab(TabSettings tab) => (editing, Section) = (tab, "Tabs");
 
@@ -43,13 +43,14 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         }
 
         ImGui.NewLine();
+        using var bars = Theme.ClearScrollbars();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Theme.Px(10), Theme.Px(4)));
         ImGui.BeginChild("##section" + Section, Vector2.Zero, false, ImGuiWindowFlags.AlwaysUseWindowPadding);
         ImGui.PopStyleVar();
-        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, Theme.FrameEdge);
         switch (Section)
         {
-            case "Window": Window(); break;
+            case "General": General(); break;
             case "Tabs": Tabs(); break;
             case "Look": Look(); break;
             case "Sending": Sending(); break;
@@ -110,13 +111,29 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         ImGui.PopStyleColor();
     }
 
-    private void Window()
+    private void General()
     {
         var s = host.Settings;
         Title("The game's chat window");
         Toggle("Disable In-Game Chat", s.ReplaceGameChat, x => s.ReplaceGameChat = x,
             "The game's chat stays hidden, also when you close ModernChat. Turn this off to have the game's chat back.");
         Toggle("Stay Open in Cutscenes and GPose", s.ShowInCutscenes, x => s.ShowInCutscenes = x);
+        Title("Auto-Hide");
+        Toggle("Hide in Combat", s.HideInCombat, x => s.HideInCombat = x);
+        Toggle("Hide in Duties", s.HideInDuties, x => s.HideInDuties = x);
+        Toggle("Hide when Idle", s.HideWhenIdle, x => s.HideWhenIdle = x);
+        if (s.HideWhenIdle)
+        {
+            var beside = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X;
+            ImGui.Indent(beside);
+            var seconds = s.IdleSeconds;
+            ImGui.SetNextItemWidth(Theme.Px(100));
+            // Counts when done, like the font size.
+            if (ImGui.InputInt("Seconds until it hides", ref seconds, 5, 0, "%d", ImGuiInputTextFlags.EnterReturnsTrue) || ImGui.IsItemDeactivatedAfterEdit())
+                Set(() => s.IdleSeconds = Math.Clamp(seconds, AutoHide.ShortestIdle, AutoHide.LongestIdle));
+            ImGui.Unindent(beside);
+        }
+
         Title("Typing");
         Toggle("Keep typing after sending", s.KeepTyping, x => s.KeepTyping = x, "Otherwise the keyboard goes back to your character. Enter in an empty box does the same.");
         Title("Window");
@@ -242,6 +259,8 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
             ImGui.PopID();
         }
 
+        if (!edit.Group && edit.Channels.Contains(Channel.Battle)) BattleGrid(edit);
+
         ImGui.Dummy(new Vector2(0, Theme.Px(4)));
         ImGui.BeginDisabled(s.ChannelColors.Count == 0);
         if (ImGui.Button("Use the game's colors for all")) Set(s.ChannelColors.Clear);
@@ -251,6 +270,98 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         if (!recolored || ImGui.IsAnyItemActive()) return;
         recolored = false;
         host.Save();
+    }
+
+    private static readonly (BattleWho Who, string Name)[] BattleColumns =
+    [
+        (BattleWho.ByYou, "By you"), (BattleWho.ToYou, "To you"), (BattleWho.Party, "Party"), (BattleWho.Alliance, "Alliance"), (BattleWho.Others, "Others"),
+        (BattleWho.Enemies, "Enemies"), (BattleWho.Npcs, "NPCs"),
+    ];
+
+    private static readonly (BattleWhat What, string Name)[] BattleRows =
+    [
+        (BattleWhat.Damage, "Damage"), (BattleWhat.Misses, "Misses"), (BattleWhat.Actions, "Actions and casts"), (BattleWhat.Items, "Items used"), (BattleWhat.Healing, "Healing"),
+        (BattleWhat.Buffs, "Buffs"), (BattleWhat.Debuffs, "Debuffs"), (BattleWhat.Endings, "Effects ending"), (BattleWhat.Defeats, "Defeats"),
+    ];
+
+    /// <summary>Which lines of the battle log a tab shows. Where it doesn't fit it scrolls sideways, and what the rows are stays in sight.</summary>
+    private void BattleGrid(TabSettings tab)
+    {
+        Title("Battle log");
+        ImGui.SameLine();
+        if (ImGui.SmallButton(tab.ShowsAllBattle ? "None##battle" : "All##battle"))
+        {
+            var show = !tab.ShowsAllBattle;
+            foreach (var (what, _) in BattleRows) tab.ShowBattle(what, BattleWho.All, show);
+            Changed(tab);
+        }
+
+        var pad = new Vector2(Theme.Px(9), Theme.Px(2));
+        var box = ImGui.GetFrameHeight();
+        var names = BattleRows.Max(r => ImGui.CalcTextSize(r.Name).X);
+        var widths = BattleColumns.Select(c => MathF.Max(ImGui.CalcTextSize(c.Name).X, box)).ToArray();
+        var needed = names + widths.Sum() + pad.X * 2 * (widths.Length + 1);
+        var narrow = needed > ImGui.GetContentRegionAvail().X;
+        var height = (box + pad.Y * 2) * (BattleRows.Length + 1) + (narrow ? ImGui.GetStyle().ScrollbarSize : 0);
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, pad);
+        var flags = ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoSavedSettings;
+        if (ImGui.BeginTable("##battlegrid", widths.Length + 1, narrow ? flags | ImGuiTableFlags.ScrollX : flags | ImGuiTableFlags.NoHostExtendX, new Vector2(0, narrow ? height : 0)))
+        {
+            ImGui.TableSetupColumn("##what", ImGuiTableColumnFlags.WidthFixed, names);
+            for (var i = 0; i < widths.Length; i++) ImGui.TableSetupColumn(BattleColumns[i].Name, ImGuiTableColumnFlags.WidthFixed, widths[i]);
+            if (narrow) ImGui.TableSetupScrollFreeze(1, 0);
+            ImGui.TableNextRow(ImGuiTableRowFlags.None, box + pad.Y * 2);
+            ImGui.TableNextColumn();
+            for (var i = 0; i < widths.Length; i++)
+            {
+                ImGui.TableNextColumn();
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (widths[i] - ImGui.CalcTextSize(BattleColumns[i].Name).X) / 2);
+                var who = BattleColumns[i].Who;
+                if (!AllOrNone(BattleColumns[i].Name)) continue;
+                var show = BattleRows.Any(r => !tab.ShowsBattle(r.What, who));
+                foreach (var (what, _) in BattleRows) tab.ShowBattle(what, who, show);
+                Changed(tab);
+            }
+
+            foreach (var (what, name) in BattleRows)
+            {
+                ImGui.TableNextRow(ImGuiTableRowFlags.None, box + pad.Y * 2);
+                ImGui.TableNextColumn();
+                if (AllOrNone(name))
+                {
+                    tab.ShowBattle(what, BattleWho.All, !tab.ShowsBattle(what, BattleWho.All));
+                    Changed(tab);
+                }
+
+                for (var i = 0; i < widths.Length; i++)
+                {
+                    ImGui.TableNextColumn();
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (widths[i] - box) / 2);
+                    var on = tab.ShowsBattle(what, BattleColumns[i].Who);
+                    if (!ImGui.Checkbox($"##{what}{i}", ref on)) continue;
+                    tab.ShowBattle(what, BattleColumns[i].Who, on);
+                    Changed(tab);
+                }
+            }
+
+            ImGui.EndTable();
+        }
+
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary>The name of a row or column, which switches all of it.</summary>
+    private static bool AllOrNone(string name)
+    {
+        ImGui.AlignTextToFramePadding();
+        var at = ImGui.GetCursorScreenPos();
+        var over = ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, at + new Vector2(ImGui.CalcTextSize(name).X, ImGui.GetFrameHeight()));
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(over ? Theme.Accent : Theme.Text));
+        ImGui.TextUnformatted(name);
+        ImGui.PopStyleColor();
+        if (!ImGui.IsItemHovered()) return false;
+        Theme.Tip("Click for all or none");
+        return ImGui.IsItemClicked();
     }
 
     /// <summary>A small square with a channel's text color, which opens the color picker.</summary>
@@ -322,9 +433,36 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     {
         var s = host.Settings;
         Title("Theme");
-        if (ImGui.RadioButton("Dark", s is { LightTheme: false, Background: null })) Set(() => (s.LightTheme, s.Background) = (false, null));
+        if (ImGui.RadioButton("Dark", s is { LightTheme: false, OtherBack: null })) Set(() => (s.LightTheme, s.Background, s.MatchDalamud) = (false, null, false));
         ImGui.SameLine();
-        if (ImGui.RadioButton("Light", s is { LightTheme: true, Background: null })) Set(() => (s.LightTheme, s.Background) = (true, null));
+        if (ImGui.RadioButton("Light", s is { LightTheme: true, OtherBack: null })) Set(() => (s.LightTheme, s.Background, s.MatchDalamud) = (true, null, false));
+        ImGui.SameLine();
+        if (ImGui.RadioButton("Match Dalamud", s.MatchDalamud)) Set(() => s.MatchDalamud = true);
+        // Dalamud's style has all of the other colors in it.
+        if (!s.MatchDalamud) OwnColors(s);
+        ImGui.SetNextItemWidth(Theme.Px(220));
+        if (ImGui.BeginCombo("Font", FontName(s.Font), ImGuiComboFlags.HeightLargest))
+        {
+            foreach (var font in Enum.GetValues<TextFont>())
+                if (ImGui.Selectable(FontName(font), font == s.Font)) Set(() => s.Font = font);
+            ImGui.EndCombo();
+        }
+
+        if (host.FontFailed) Help("This font could not be shown, so the text is in Inter.");
+        FontSize("Font size", s.FontSize, x => s.FontSize = x);
+        FontSize("Font size in RP-Mode", s.RpFontSize, x => s.RpFontSize = x);
+
+        Title("Messages");
+        Toggle("Show the time", s.ShowTimestamps, x => s.ShowTimestamps = x);
+        Toggle("24-hour clock", s.Clock24, x => s.Clock24 = x);
+        Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
+        Toggle("Show Markdown (works on your side for all players)", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
+        Toggle("Show messages that contain only an Emoji larger", s.BigEmoji, x => s.BigEmoji = x);
+        Toggle("BetterTTV emotes", s.BetterTtv, host.UseBetterTtv);
+    }
+
+    private void OwnColors(ChatSettings s)
+    {
         foreach (var back in (uint[])[0x161A1F, 0x141B2E, 0x211830, 0x13221B, 0x2B161B, 0x2A2018, 0xF1E7D0])
         {
             if (ImGui.ColorButton($"##back{back:X}", Theme.Vec(back), ImGuiColorEditFlags.NoTooltip, new Vector2(Theme.Px(25), Theme.Px(24)))) Set(() => s.Background = back);
@@ -349,24 +487,6 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         var opacity = s.Opacity * 100;
         if (ImGui.SliderFloat("Background opacity", ref opacity, 30, 100, "%.0f%%")) s.Opacity = opacity / 100;
         if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
-        ImGui.SetNextItemWidth(Theme.Px(220));
-        if (ImGui.BeginCombo("Font", FontName(s.Font), ImGuiComboFlags.HeightLargest))
-        {
-            foreach (var font in Enum.GetValues<TextFont>())
-                if (ImGui.Selectable(FontName(font), font == s.Font)) Set(() => s.Font = font);
-            ImGui.EndCombo();
-        }
-
-        if (host.FontFailed) Help("This font could not be shown, so the text is in Inter.");
-        FontSize("Font size", s.FontSize, x => s.FontSize = x);
-        FontSize("Font size in RP-Mode", s.RpFontSize, x => s.RpFontSize = x);
-
-        Title("Messages");
-        Toggle("Show the time", s.ShowTimestamps, x => s.ShowTimestamps = x);
-        Toggle("24-hour clock", s.Clock24, x => s.Clock24 = x);
-        Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
-        Toggle("Show Markdown (works on your side for all players)", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
-        Toggle("Show messages that contain only an Emoji larger", s.BigEmoji, x => s.BigEmoji = x);
     }
 
     private void Sending()
@@ -375,11 +495,15 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("People without ModernChat");
         Help("They get plain text: no Markdown, no line breaks, and only emoji that the game can show.");
         Toggle("Find other ModernChat users automatically", s.FindOthers, x => s.FindOthers = x,
-            "ModernChat checks whether a character has it, under a scrambled ID instead of the name. When you open a DM or GroupChat, or are in a party, the server is asked about the people in it. Turn this off and your characters are taken out, and nobody is looked up any more. Shared group chats go through the server either way.");
+            "ModernChat checks whether a character has it, under a scrambled ID instead of the name. When you open a DM or GroupChat, or are in a party, the server is asked about the people in it. Turn this off and your characters are taken out, and nobody is looked up any more. Shared group chats and tells to people who are offline go through the server either way.");
+        Toggle("Keep tells for people who are offline", s.KeepTells, x => s.KeepTells = x);
         Toggle("Full formatting in other shared channels", s.FormatInGroups, x => s.FormatInGroups = x, "For groups where everyone has ModernChat. Party chat does this by itself. Say, yell and shout always stay plain.");
 
         Title("Commands");
         Toggle("Suggest plugin commands after a /", s.SuggestCommands, x => s.SuggestCommands = x, "Tab or a click fills one in. Nothing runs until you send it.");
+
+        Title("Auto-translate");
+        Toggle("Find auto-translate phrases with Tab", s.SuggestPhrases, x => s.SuggestPhrases = x, "Type the start of a phrase and press Tab. Tab, Enter or a click puts the marked one in. Everyone reads it in their own language.");
 
         Title("Spelling");
         Toggle("Underline misspelled words", s.SpellCheck, x => s.SpellCheck = x, "English only. Right-click an underlined word for better ones, or to add it to your dictionary. Checked on your PC, nothing is sent anywhere.");
@@ -603,9 +727,11 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("Your data");
         Help("Chat logs and data are never loaded or read by anything except ModernChat on your own PC. Nobody from the development team would ever ask to see them for any reason.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
-        Help("Everything except shared group chats is ordinary game chat: the FFXIV client sends and receives it, and ModernChat sends it nowhere else.");
+        Help("Everything except shared group chats and tells to people who are offline is ordinary game chat: the FFXIV client sends and receives it, and ModernChat sends it nowhere else.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("Messages in a shared group chat go through the ModernChat server. They are encrypted on your PC, and only the people in that chat can read them. The server deletes each message as soon as everyone has it. When someone is offline, it keeps the message for them for up to 7 days, and then deletes it.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
+        Help("A tell to someone who is offline waits on the server if you both have ModernChat and have written to each other before. It is encrypted on your PC, and only the two of you can read it. The server doesn't know who it is from or for. It deletes the tell when they have it, when you take it back, or after 14 days. The first time you two write, ModernChat sends one hidden tell with the key for this. You can turn this off in Sending.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("Invites to a group chat are game tells, and people in it who didn't join get your messages as game tells.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
@@ -614,8 +740,12 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Help("To know who has ModernChat, the server is asked about the people in your direct messages, group chats and party, also by scrambled codes. It keeps no record of who asked about whom. You can turn this off in Sending.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("It runs at Cloudflare, which sees IP addresses as every website does. Cloudflare can keep backup copies of what was stored for up to 30 days, encrypted in the same way. What was said is saved on your own PC only, if that is on in the settings.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
+        Help("BetterTTV's emotes come from betterttv.net. It sees your IP address, as every website does, and which emote pictures are loaded, but nothing that is said. You can turn this off in Look.");
         Title("Made with");
         Credit("Emoji pictures", "Twemoji, © Twitter, Inc and other contributors", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");
+        Credit("FFXIV emotes", "Pictures from your own game files", "© SQUARE ENIX", "https://na.finalfantasyxiv.com/");
+        Credit("BetterTTV emotes", "Made by BetterTTV's users, who own them", "betterttv.com", "https://betterttv.com/emotes/top");
         Credit("Font", "Inter, © The Inter Project Authors", "SIL Open Font License 1.1", "https://scripts.sil.org/OFL");
         Credit("Spelling words", "SCOWL, © Kevin Atkinson and others. License in words-license.txt.", "wordlist.aspell.net", "http://wordlist.aspell.net/");
     }

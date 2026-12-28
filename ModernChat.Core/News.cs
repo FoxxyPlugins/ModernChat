@@ -4,25 +4,32 @@ namespace ModernChat.Core;
 public static class News
 {
     /// <summary>Goes up only when there is something new to tell, not with every version.</summary>
-    public const int Number = 5;
+    public const int Number = 6;
 
     /// <summary>Under each heading its news: a few words in bold, which can be empty, and the rest.</summary>
     public static readonly IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> Parts =
     [
         ("New",
         [
-            ("Channel colors:", "every channel now uses the colors from in-game settings. Pick your own for any channel in Settings > Tabs."),
-            ("Target from chat:", "right-click a name or an @mention to target that person when they're nearby; does not work in PvP."),
-            ("@mentions:", "@names now show in that person's color."),
-            ("Party formatting:", "party chat uses full formatting by itself when everyone in the party has ModernChat."),
-            ("Turn off LinkPearl:", "one button in Settings > Alerts silences LinkPearl in Aetherphone, and turns it back on with your old settings."),
-            ("History location:", "choose where your chats are saved in Settings > History. Everything saved so far moves along."),
-            ("Full names:", "settings and menus can show full names while the main chat and RP windows keep them short."),
+            ("Offline tells:", "a tell to a friend who is offline waits up to 14 days and arrives when they log in. You both need ModernChat."),
+            ("Search everything:", "find messages from every channel, with filters for Say, Party, Shout, Yell and DM in the search box."),
+            ("Better emotes:", "the game's own emotes, jobs, markers and minions, plus over 200 emotes"),
+            ("Player actions:", "right-click a name for Adventurer Plate, Add Friend, Blacklist and Party Options"),
+            ("Items in chat:", "hover an item for the game's own tooltip, or click it for a menu to try it on, find recipes, link it and more."),
+            ("Link from the game:", "Link in the game's item menu puts the item in ModernChat's message box; preview the items name before sending."),
+            ("Auto-translate:", "type the start of a phrase and press Tab. Everyone reads it in their own language."),
+            ("Battle log filters:", "pick what each tab shows, and whose, in Settings > Tabs."),
+            ("Auto-hide:", "hide the chat in combat, in duties or when idle. Turn it on in Settings > General."),
+            ("Dalamud Theme:", "give ModernChat the same look as your Dalamud Theme (May not be fully integrated yet)"),
+            ("DMs in field zones:", "direct messages work in Eureka, Bozja and Occult Crescent with people you've seen in your zone."),
         ]),
         ("Changed",
         [
-            ("", "ModernChat finds other users automatically with a single option. \"Check for ModernChat\" is gone."),
-            ("", "\"Always formatted\" on a person is now called \"ModernChat Enabled\"."),
+            ("", "Channel tabs show new messages with the same colored number as DMs."),
+            ("", "The chat fits neatly around the game's own windows, round corners included."),
+            ("", "Clicking an item opens its menu instead of trying it on or searching for it right away."),
+            ("", "The Window settings page is now called General."),
+            ("", "Scroll bars in Settings are thicker and easier to see."),
             ("", "UI updates and fixes to small issues."),
         ]),
     ];

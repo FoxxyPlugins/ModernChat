@@ -129,7 +129,7 @@ public sealed partial class CommandHelp(ICommandSource source)
     }
 
     /// <summary>How well a name fits what was typed: 0 is the same, 1 begins with it, 2 has a word that does (AutoRetainer is two), 3 has it anywhere. -1 is not at all.</summary>
-    private static int Fits(string name, string typed)
+    internal static int Fits(string name, string typed)
     {
         if (name.Equals(typed, StringComparison.OrdinalIgnoreCase)) return 0;
         if (name.StartsWith(typed, StringComparison.OrdinalIgnoreCase)) return 1;

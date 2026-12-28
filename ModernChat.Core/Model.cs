@@ -56,11 +56,17 @@ public sealed class ChatLine
 
     public IReadOnlyList<Run> Runs { get; init; } = [];
 
+    /// <summary>For the battle log, whose fight it is about and what happened. Null when the game didn't say.</summary>
+    [JsonIgnore] public BattleKind? Battle { get; init; }
+
     /// <summary>The code of the shared group chat it was written in.</summary>
     public string? Group { get; init; }
 
     /// <summary>For an own message in a shared group chat, who has it.</summary>
     [JsonIgnore] public Delivery? Delivery { get; init; }
+
+    /// <summary>For an own direct message that waits for someone who is offline.</summary>
+    [JsonIgnore] public WaitingTell? Waiting { get; init; }
 
     /// <summary>It came with ModernChat's <see cref="Mark"/>.</summary>
     /// <remarks>Null when it had no place for one.</remarks>

@@ -14,8 +14,8 @@ public static partial class Mark
     /// <summary>The most bytes a mark adds.</summary>
     public const int Room = 2;
 
-    /// <summary>The gap that can carry a mark. Not after a sentence, where many people type two spaces, and not at a line break's slashes.</summary>
-    [GeneratedRegex(@"(?<=[^\s/.!?])(?:  |[ \u3000\u00A0])(?=[^\s/])")]
+    /// <summary>The gap that can carry a mark. Not after a sentence, where many people type two spaces, not at a line break's slashes, and not inside an auto-translate phrase.</summary>
+    [GeneratedRegex(@"(?<=[^\s/.!?])(?:  |[ \u3000\u00A0])(?=[^\s/])(?![^\uE040\uE041]*\uE041)")]
     private static partial Regex Gap { get; }
 
     public static string Text(MarkKind kind) => kind switch { MarkKind.WideSpace => "\u3000", MarkKind.HardSpace => "\u00A0", _ => "  " };

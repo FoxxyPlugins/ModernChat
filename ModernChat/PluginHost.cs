@@ -863,7 +863,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
     private DateTime nextParty;
 
     /// <summary>Party chat keeps its formatting while everyone in the party has ModernChat, so they are looked up.</summary>
-    private void ReadParty()
+    public void ReadParty()
     {
         nextParty = DateTime.UtcNow + TimeSpan.FromSeconds(0.5);
         var party = Party.Read(Me);

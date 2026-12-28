@@ -234,7 +234,9 @@ public class ChatSettings
     /// <summary>Show **bold**, *italic* and so on formatted instead of with their marks.</summary>
     public bool Markdown { get; set; } = true;
     public bool BigEmoji { get; set; } = true;
-    public bool ShowTimestamps { get; set; } = true;
+    public bool ShowTimestamps { get; set; }
+    /// <summary>Where the time isn't always there, it shows for the message under the mouse.</summary>
+    public bool TimeOnHover { get; set; } = true;
     public bool Clock24 { get; set; } = true;
     public bool LightTheme { get; set; }
     /// <summary>A background color of one's own, instead of the theme's. The other colors follow it.</summary>
@@ -410,8 +412,13 @@ public class ChatSettings
 
     /// <summary>The direct messages a message to a group chat goes out as. Those who joined a shared one get it through the server instead.</summary>
     /// <param name="full">Pretend that everyone can see formatting.</param>
-    public List<(PlayerId To, string Line)> Copies(TabSettings group, string text, bool full = false) => Outgoing.Copies(group.Members().Where(p => !(group.IsShared && group.Joined.Contains(p.Key))).ToList(), text,
-        p => full || Formats(p), SentMark());
+    public List<(PlayerId To, string Line)> Copies(TabSettings group, string text, bool full = false)
+    {
+        // Someone without ModernChat would only see an odd line.
+        var reaction = Reactions.Read(text) != null;
+        var people = group.Members().Where(p => !(group.IsShared && group.Joined.Contains(p.Key)) && (!reaction || HasModernChat(p))).ToList();
+        return Outgoing.Copies(people, text, p => full || Formats(p), SentMark());
+    }
 
     /// <summary>The same for a direct message to several people.</summary>
     public List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text) => Outgoing.Copies(people, text, Formats, SentMark());
@@ -459,6 +466,19 @@ public class ChatSettings
 
     /// <summary>Known by the server, by their messages, or set by hand to "ModernChat Enabled".</summary>
     public bool HasModernChat(PlayerId player) => Person(player)?.Format == FormatRule.Always || Confirmed.Contains(player.Key) || HaveModernChat.Contains(player.Key) || IsListed(player);
+
+    /// <summary>
+    /// Whether a reaction to this line would only reach people with ModernChat: to everyone else it is an odd chat message.
+    /// Someone it isn't known of counts as without. In the other channels nobody can tell who reads along.
+    /// </summary>
+    public bool CanReact(ChatLine line)
+    {
+        if (line.Player == null || !line.Channel.IsConversation() || Reactions.Quote(line.Text).Length == 0) return false;
+        // In a shared group chat, those without ModernChat are left out when it is sent.
+        if (line.Group is { } code) return Shared(code) is { } group && (group.Joined.Count > 0 || group.Members().Any(HasModernChat));
+        if (line.With is { } with) return HasModernChat(with);
+        return line.Channel == Channel.Party && party is { Count: > 0 } && party.All(HasModernChat);
+    }
 
     /// <summary>Learns from a direct message whether its writer has ModernChat. True when that is news.</summary>
     public bool Learn(ChatLine line)

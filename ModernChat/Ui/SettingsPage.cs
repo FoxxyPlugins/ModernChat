@@ -464,6 +464,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
 
         Title("Messages");
         Toggle("Show the time", s.ShowTimestamps, x => s.ShowTimestamps = x);
+        if (!s.ShowTimestamps) Toggle("Show the time on message hover", s.TimeOnHover, x => s.TimeOnHover = x);
         Toggle("24-hour clock", s.Clock24, x => s.Clock24 = x);
         Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
         Toggle("Show Markdown (works on your side for all players)", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");

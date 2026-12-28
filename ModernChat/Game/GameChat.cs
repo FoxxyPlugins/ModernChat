@@ -80,7 +80,8 @@ public sealed unsafe class GameChat : IDisposable
         if (added is { } code)
         {
             added = null;
-            insert(code);
+            // The game forgets the item once it was sent. Without one there is nothing to link.
+            if (code != ItemLink.Code || AgentChatLog.Instance() is var agent && agent != null && agent->LinkedItem.ItemId != 0) insert(code);
         }
 
         if (!hide)
@@ -105,11 +106,11 @@ public sealed unsafe class GameChat : IDisposable
     {
         if (!replacing && !Linking || args is not AddonRefreshArgs { AtkValues: not 0, AtkValueCount: > 2 } refresh) return;
         // First what the window is to do, and third the text to add.
-        var text = (AtkValue*)refresh.AtkValues + 2;
+        var values = (AtkValue*)refresh.AtkValues;
+        var text = values + 2;
         if (((int)text->Type & 0xF) != (int)AtkValueType.String || !text->String.HasValue) return;
-        var code = text->String.ToString().Trim();
-        if (!ItemLink.IsCode(code)) return;
-        Plugin.Log.Debug("The game adds {Code} to the chat", code);
+        if (ItemLink.Added(values->UInt, text->String.ToString()) is not { } code) return;
+        Plugin.Log.Debug("The game adds {Code} to the chat, by {Kind}", code, values->UInt);
         added = code;
         args.PreventOriginal();
     }

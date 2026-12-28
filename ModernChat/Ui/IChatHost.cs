@@ -57,6 +57,8 @@ public interface IChatHost
     void SendAll(TabSettings group, string text);
     /// <summary>Someone's conversation is on screen: find out whether they have ModernChat.</summary>
     void LookUp(PlayerId player);
+    /// <summary>Reads again who is in the party.</summary>
+    void ReadParty();
     void OpenLink(Run link);
 
     /// <summary>What the tooltip says about an item or map link.</summary>

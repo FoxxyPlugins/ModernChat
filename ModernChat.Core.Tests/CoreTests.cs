@@ -215,6 +215,51 @@ public class CoreTests
     }
 
     [Fact]
+    public void Reactions_only_go_to_people_with_ModernChat()
+    {
+        var s = Settings();
+        Assert.False(s.CanReact(Tell(Aria, "hi")));
+        s.SetListed(Aria, true);
+        Assert.True(s.CanReact(Tell(Aria, "hi")));
+        Assert.True(s.CanReact(Tell(Aria, "hi", own: true)));
+        Assert.False(s.CanReact(Tell(Nell, "hi")));
+
+        // Party chat needs everyone there, not only the writer.
+        Assert.False(s.CanReact(Say(Channel.Party, Aria, "gg")));
+        s.SetParty([]);
+        Assert.False(s.CanReact(Say(Channel.Party, Aria, "gg")));
+        s.SetParty([Aria]);
+        Assert.True(s.CanReact(Say(Channel.Party, Aria, "gg")));
+        s.SetParty([Aria, Nell]);
+        Assert.False(s.CanReact(Say(Channel.Party, Aria, "gg")));
+
+        // Nobody can tell who reads these, not even with formatting turned on for them.
+        s.FormatInGroups = true;
+        s.SetParty([Aria]);
+        foreach (var channel in Enum.GetValues<Channel>().Where(c => c is not (Channel.Tell or Channel.Party))) Assert.False(s.CanReact(Say(channel, Aria, "gg")), channel.ToString());
+    }
+
+    [Fact]
+    public void A_reaction_in_a_shared_group_leaves_out_those_without_ModernChat()
+    {
+        var s = Settings();
+        s.SignIn(Me);
+        var group = s.NewGroup([Aria, Nell]);
+        (group.Code, group.As) = ("K7QF2", Me.Key);
+        var line = new ChatLine { Channel = Channel.Tell, Player = Me, Own = true, Group = "K7QF2", Runs = [new("hi")] };
+        var reaction = Reactions.Write("heart", "hi", false);
+        Assert.False(s.CanReact(line));
+        Assert.Empty(s.Copies(group, reaction));
+        s.SetListed(Aria, true);
+        Assert.True(s.CanReact(line));
+        Assert.Equal([Aria], s.Copies(group, reaction).Select(c => c.To));
+        Assert.Equal(2, s.Copies(group, "hi").Count);
+        group.Joined.Add(Aria.Key);
+        Assert.True(s.CanReact(line));
+        Assert.Empty(s.Copies(group, reaction));
+    }
+
+    [Fact]
     public void Reaction_to_something_unknown_stays_readable()
     {
         var book = new ChatBook(Settings());

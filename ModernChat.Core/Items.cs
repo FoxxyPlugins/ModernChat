@@ -37,6 +37,12 @@ public static class ItemLink
     /// <summary>One of the game's short codes, all by itself: what it puts in the chat box for an item, a place on the map and the like.</summary>
     public static bool IsCode(string? text) => text is ['<', _, .., '>'] && text.AsSpan(1, text.Length - 2).IndexOfAnyExceptInRange('0', 'z') < 0 && !text.AsSpan(1, text.Length - 2).ContainsAny('<', '>');
 
+    /// <summary>
+    /// What the game wants to add to the box, when it tells its chat window something. Only two kinds of message open the box. All
+    /// others, such as when a price field in another window is used, still carry the code of the last link along.
+    /// </summary>
+    public static string? Added(uint kind, string? text) => kind is 5 or 12 && text?.Trim() is var code && IsCode(code) ? code : null;
+
     /// <summary>What the box holds after the game wants to put something in it. Its short codes join what was typed; a command only goes in an empty box.</summary>
     public static string Join(string typed, string added)
     {

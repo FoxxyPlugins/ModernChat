@@ -39,6 +39,18 @@ public class ItemTests
     [InlineData("<item><flag>", false)]
     public void Only_a_code_by_itself_is_one(string? text, bool code) => Assert.Equal(code, ItemLink.IsCode(text));
 
+    [Theory]
+    [InlineData(5u, "<item>", "<item>")]
+    [InlineData(12u, " <flag> ", "<flag>")]
+    [InlineData(5u, "", null)]
+    [InlineData(5u, null, null)]
+    [InlineData(0u, "<item>", null)]
+    [InlineData(6u, "<item>", null)]
+    public void The_code_of_an_earlier_link_is_not_added_again(uint kind, string? text, string? expected) => Assert.Equal(expected, ItemLink.Added(kind, text));
+
+    [Fact]
+    public void Without_a_choice_the_time_only_shows_under_the_mouse() => Assert.True(new ChatSettings() is { ShowTimestamps: false, TimeOnHover: true });
+
     [Fact]
     public void The_code_for_a_link_goes_out_as_it_is()
     {

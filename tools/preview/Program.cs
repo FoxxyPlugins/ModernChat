@@ -127,6 +127,16 @@ Reopen("reopen-slash", "/", true);
 Shot("reopen", new Vector2(600, 200), click: true);
 Shot("gear", new Vector2(62, 558), click: true);
 Shot("hover", new Vector2(600, 400));
+host.Settings.ShowTimestamps = false;
+Shot("time-hover", new Vector2(600, 400));
+host.Settings.SetParty([Story.Nell]);
+Shot("react-off", new Vector2(600, 180));
+host.Settings.SetListed(Story.Nell, true);
+Shot("react-on", new Vector2(600, 180));
+host.Settings.SetListed(Story.Nell, false);
+host.Settings.SetParty(null);
+Shot("time-hover-line", new Vector2(600, 190));
+host.Settings.ShowTimestamps = true;
 // Ready to resize: the corner line is bold.
 Shot("corner", new Vector2(994, 574));
 // Right click, then the first entry: closes the tab.
@@ -925,7 +935,7 @@ settingsOpen = false;
 
 public sealed class FakeHost(Screen screen) : IChatHost
 {
-    public ChatSettings Settings { get; } = new();
+    public ChatSettings Settings { get; } = new() { ShowTimestamps = true };
     public ChatBook Book => field ??= new ChatBook(Settings);
     public PlayerId? Me => Story.Me;
     public Speller Speller => field ??= new Speller(Settings, () => Book.Names(Friends, Me));
@@ -956,6 +966,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
     }
 
     public void LookUp(PlayerId player) { }
+    public void ReadParty() { }
     public bool FontFailed => screen.Fonts.Failed;
     public void OpenLink(Run link) => Console.WriteLine("  link: " + link.Data);
     public string Describe(Run link) => "Grade 8 Tincture of Mind\n\nClick for options";

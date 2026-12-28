@@ -407,7 +407,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             Theme.DrawText(draw, at + new Vector2(Theme.Px(21), Theme.Px(1)), Theme.Px(12), Theme.Col(mine ? Theme.Accent : Theme.Muted), count);
             if (hovered)
             {
-                Theme.Hand();
+                if (CanReact(line)) Theme.Hand();
                 Theme.Tip($"{string.Join(", ", people.Select(p => Names.Display(host.Settings, p)))} reacted with {emoji.Code}");
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) React(line, emoji);
             }
@@ -416,16 +416,18 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         }
     }
 
-    /// <summary>
-    /// Whether a reaction can be sent back to where the line came from. Not in the open channels: a reaction is a
-    /// chat message, and strangers nearby would only see odd lines.
-    /// </summary>
-    private bool CanReact(ChatLine line) => line.Player != null && !Waits(line) && (line.Group == null || host.Settings.Shared(line.Group) != null) && line.Channel.IsConversation()
-        && line.Channel is not (Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork)
-        && (line.With != null || line.Group != null || line.Channel.Info().Command != null) && Reactions.Quote(line.Text).Length > 0;
+    /// <summary>Whether a reaction can be sent back to where the line came from.</summary>
+    private bool CanReact(ChatLine line)
+    {
+        // In a tab with several channels, nobody has asked about this person yet.
+        if (line is { With: { } with, Group: null }) host.LookUp(with);
+        return !Waits(line) && host.Settings.CanReact(line);
+    }
 
     private void React(ChatLine line, EmojiInfo emoji)
     {
+        // Someone without ModernChat may have joined the party a moment ago.
+        host.ReadParty();
         if (!CanReact(line)) return;
         var mine = host.Me is { } me && line.Reactions.GetValueOrDefault(emoji.Name)?.Contains(me) == true;
         var text = Reactions.Write(emoji.Name, line.Text, mine);
@@ -442,15 +444,20 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         var side = Theme.Px(20);
         var quick = react ? host.Settings.RecentEmoji.Concat(EmojiPicker.Quick).Distinct().Select(Emoji.Find).OfType<EmojiInfo>().Take(3).ToList() : [];
         var count = quick.Count + (react ? 2 : 1);
-        var min = corner - new Vector2(count * side + Theme.Px(8), Theme.Px(12));
-        var max = min + new Vector2(count * side + Theme.Px(4), side + Theme.Px(2));
+        var s = host.Settings;
+        var time = !s.ShowTimestamps && s.TimeOnHover ? line.Time.LocalDateTime.ToString(s.Clock24 ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture) : "";
+        var size = Theme.Px(13);
+        var room = time.Length > 0 ? Theme.TextWidth(time, size) + Theme.Px(8) : 0;
+        var min = corner - new Vector2(room + count * side + Theme.Px(8), Theme.Px(12));
+        var max = min + new Vector2(room + count * side + Theme.Px(4), side + Theme.Px(2));
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Px(4));
         draw.AddRect(min, max, Theme.Col(Theme.Line), Theme.Px(4));
         // The bar reaches over the line above; while the mouse is on it, it keeps belonging to this line.
         if (Theme.Hit(min, max)) pinnedHover = line;
 
-        var at = min + new Vector2(Theme.Px(2), Theme.Px(1));
+        if (time.Length > 0) Theme.DrawText(draw, new Vector2(min.X + Theme.Px(5), (min.Y + max.Y) / 2 - size * 0.62f), size, Theme.Col(Theme.Muted), time);
+        var at = min + new Vector2(Theme.Px(2) + room, Theme.Px(1));
         bool Button(string tip)
         {
             var on = Theme.Hit(at, at + new Vector2(side));

@@ -88,7 +88,7 @@ public sealed class RpView
         var side = tabs.Count > 1 ? Splitter.Side(host.Settings.RpTabsWidth, size.X) : 0;
         if (side > 0)
         {
-            ImGui.GetWindowDrawList().AddRectFilled(at + Vector2.One, at + new Vector2(side, size.Y - 1), Theme.Col(Theme.Rail, host.Settings.Opacity), Theme.Px(5), ImDrawFlags.RoundCornersLeft);
+            Theme.DrawRail(at, side, size.Y);
             ImGui.SetCursorPos(new Vector2(Theme.Px(2), Theme.Px(2)));
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
             ImGui.BeginChild("##rptabs", new Vector2(side - Theme.Px(4), size.Y - Theme.Px(4)), false, ImGuiWindowFlags.NoScrollbar);

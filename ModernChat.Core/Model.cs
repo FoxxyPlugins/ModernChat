@@ -62,6 +62,9 @@ public sealed class ChatLine
     /// <summary>For an own message in a shared group chat, who has it.</summary>
     [JsonIgnore] public Delivery? Delivery { get; init; }
 
+    /// <summary>For an own direct message that waits for someone who is offline.</summary>
+    [JsonIgnore] public WaitingTell? Waiting { get; init; }
+
     /// <summary>It came with ModernChat's <see cref="Mark"/>.</summary>
     /// <remarks>Null when it had no place for one.</remarks>
     [JsonIgnore] public bool? Marked { get; init; }

@@ -46,7 +46,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Theme.Px(10), Theme.Px(4)));
         ImGui.BeginChild("##section" + Section, Vector2.Zero, false, ImGuiWindowFlags.AlwaysUseWindowPadding);
         ImGui.PopStyleVar();
-        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, Theme.FrameEdge);
         switch (Section)
         {
             case "General": General(); break;
@@ -338,9 +338,36 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     {
         var s = host.Settings;
         Title("Theme");
-        if (ImGui.RadioButton("Dark", s is { LightTheme: false, Background: null })) Set(() => (s.LightTheme, s.Background) = (false, null));
+        if (ImGui.RadioButton("Dark", s is { LightTheme: false, OtherBack: null })) Set(() => (s.LightTheme, s.Background, s.MatchDalamud) = (false, null, false));
         ImGui.SameLine();
-        if (ImGui.RadioButton("Light", s is { LightTheme: true, Background: null })) Set(() => (s.LightTheme, s.Background) = (true, null));
+        if (ImGui.RadioButton("Light", s is { LightTheme: true, OtherBack: null })) Set(() => (s.LightTheme, s.Background, s.MatchDalamud) = (true, null, false));
+        ImGui.SameLine();
+        if (ImGui.RadioButton("Match Dalamud", s.MatchDalamud)) Set(() => s.MatchDalamud = true);
+        // Dalamud's style has all of the other colors in it.
+        if (!s.MatchDalamud) OwnColors(s);
+        ImGui.SetNextItemWidth(Theme.Px(220));
+        if (ImGui.BeginCombo("Font", FontName(s.Font), ImGuiComboFlags.HeightLargest))
+        {
+            foreach (var font in Enum.GetValues<TextFont>())
+                if (ImGui.Selectable(FontName(font), font == s.Font)) Set(() => s.Font = font);
+            ImGui.EndCombo();
+        }
+
+        if (host.FontFailed) Help("This font could not be shown, so the text is in Inter.");
+        FontSize("Font size", s.FontSize, x => s.FontSize = x);
+        FontSize("Font size in RP-Mode", s.RpFontSize, x => s.RpFontSize = x);
+
+        Title("Messages");
+        Toggle("Show the time", s.ShowTimestamps, x => s.ShowTimestamps = x);
+        Toggle("24-hour clock", s.Clock24, x => s.Clock24 = x);
+        Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
+        Toggle("Show Markdown (works on your side for all players)", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
+        Toggle("Show messages that contain only an Emoji larger", s.BigEmoji, x => s.BigEmoji = x);
+        Toggle("BetterTTV emotes", s.BetterTtv, host.UseBetterTtv);
+    }
+
+    private void OwnColors(ChatSettings s)
+    {
         foreach (var back in (uint[])[0x161A1F, 0x141B2E, 0x211830, 0x13221B, 0x2B161B, 0x2A2018, 0xF1E7D0])
         {
             if (ImGui.ColorButton($"##back{back:X}", Theme.Vec(back), ImGuiColorEditFlags.NoTooltip, new Vector2(Theme.Px(25), Theme.Px(24)))) Set(() => s.Background = back);
@@ -365,25 +392,6 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         var opacity = s.Opacity * 100;
         if (ImGui.SliderFloat("Background opacity", ref opacity, 30, 100, "%.0f%%")) s.Opacity = opacity / 100;
         if (ImGui.IsItemDeactivatedAfterEdit()) host.Save();
-        ImGui.SetNextItemWidth(Theme.Px(220));
-        if (ImGui.BeginCombo("Font", FontName(s.Font), ImGuiComboFlags.HeightLargest))
-        {
-            foreach (var font in Enum.GetValues<TextFont>())
-                if (ImGui.Selectable(FontName(font), font == s.Font)) Set(() => s.Font = font);
-            ImGui.EndCombo();
-        }
-
-        if (host.FontFailed) Help("This font could not be shown, so the text is in Inter.");
-        FontSize("Font size", s.FontSize, x => s.FontSize = x);
-        FontSize("Font size in RP-Mode", s.RpFontSize, x => s.RpFontSize = x);
-
-        Title("Messages");
-        Toggle("Show the time", s.ShowTimestamps, x => s.ShowTimestamps = x);
-        Toggle("24-hour clock", s.Clock24, x => s.Clock24 = x);
-        Toggle("Turn faces like :) into emoji", s.Faces, x => s.Faces = x);
-        Toggle("Show Markdown (works on your side for all players)", s.Markdown, x => s.Markdown = x, "**bold**, *italic*, __underline__, ~~strikethrough~~ and `code`.");
-        Toggle("Show messages that contain only an Emoji larger", s.BigEmoji, x => s.BigEmoji = x);
-        Toggle("BetterTTV emotes", s.BetterTtv, host.UseBetterTtv);
     }
 
     private void Sending()
@@ -392,7 +400,8 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("People without ModernChat");
         Help("They get plain text: no Markdown, no line breaks, and only emoji that the game can show.");
         Toggle("Find other ModernChat users automatically", s.FindOthers, x => s.FindOthers = x,
-            "ModernChat checks whether a character has it, under a scrambled ID instead of the name. When you open a DM or GroupChat, or are in a party, the server is asked about the people in it. Turn this off and your characters are taken out, and nobody is looked up any more. Shared group chats go through the server either way.");
+            "ModernChat checks whether a character has it, under a scrambled ID instead of the name. When you open a DM or GroupChat, or are in a party, the server is asked about the people in it. Turn this off and your characters are taken out, and nobody is looked up any more. Shared group chats and tells to people who are offline go through the server either way.");
+        Toggle("Keep tells for people who are offline", s.KeepTells, x => s.KeepTells = x);
         Toggle("Full formatting in other shared channels", s.FormatInGroups, x => s.FormatInGroups = x, "For groups where everyone has ModernChat. Party chat does this by itself. Say, yell and shout always stay plain.");
 
         Title("Commands");
@@ -623,9 +632,11 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Title("Your data");
         Help("Chat logs and data are never loaded or read by anything except ModernChat on your own PC. Nobody from the development team would ever ask to see them for any reason.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
-        Help("Everything except shared group chats is ordinary game chat: the FFXIV client sends and receives it, and ModernChat sends it nowhere else.");
+        Help("Everything except shared group chats and tells to people who are offline is ordinary game chat: the FFXIV client sends and receives it, and ModernChat sends it nowhere else.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("Messages in a shared group chat go through the ModernChat server. They are encrypted on your PC, and only the people in that chat can read them. The server deletes each message as soon as everyone has it. When someone is offline, it keeps the message for them for up to 7 days, and then deletes it.");
+        ImGui.Dummy(new Vector2(0, Theme.Px(3)));
+        Help("A tell to someone who is offline waits on the server if you both have ModernChat and have written to each other before. It is encrypted on your PC, and only the two of you can read it. The server doesn't know who it is from or for. It deletes the tell when they have it, when you take it back, or after 14 days. The first time you two write, ModernChat sends one hidden tell with the key for this. You can turn this off in Sending.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));
         Help("Invites to a group chat are game tells, and people in it who didn't join get your messages as game tells.");
         ImGui.Dummy(new Vector2(0, Theme.Px(3)));

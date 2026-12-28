@@ -110,7 +110,7 @@ public sealed class ChatView
         var at = ImGui.GetWindowPos();
         var size = ImGui.GetWindowSize();
         var side = Splitter.Side(s.TabsWidth, size.X);
-        ImGui.GetWindowDrawList().AddRectFilled(at + Vector2.One, at + new Vector2(side, size.Y - 1), Theme.Col(Theme.Rail, s.Opacity), Theme.Px(5), ImDrawFlags.RoundCornersLeft);
+        Theme.DrawRail(at, side, size.Y);
 
         ImGui.SetCursorPos(Vector2.Zero);
         sidebar.Draw(new Vector2(side, size.Y));

@@ -9,6 +9,12 @@ public static class Theme
 {
     public static uint Rail, Back, Surface, Raised, Line, Text, Muted, Faint, Accent, OnAccent, Danger, Green, Border, Frame;
     public static float Scale = 1;
+    /// <summary>How see-through the window is.</summary>
+    public static float Opacity = 1;
+    /// <summary>The round corners and the frame of a window.</summary>
+    public static float Rounding, Edge;
+    /// <summary>The line around boxes and buttons in the settings.</summary>
+    public static float FrameEdge;
 
     public static float Px(float value) => MathF.Round(value * Scale);
 
@@ -18,12 +24,42 @@ public static class Theme
             ? (0xE9ECEFu, ChatSettings.LightBack, 0xECEFF2u, 0xDDE2E7u, 0xD5DAE0u, 0x1C2127u, 0x59636Eu, 0x8A939Du, 0xC93C44u, 0xC3CAD2u, 0xFFFFFFu)
             : (0x101317u, ChatSettings.DarkBack, 0x20252Cu, 0x2C333Cu, 0x272D35u, 0xE4E8ECu, 0x929CA8u, 0x626C78u, 0xE5646Bu, 0x39424Du, 0x20252Cu);
         Green = Contrast.Ensure(0x4CC97Au, Back);
-        if (s.Background is { } back) Around(back, s.IsLight);
-        // Light colors are deepened on a light background until they can be read as text.
-        Accent = Names.Fit(s, s.Accent);
-        OnAccent = Luminance(Accent) > 0.45f ? 0x0D1114u : 0xFFFFFFu;
         Scale = ImGui.GetFontSize() / 17f;
+        (Opacity, Rounding, Edge, FrameEdge) = (s.Opacity, Px(5), 1, 1);
+        if (s.MatchDalamud) Dalamud(s);
+        else
+        {
+            if (s.Background is { } back) Around(back, s.IsLight);
+            // Light colors are deepened on a light background until they can be read as text.
+            Accent = Names.Fit(s, s.Accent);
+        }
+
+        OnAccent = Luminance(Accent) > 0.45f ? 0x0D1114u : 0xFFFFFFu;
     }
+
+    /// <summary>
+    /// The colors and shapes of Dalamud's windows. Outside of a window's own drawing, ImGui's style is the one picked in Dalamud,
+    /// so a change there shows at once. This has to run before anything of ModernChat's is pushed.
+    /// </summary>
+    private static void Dalamud(ChatSettings s)
+    {
+        var style = ImGui.GetStyle();
+        Tone Of(ImGuiCol id) => style.Colors[(int)id] is var c ? new Tone(FromVec(new Vector3(c.X, c.Y, c.Z)), c.W) : default;
+        var back = Of(ImGuiCol.WindowBg);
+        var shades = new OtherStyle(back, Of(ImGuiCol.Text), Of(ImGuiCol.TextDisabled), Of(ImGuiCol.FrameBg), Of(ImGuiCol.FrameBgHovered), Of(ImGuiCol.Separator), Of(ImGuiCol.Border),
+            [Of(ImGuiCol.CheckMark), Of(ImGuiCol.SliderGrabActive), Of(ImGuiCol.ButtonActive), Of(ImGuiCol.TabActive), Of(ImGuiCol.HeaderActive), Of(ImGuiCol.TitleBgActive)]).Shades();
+        s.SetDalamudBack(shades.Back);
+        (Back, Rail, Surface, Raised, Line, Border, Text, Muted, Accent) = shades;
+        Frame = Surface;
+        Faint = Contrast.Mix(Back, Muted, 0.8f);
+        Danger = Contrast.Ensure(0xE5646Bu, Back);
+        Green = Contrast.Ensure(0x4CC97Au, Back);
+        (Opacity, Rounding, Edge, FrameEdge) = (back.Alpha, style.WindowRounding, style.WindowBorderSize, style.FrameBorderSize);
+    }
+
+    /// <summary>The strip with the tabs, along the left side of the window.</summary>
+    public static void DrawRail(Vector2 at, float width, float height) => ImGui.GetWindowDrawList().AddRectFilled(
+        at + new Vector2(Edge), at + new Vector2(width, height - Edge), Col(Rail, Opacity), Rounding, ImDrawFlags.RoundCornersLeft);
 
     /// <summary>The theme's shades again, made from another background: the same steps lighter or darker than it.</summary>
     private static void Around(uint back, bool light)
@@ -52,9 +88,13 @@ public static class Theme
     public static IDisposable Push(ChatSettings s)
     {
         Use(s);
-        (ImGuiCol, uint, float)[] colors =
+        // ImGui's own controls look like everywhere else in Dalamud then. Only what ModernChat draws itself is taken out.
+        (ImGuiCol, uint, float)[] colors = s.MatchDalamud ?
         [
-            (ImGuiCol.WindowBg, Back, s.Opacity), (ImGuiCol.ChildBg, 0, 0), (ImGuiCol.PopupBg, Surface, 1), (ImGuiCol.Border, Border, 1),
+            (ImGuiCol.ChildBg, 0, 0), (ImGuiCol.ScrollbarBg, 0, 0), (ImGuiCol.ResizeGrip, 0, 0), (ImGuiCol.ResizeGripHovered, 0, 0), (ImGuiCol.ResizeGripActive, 0, 0),
+        ] :
+        [
+            (ImGuiCol.WindowBg, Back, Opacity), (ImGuiCol.ChildBg, 0, 0), (ImGuiCol.PopupBg, Surface, 1), (ImGuiCol.Border, Border, 1),
             (ImGuiCol.Text, Text, 1), (ImGuiCol.TextDisabled, Muted, 1),
             (ImGuiCol.FrameBg, Frame, 1), (ImGuiCol.FrameBgHovered, Raised, 1), (ImGuiCol.FrameBgActive, Raised, 1),
             (ImGuiCol.Button, Raised, 1), (ImGuiCol.ButtonHovered, Accent, 0.35f), (ImGuiCol.ButtonActive, Accent, 0.5f),
@@ -65,13 +105,14 @@ public static class Theme
             (ImGuiCol.TextSelectedBg, Accent, 0.35f), (ImGuiCol.TitleBg, Rail, 1), (ImGuiCol.TitleBgActive, Rail, 1),
         ];
         foreach (var (id, rgb, alpha) in colors) ImGui.PushStyleColor(id, Vec(rgb, alpha));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Px(5));
+        var style = ImGui.GetStyle();
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Rounding);
         ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 0);
-        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, Px(5));
-        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, Px(4));
-        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, Px(6));
+        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, s.MatchDalamud ? style.PopupRounding : Px(5));
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, s.MatchDalamud ? style.FrameRounding : Px(4));
+        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, s.MatchDalamud ? style.ScrollbarRounding : Px(6));
         ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, Px(6));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 1);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, Edge);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(Px(6), Px(2)));
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(Px(6), Px(4)));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Px(7), Px(6)));

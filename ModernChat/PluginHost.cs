@@ -19,7 +19,7 @@ using Action = System.Action;
 namespace ModernChat;
 
 /// <summary>Joins the chat logic and the screens to the game.</summary>
-public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
+public sealed class PluginHost : IChatHost, IGroupEars, ITellEars, IDisposable
 {
     private readonly Configuration config;
     private readonly Fonts fonts = new(Plugin.PluginInterface.UiBuilder, GameFile, (e, text) => Plugin.Log.Warning(e, text));
@@ -43,6 +43,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     private readonly Presence presence;
     private readonly SharedGroups shared;
     private readonly GroupRelay relay;
+    private readonly WaitingTells waiting;
+    /// <summary>When the game last said that someone couldn't be reached because they are offline.</summary>
+    private DateTime offline;
     private DateTime nextAsk, nextColors;
     private readonly History history;
     private readonly ChannelLog channels;
@@ -84,6 +87,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         Book.Started += LoadHistory;
         shared = new SharedGroups(config);
         relay = new GroupRelay(config, shared, LookupServer.Enter, server.PostGroup, this);
+        waiting = new WaitingTells(config, server.Post, this);
         sender = new ChatSender(Plugin.Log, Phrases, p => idReader.InFieldZone ? ids.Here(p) : 0);
         Task.Run(() =>
         {
@@ -141,6 +145,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             return true;
         });
         Plugin.ChatGui.ChatMessageUnhandled += OnMessage;
+        Plugin.ChatGui.LogMessage += OnLogMessage;
         Plugin.Framework.Update += OnUpdate;
         Plugin.PluginInterface.UiBuilder.Draw += Draw;
         Plugin.PluginInterface.UiBuilder.OpenMainUi += OpenMain;
@@ -195,6 +200,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
     public void Dispose()
     {
         Plugin.ChatGui.ChatMessageUnhandled -= OnMessage;
+        Plugin.ChatGui.LogMessage -= OnLogMessage;
         Plugin.Framework.Update -= OnUpdate;
         Plugin.PluginInterface.UiBuilder.Draw -= Draw;
         Plugin.PluginInterface.UiBuilder.OpenMainUi -= OpenMain;
@@ -535,6 +541,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             fieldTells.Clear();
             ids.Clear();
             idReader.Clear();
+            waitingLines.Clear();
             Book.Clear();
             restored.Clear();
             foreach (var ask in asks) ask.IsOpen = false;
@@ -581,6 +588,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         {
             presence.Update(Me, DateTime.UtcNow);
             relay.Update(Me, DateTime.UtcNow);
+            waiting.Update(Me, DateTime.UtcNow);
             if (Me is { } asking) AskNew(asking, DateTime.UtcNow);
         }
 
@@ -658,11 +666,22 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
                 return;
             }
 
+            if (line is { Channel: Channel.Tell, With: { } talker } && Agreed(me, talker, line, copy)) return;
+
             // Its message is there already, once for everyone.
             if (from != null && config.Tabs.Any(t => t.Id == from && t.IsShared)) return;
 
             var shown = Book.Add(line);
-            if (line.Channel == Channel.Error && tells.Error(line.Text, DateTime.UtcNow) is { } failed) Failed(failed);
+            var waits = false;
+            if (line.Channel == Channel.Error && DateTime.UtcNow - offline < TimeSpan.FromSeconds(2))
+            {
+                offline = default;
+                waits = waiting.Bounced(me, line.Text, DateTime.UtcNow);
+            }
+
+            // One that waits didn't fail, and is only taken off the list there.
+            if (waits) fieldTells.Error(line.Text, DateTime.UtcNow);
+            else if (line.Channel == Channel.Error && tells.Error(line.Text, DateTime.UtcNow) is { } failed) Failed(failed);
             else if (line.Channel == Channel.Error && fieldTells.Error(line.Text, DateTime.UtcNow) is { } unheard) FailedHere(unheard);
             if (line.With != null && config.SaveHistory) OnDisk(() => history.Append(me, line));
             if (line.With == null && config.SaveChannels)
@@ -684,6 +703,87 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
             Plugin.Log.Error(e, "Could not read a chat message");
         }
     }
+
+    /// <summary>"Message to ... could not be sent." The game's number for it is the same in every language.</summary>
+    private const uint NotThere = 50;
+
+    private void OnLogMessage(Dalamud.Game.Chat.ILogMessage message)
+    {
+        if (message.LogMessageId == NotThere) offline = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Keeps the secret up to date that <see cref="WaitingTells"/> needs with someone. True when the line was only about that, and
+    /// is not to be shown.
+    /// </summary>
+    private bool Agreed(PlayerId me, PlayerId with, ChatLine line, bool copy)
+    {
+        var now = DateTime.UtcNow;
+        if (TellLink.Read(line.Text) is { } secret)
+        {
+            waiting.Learn(me, with, secret, line.Own);
+            return true;
+        }
+
+        // A copy for a group chat says nothing about a message to them alone.
+        if (copy) return false;
+        if (line.Own) waiting.Shown(me, with, now);
+        else
+        {
+            waiting.Nudge(me, with, now);
+            // Only someone whose own message shows that they have ModernChat: anyone else would see the line.
+            if (line.Marked == true && waiting.Offer(me, with, now) is { } offer) sender.Send([offer]);
+        }
+
+        return false;
+    }
+
+    /// <summary>A direct message that went through the server, as if the game had shown it.</summary>
+    private static ChatLine Tell(PlayerId from, PlayerId with, string text, DateTimeOffset at, bool own, WaitingTell? tell = null)
+    {
+        var runs = Links.Find(text).ToList();
+        Mark.Take(runs);
+        return new() { Time = at.ToLocalTime(), Channel = Channel.Tell, Player = from, With = with, Own = own, Runs = runs, Marked = true, Waiting = tell };
+    }
+
+    private readonly Dictionary<WaitingTell, ChatLine> waitingLines = [];
+
+    void ITellEars.Heard(PlayerId from, string text, DateTimeOffset at)
+    {
+        if (Me is not { } me) return;
+        var line = Tell(from, from, text, at, false);
+        var shown = Book.Add(line);
+        if (config.SaveHistory) OnDisk(() => history.Append(me, line));
+        if (!shown) return;
+        Hide.Hear(DateTime.UtcNow);
+        if (Alerts.For(line, config, new AlertContext(IsReading(Book.With(from)) && !GameInBackground(), Plugin.Condition[ConditionFlag.InCombat])) is { } alert) Notify(alert);
+        if (config.OpenOnDirectMessage && !main.IsOpen) BringPerson(from);
+    }
+
+    void ITellEars.Waits(WaitingTell tell, PlayerId to)
+    {
+        if (Me is not { } me) return;
+        var line = waitingLines[tell] = Tell(me, to, tell.Text, tell.At, true, tell);
+        Book.Add(line);
+        // One from before was shown when it was written.
+        if (DateTimeOffset.UtcNow - tell.At < TimeSpan.FromSeconds(5)) Follow(to);
+    }
+
+    /// <summary>Saved only now, because it could still be taken back.</summary>
+    void ITellEars.Arrived(WaitingTell tell, PlayerId to)
+    {
+        if (waitingLines.Remove(tell, out var line) && Me is { } me && config.SaveHistory) OnDisk(() => history.Append(me, line));
+    }
+
+    void ITellEars.Gone(WaitingTell tell, PlayerId to, string? reason)
+    {
+        if (waitingLines.Remove(tell, out var line)) Book.Remove(line);
+        if (reason != null) Book.Note(to, $"{Names.Display(config, to)} won't get your message \"{line?.Text ?? tell.Text}\". {reason}");
+    }
+
+    bool ITellEars.Blocked(PlayerId player) => Blacklist.Has(player);
+
+    public void TakeBack(WaitingTell tell) => waiting.TakeBack(tell);
 
     private void InGroup(TabSettings group, ChatLine line, PlayerId me)
     {
@@ -936,8 +1036,21 @@ public sealed class PluginHost : IChatHost, IGroupEars, IDisposable
         ReadParty();
         var message = ++groupMessages;
         foreach (var line in config.Lines(prefix, text))
-            if (idReader.InFieldZone && Outgoing.Recipient(line[..^Outgoing.Body(line).Length]) is { } player) sender.Send(line, () => fieldTells.Sent(player.Key, message, player, DateTime.UtcNow));
-            else sender.Send([line]);
+        {
+            var body = Outgoing.Body(line);
+            if (Outgoing.Recipient(line[..^body.Length]) is not { } player)
+            {
+                sender.Send([line]);
+                continue;
+            }
+
+            var field = idReader.InFieldZone;
+            sender.Send(line, () =>
+            {
+                if (field) fieldTells.Sent(player.Key, message, player, DateTime.UtcNow);
+                if (Me is { } me) waiting.Sent(me, player, ItemLink.Named(body, LinkedItem), DateTime.UtcNow);
+            });
+        }
     }
 
     /// <summary>Says in someone's direct messages that one didn't reach them in a field zone.</summary>

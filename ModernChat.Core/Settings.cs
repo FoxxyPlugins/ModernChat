@@ -167,6 +167,12 @@ public class ChatSettings
     public string PresenceKey { get; set; } = "";
     /// <summary>Shared group chats that were left without the server knowing yet.</summary>
     public List<LeftGroup> LeftGroups { get; set; } = [];
+    /// <summary>Direct messages to people who are offline wait for them on the server. See <see cref="WaitingTell"/>.</summary>
+    public bool KeepTells { get; set; } = true;
+    public List<TellKey> TellKeys { get; set; } = [];
+    public List<WaitingTell> WaitingTells { get; set; } = [];
+    /// <summary>Messages that waited for this person and are shown already, by their ids, so that none comes twice.</summary>
+    public Dictionary<string, DateTime> HeardTells { get; set; } = [];
     /// <summary>Send formatting to Free Company, linkshells and other shared channels too, where not everyone may have ModernChat.</summary>
     public bool FormatInGroups { get; set; }
 
@@ -203,9 +209,16 @@ public class ChatSettings
     /// <summary>A background color of one's own, instead of the theme's. The other colors follow it.</summary>
     public uint? Background { get; set; }
     public const uint DarkBack = 0x161A1F, LightBack = 0xF8F9FA;
+    /// <summary>Look like Dalamud's own windows. The colors above are kept for when this is turned off.</summary>
+    public bool MatchDalamud { get; set; }
+    private uint dalamudBack = DarkBack;
+    /// <summary>Tells the background of Dalamud's windows, which is only known while drawing.</summary>
+    public void SetDalamudBack(uint back) => dalamudBack = back;
+    /// <summary>A background that is not one of the two themes', so other colors have to be fitted to it.</summary>
+    public uint? OtherBack => MatchDalamud ? dalamudBack : Background;
     /// <summary>The background in use.</summary>
-    public uint Back => Background ?? (LightTheme ? LightBack : DarkBack);
-    public bool IsLight => Background is { } back ? Contrast.IsLight(back) : LightTheme;
+    public uint Back => OtherBack ?? (LightTheme ? LightBack : DarkBack);
+    public bool IsLight => OtherBack is { } back ? Contrast.IsLight(back) : LightTheme;
     public uint Accent { get; set; } = DefaultAccent;
     public float Opacity { get; set; } = 0.96f;
     public TextFont Font { get; set; }

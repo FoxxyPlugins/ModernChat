@@ -285,6 +285,18 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         lastTalk.Remove(player);
     }
 
+    /// <summary>Takes one line off the screen.</summary>
+    public void Remove(ChatLine line)
+    {
+        recent.Remove(line);
+        foreach (var conversation in tabs.Values.Concat(direct.Values).Concat(stories.Values.Select(s => s.Conversation)))
+        {
+            conversation.Lines.Remove(line);
+            conversation.Copies.Remove(line);
+            if (conversation.FirstUnread == line) conversation.FirstUnread = null;
+        }
+    }
+
     /// <summary>What fits of everything on screen, also when it isn't saved.</summary>
     public List<ChatLine> Search(ChatSearch search) =>
         recent.Where(l => l.Channel != Channel.Tell || l.Group != null).Concat(direct.Values.SelectMany(c => c.Lines)).Where(search.Fits).ToList();

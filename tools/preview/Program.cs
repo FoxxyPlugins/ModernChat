@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Style;
 using ModernChat.Core;
 using ModernChat.Preview;
 using ModernChat.Ui;
@@ -817,6 +818,56 @@ if (Environment.GetEnvironmentVariable("PICTURES") is { } pictures)
     settingsOpen = false;
 }
 
+// The look of Dalamud's own windows, in the styles that come with it and in two that people could have made.
+host.Settings.MatchDalamud = true;
+var light = StyleModelV1.DalamudStandard;
+foreach (var (name, value) in ((string, Vector4)[])[("WindowBg", new(0.95f, 0.93f, 0.9f, 1)), ("PopupBg", new(1, 1, 1, 1)), ("Text", new(0.12f, 0.1f, 0.1f, 1)), ("FrameBg", new(1, 1, 1, 1)), ("FrameBgHovered", new(0.85f, 0.88f, 0.95f, 1)), ("CheckMark", new(0.2f, 0.4f, 0.9f, 1))]) light.Colors[name] = value;
+var round = StyleModelV1.DalamudStandard;
+(round.WindowRounding, round.FrameRounding, round.WindowBorderSize) = (12, 9, 2);
+foreach (var (name, value) in ((string, Vector4)[])[("WindowBg", new(0.1f, 0.07f, 0.16f, 0.85f)), ("Border", new(0.6f, 0.4f, 0.9f, 1)), ("FrameBg", new(0.2f, 0.14f, 0.3f, 1)), ("CheckMark", new(0.75f, 0.55f, 1, 1)), ("Button", new(0.4f, 0.25f, 0.65f, 1))]) round.Colors[name] = value;
+foreach (var (name, style) in ((string, StyleModelV1)[])[("standard", StyleModelV1.DalamudStandard), ("classic", StyleModelV1.DalamudClassic), ("light", light), ("round", round)])
+{
+    style.Apply();
+    view.Show(host.Settings.Tabs[0]);
+    Shot("style-" + name);
+    view.Show(host.Settings.Tabs[0]);
+    Shot($"style-{name}-menu", new Vector2(870, 272), click: true, button: 1);
+    Shot("style-close", new Vector2(700, 900), click: true);
+    settingsOpen = true;
+    foreach (var section in (string[])["Look", "Tabs"])
+    {
+        settings.Section = section;
+        Shot($"style-{name}-{section.ToLowerInvariant()}");
+    }
+
+    settingsOpen = false;
+}
+
+settingsOpen = true;
+settings.Section = "Look";
+StyleModelV1.DalamudStandard.Apply();
+host.Settings.MatchDalamud = false;
+Shot("style-off");
+
+// Tells to someone who is offline: on the server, not there yet, too long for the line, too late, and one that arrived.
+foreach (var (text, state) in ((string, WaitingTell)[])[
+    ("Did you ever find that chocobo?", new() { Delivered = true }),
+    ("Are we still on for tonight?", new() { Kept = true }),
+    ("Never mind, I have to work late today, but I could do Saturday or Sunday evening instead if that suits you", new() { Kept = true }),
+    ("Happy new year!", new() { Expired = true }),
+    ("Oops, wrong person", new() { Kept = true, TakeBack = true }),
+    ("Call me when you are back", new())])
+{
+    state.Text = text;
+    host.Book.Add(new ChatLine { Channel = Channel.Tell, Player = Story.Me, With = Story.Nell, Own = true, Runs = [new(text)], Marked = true, Waiting = state });
+}
+
+host.Settings.SetListed(Story.Nell, true);
+view.Show(Story.Nell);
+Shot("waiting", new Vector2(600, 100));
+Shot("waiting-menu", new Vector2(500, 505), click: true, button: 1);
+settingsOpen = false;
+
 public sealed class FakeHost(Screen screen) : IChatHost
 {
     public ChatSettings Settings { get; } = new();
@@ -836,6 +887,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
 
     public IDisposable IconFont() => screen.Fonts.PushIcons();
 
+    public void TakeBack(WaitingTell tell) => Console.WriteLine("  taken back: " + tell.Text);
     public void Send(string prefix, string text) => Console.WriteLine("  sent: " + string.Join(" | ", Settings.Lines(prefix, text)));
     public void SendAll(TabSettings group, string text)
     {

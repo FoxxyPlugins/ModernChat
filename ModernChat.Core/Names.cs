@@ -9,7 +9,7 @@ public static class Names
 
     /// <summary>A color made for the dark theme, changed as far as the chosen background needs.</summary>
     public static uint Fit(ChatSettings settings, uint color) =>
-        settings.Background is { } back ? Contrast.Ensure(color, back) : settings.LightTheme ? Deepen(color) : color;
+        settings.OtherBack is { } back ? Contrast.Ensure(color, back) : settings.LightTheme ? Deepen(color) : color;
 
     /// <summary>What a channel's lines are written in. A color someone picked stays as it is, unless it can't be read on the background.</summary>
     public static uint Tint(ChatSettings settings, Channel channel) =>
@@ -27,7 +27,7 @@ public static class Names
 
     private static uint Automatic(ChatSettings settings, PlayerId player, Channel channel) =>
         settings.NameColors != NameColorMode.Random ? Tint(settings, channel)
-        : settings.Background is { } back ? Contrast.Ensure(Random(player, settings.ColorSeed, settings.IsLight), back)
+        : settings.OtherBack is { } back ? Contrast.Ensure(Random(player, settings.ColorSeed, settings.IsLight), back)
         : Random(player, settings.ColorSeed, settings.LightTheme);
 
     /// <summary>The color, dark enough to read on white.</summary>

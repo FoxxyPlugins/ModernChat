@@ -51,6 +51,8 @@ public interface IChatHost
 
     /// <summary>Sends text with a channel command in front. Long text goes out in several lines.</summary>
     void Send(string prefix, string text);
+    /// <summary>Takes back an own direct message that waits for someone who is offline.</summary>
+    void TakeBack(WaitingTell tell);
     /// <summary>Sends everyone in a group chat their own copy.</summary>
     void SendAll(TabSettings group, string text);
     /// <summary>Someone's conversation is on screen: find out whether they have ModernChat.</summary>

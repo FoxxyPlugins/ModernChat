@@ -775,6 +775,35 @@ public class CoreTests
     }
 
     [Fact]
+    public void Outside_a_field_zone_only_what_the_game_says_counts_as_failed()
+    {
+        var watch = new TellWatch();
+        var now = new DateTime(2026, 1, 1);
+        watch.Sent("g", 1, Nell, now, field: false);
+        Assert.Equal(new("g", Nell, "Message to Nell O'Dea could not be sent.", false), watch.Error("Message to Nell O'Dea could not be sent.", now.AddSeconds(1)));
+        // Shown as sent first, and then not.
+        watch.Sent("g", 2, Nell, now.AddSeconds(5), field: false);
+        watch.Shown(Nell);
+        Assert.NotNull(watch.Error("Message to Nell O'Dea could not be sent.", now.AddSeconds(6)));
+        watch.Sent("g", 3, Nell, now.AddSeconds(20), field: false);
+        Assert.Empty(watch.Check(now.AddSeconds(31)));
+        Assert.Null(watch.Error("Message to Nell O'Dea could not be sent.", now.AddSeconds(32)));
+    }
+
+    [Fact]
+    public void A_note_about_a_failed_message_is_in_the_direct_messages_and_their_rp_window()
+    {
+        var book = new ChatBook(Settings());
+        book.Add(new() { Channel = Channel.Tell, Player = Me, With = Nell, Own = true, Runs = [new("hi")] });
+        var story = book.Rp(Nell);
+        book.Note(Nell, "Message to Nell O'Dea could not be sent.");
+        Assert.Equal(Channel.Error, book.With(Nell).Lines[^1].Channel);
+        Assert.Equal("Message to Nell O'Dea could not be sent.", book.With(Nell).Lines[^1].Text);
+        Assert.Same(book.With(Nell).Lines[^1], story.Lines[^1]);
+        Assert.Empty(book.With(Aria).Lines);
+    }
+
+    [Fact]
     public void Own_party_chatter_stays_out_of_an_old_group_chat()
     {
         var s = Settings();

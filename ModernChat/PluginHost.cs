@@ -25,8 +25,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
     private readonly Fonts fonts = new(Plugin.PluginInterface.UiBuilder, GameFile, (e, text) => Plugin.Log.Warning(e, text));
     private readonly Fonts rpFonts = new(Plugin.PluginInterface.UiBuilder, GameFile, (e, text) => Plugin.Log.Warning(e, text));
     private Fonts drawing;
-    /// <summary>For direct messages in field zones, where they reach fewer people.</summary>
-    private readonly TellWatch fieldTells = new();
+    /// <summary>For direct messages that fail, and those in field zones, where they reach fewer people.</summary>
+    private readonly TellWatch tells = new();
     private int messages;
     private readonly ChatSender sender;
     private readonly CharacterIds ids = new();
@@ -626,7 +626,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
             config.SignIn(now);
             sender.Clear();
             adding.Clear();
-            fieldTells.Clear();
+            tells.Clear();
             ids.Clear();
             idReader.Clear();
             waitingLines.Clear();
@@ -660,7 +660,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
             idReader.Update(self);
             // Nothing is sent from a loading screen; it goes out right after.
             if (!Loading) sender.Update();
-            foreach (var lost in fieldTells.Check(DateTime.UtcNow)) FailedHere(lost);
+            foreach (var lost in tells.Check(DateTime.UtcNow)) FailedHere(lost);
             friends.Update();
             if (DateTime.UtcNow > nextParty) ReadParty();
             if (DateTime.UtcNow > nextColors)
@@ -753,7 +753,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
             if (line is { Channel: Channel.Tell, Own: true } && DateTime.UtcNow - sender.Marked < TimeSpan.FromSeconds(3)) CheckMark(line.Marked == true);
 
             if (line.Runs.Count == 0) return;
-            if (line is { Channel: Channel.Tell, Own: true, With: { } reached }) fieldTells.Shown(reached);
+            if (line is { Channel: Channel.Tell, Own: true, With: { } reached }) tells.Shown(reached);
             // From a version before 0.70.0. Now invites come through the server.
             if (line.Channel == Channel.Tell && GroupLink.Read(line.Text) is { } word)
             {
@@ -772,8 +772,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
             }
 
             // One that waits didn't fail, and is only taken off the list there.
-            if (waits) fieldTells.Error(line.Text, DateTime.UtcNow);
-            else if (line.Channel == Channel.Error && fieldTells.Error(line.Text, DateTime.UtcNow) is { } unheard) FailedHere(unheard);
+            if (waits) tells.Error(line.Text, DateTime.UtcNow);
+            else if (line.Channel == Channel.Error && tells.Error(line.Text, DateTime.UtcNow) is { } unheard) FailedHere(unheard);
             if (line.With != null && config.SaveHistory) OnDisk(() => history.Append(me, line));
             if (line.With == null && config.SaveChannels)
             {
@@ -1180,16 +1180,22 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
             var field = idReader.InFieldZone;
             sender.Send(line, () =>
             {
-                if (field) fieldTells.Sent(player.Key, message, player, DateTime.UtcNow);
+                tells.Sent(player.Key, message, player, DateTime.UtcNow, field);
                 lastTell = DateTime.UtcNow;
                 if (Me is { } me) waiting.Sent(me, player, ItemLink.Named(body, LinkedItem), DateTime.UtcNow);
             });
         }
     }
 
-    /// <summary>Says in someone's direct messages that one didn't reach them in a field zone.</summary>
+    /// <summary>Says in someone's direct messages that one didn't reach them. The game only says so among the errors.</summary>
     private void FailedHere(FailedTell failed)
     {
+        if (!failed.Field)
+        {
+            Book.Note(failed.To, failed.Reason);
+            return;
+        }
+
         var name = Names.Display(config, failed.To);
         Book.Note(failed.To, failed.Reason.Length > 0 ? $"{name} didn't get your message. The game says: {failed.Reason}"
             : $"{name} may not have your message: the game didn't show it as sent." + (ids.Here(failed.To) == 0 ? " In this zone it only reaches people who are here too." : ""));

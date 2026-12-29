@@ -101,8 +101,13 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         known.Add(line);
     }
 
-    /// <summary>The same in someone's direct messages.</summary>
-    public void Note(PlayerId player, string text) => With(player).Add(new ChatLine { Channel = Channel.Error, Runs = [new(text)] }, limit);
+    /// <summary>The same in someone's direct messages, and in their RP window while direct messages show there.</summary>
+    public void Note(PlayerId player, string text)
+    {
+        var line = new ChatLine { Channel = Channel.Error, Runs = [new(text)] };
+        With(player).Add(line, limit);
+        if (stories.TryGetValue(player, out var story) && !story.Hidden.HasFlag(RpLines.Tell)) story.Conversation.Add(line, limit);
+    }
 
     /// <summary>After a tab's channels changed or it was deleted: it is sorted again when next shown.</summary>
     public void ResetTab(TabSettings tab) => tabs.Remove(tab.Id);

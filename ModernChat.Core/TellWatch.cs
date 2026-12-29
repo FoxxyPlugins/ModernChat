@@ -2,7 +2,8 @@ namespace ModernChat.Core;
 
 /// <param name="Group">Where the message was written.</param>
 /// <param name="Reason">What the game said about it, if anything.</param>
-public sealed record FailedTell(string Group, PlayerId To, string Reason);
+/// <param name="Field">It was sent in a field zone.</param>
+public sealed record FailedTell(string Group, PlayerId To, string Reason, bool Field = true);
 
 /// <summary>
 /// Follows direct messages on their way out. The game shows an own direct message once it went out, or says
@@ -15,7 +16,7 @@ public sealed class TellWatch
     /// <summary>How long after a message something the game says can still be about it.</summary>
     private static readonly TimeSpan Late = TimeSpan.FromSeconds(3);
 
-    private sealed record Copy(string Group, int Message, PlayerId To, DateTime At)
+    private sealed record Copy(string Group, int Message, PlayerId To, DateTime At, bool Field)
     {
         public bool Shown { get; set; }
     }
@@ -24,7 +25,8 @@ public sealed class TellWatch
     private readonly HashSet<(int, PlayerId)> told = [];
 
     /// <param name="message">A number for the whole message, so that each person is only named once for it.</param>
-    public void Sent(string group, int message, PlayerId to, DateTime now) => copies.Add(new(group, message, to, now));
+    /// <param name="field">Sent in a field zone, where one the game never shows is lost. Elsewhere only an error of the game counts.</param>
+    public void Sent(string group, int message, PlayerId to, DateTime now, bool field = true) => copies.Add(new(group, message, to, now, field));
 
     /// <summary>The game showed an own direct message. Gives back where it was written, if that is known.</summary>
     public string? Shown(PlayerId to)
@@ -51,10 +53,10 @@ public sealed class TellWatch
         copies.RemoveAll(c => c.Shown && now - c.At > Late);
         var lost = copies.Where(c => !c.Shown && now - c.At > Patience).ToList();
         foreach (var copy in lost) copies.Remove(copy);
-        return lost.Select(c => Tell(c, "")).OfType<FailedTell>().ToList();
+        return lost.Where(c => c.Field).Select(c => Tell(c, "")).OfType<FailedTell>().ToList();
     }
 
     public void Clear() => copies.Clear();
 
-    private FailedTell? Tell(Copy copy, string reason) => told.Add((copy.Message, copy.To)) ? new(copy.Group, copy.To, reason) : null;
+    private FailedTell? Tell(Copy copy, string reason) => told.Add((copy.Message, copy.To)) ? new(copy.Group, copy.To, reason, copy.Field) : null;
 }

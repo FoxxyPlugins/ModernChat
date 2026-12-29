@@ -191,6 +191,7 @@ public sealed unsafe class GameChat : IDisposable
             return;
         }
 
+        if (text.StartsWith("/t", StringComparison.OrdinalIgnoreCase)) Plugin.Log.Debug("The game starts a direct message in its own box, it moves here");
         type(text);
     }
 

@@ -24,6 +24,12 @@ public class ItemTests
     [InlineData("look at <item>", "<item>", "look at <item>")]
     [InlineData("hello", "/", "hello")]
     [InlineData("hello", "", "hello")]
+    [InlineData("", "/tell Aria Vale@Gilgamesh ", "/tell Aria Vale@Gilgamesh ")]
+    [InlineData("hello", "/tell Aria Vale@Gilgamesh ", "/tell Aria Vale@Gilgamesh ")]
+    [InlineData("/tell Bram Oak@Siren hi", "/tell Aria Vale@Gilgamesh ", "/tell Aria Vale@Gilgamesh ")]
+    [InlineData("hello", "/t Aria Vale@Gilgamesh", "/t Aria Vale@Gilgamesh ")]
+    [InlineData("hello", "/tell ", "hello")]
+    [InlineData("hello", "/trade <t>", "hello")]
     public void A_link_joins_what_was_typed(string typed, string added, string expected) => Assert.Equal(expected, ItemLink.Join(typed, added));
 
     [Theory]

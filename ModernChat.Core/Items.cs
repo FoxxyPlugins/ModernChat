@@ -43,11 +43,15 @@ public static class ItemLink
     /// </summary>
     public static string? Added(uint kind, string? text) => kind is 5 or 12 && text?.Trim() is var code && IsCode(code) ? code : null;
 
-    /// <summary>What the box holds after the game wants to put something in it. Its short codes join what was typed; a command only goes in an empty box.</summary>
+    /// <summary>"/tell First Last@World", as "Send Tell" in the game's menus writes it.</summary>
+    private static bool IsTell(string text) => text.Split(' ', 2) is [var command, { Length: > 0 }] && command.ToLowerInvariant() is "/t" or "/tell";
+
+    /// <summary>What the box holds after the game wants to put something in it. Its short codes join what was typed. A direct message to somebody takes the place of it: "/tell" only works at the start. Any other command only goes in an empty box.</summary>
     public static string Join(string typed, string added)
     {
         if (typed.Length == 0) return added;
         added = added.Trim();
+        if (IsTell(added)) return added + " ";
         if (!IsCode(added) || typed.Contains(added, StringComparison.Ordinal)) return typed;
         return typed + (char.IsWhiteSpace(typed[^1]) ? "" : " ") + added;
     }

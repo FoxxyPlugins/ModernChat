@@ -429,6 +429,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
 
     bool IMailEars.Blocks(PlayerId player) => config.Person(player)?.Alert == AlertRule.Never || Blacklist.Has(player);
 
+    void IMailEars.Step(string what) => Plugin.Log.Information($"Group chat invites: {what}");
+
     void IMailEars.Invited(GroupInvite invite)
     {
         // Asked again: the last one counts.

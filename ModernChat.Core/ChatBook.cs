@@ -67,8 +67,9 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         if (tab.Group)
         {
             var people = conversation.Members;
+            // What was said in the group chat itself always shows. The channels are for what else its members say.
             var shared = tab.OldCodes.Append(tab.Code).SelectMany(c => groups.GetValueOrDefault(c) ?? []).ToList();
-            lines = RpStory.Tell(people, recent, shared, tab.Channels.Contains, DateTimeOffset.Now).Concat(notes.GetValueOrDefault(tab.Id) ?? []).OrderBy(l => l.Time);
+            lines = RpStory.Tell(people, recent, shared, c => c == Channel.Tell || tab.Channels.Contains(c), DateTimeOffset.Now).Concat(notes.GetValueOrDefault(tab.Id) ?? []).OrderBy(l => l.Time);
         }
 
         foreach (var line in lines) conversation.Add(line, limit);

@@ -72,8 +72,8 @@ public sealed class ChatPane
         var canPopOut = !popout && group == null;
         var buttons = Theme.Px(20) * (2 + (canPopOut ? 1 : 0) + (conversation.With != null ? 2 : group != null ? 1 : 0) + (conversation.Rp ? 1 : 0));
         // The options stand next to the buttons, or below the name where there is no room for them.
-        var ownRow = conversation.Rp && width - buttons - RpWidth() < Theme.Px(130) + (Large ? Theme.TextWidth(Lead, Theme.Px(15)) : 0);
-        if (conversation.Rp && !ownRow) buttons += RpWidth();
+        var ownRow = conversation.Rp && width - buttons - RpWidth(group) < Theme.Px(130) + (Large ? Theme.TextWidth(Lead, Theme.Px(15)) : 0);
+        if (conversation.Rp && !ownRow) buttons += RpWidth(group);
         var room = width - Theme.Px(12) - buttons;
 
         string title, below;
@@ -374,15 +374,18 @@ public sealed class ChatPane
 
     private static readonly (Channel Channel, string Name)[] Options = [(Channel.Say, "Say"), (Channel.Emote, "Emote"), (Channel.Tell, "Tell"), (Channel.Party, "Party")];
 
+    /// <summary>What is said in a group chat itself always shows, and direct messages never do.</summary>
+    private static IEnumerable<(Channel Channel, string Name)> Shown(TabSettings? group) => group == null ? Options : Options.Where(o => o.Channel != Channel.Tell);
+
     private const string Italics = "*/em*";
 
-    private float RpWidth() => (Large ? Theme.TextWidth(SizeLabel, Theme.Px(13)) + Theme.Px(13) : 0) + Options.Sum(o => Theme.TextWidth(o.Name, Theme.Px(13)) + Theme.Px(13)) + Theme.TextWidth(Italics, Theme.Px(13)) + Theme.Px(13) + Theme.Px(4);
+    private float RpWidth(TabSettings? group) => (Large ? Theme.TextWidth(SizeLabel, Theme.Px(13)) + Theme.Px(13) : 0) + Shown(group).Sum(o => Theme.TextWidth(o.Name, Theme.Px(13)) + Theme.Px(13)) + Theme.TextWidth(Italics, Theme.Px(13)) + Theme.Px(13) + Theme.Px(4);
 
     /// <summary>What is shown of the people here: each can be turned off.</summary>
     private void RpOptions(Conversation conversation, TabSettings? group)
     {
         var hidden = conversation.With is { } with ? host.Settings.Person(with)?.RpHidden ?? RpLines.None : RpLines.None;
-        foreach (var (channel, name) in Options)
+        foreach (var (channel, name) in Shown(group))
         {
             var on = group != null ? group.Channels.Contains(channel) : !hidden.HasFlag(RpStory.Kind(channel));
             if (Theme.Chip(host, name, on, host.Settings.ColorOf(channel), on ? "Shown" : "Hidden"))

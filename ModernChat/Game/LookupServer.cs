@@ -30,10 +30,12 @@ public sealed class LookupServer : IDisposable
         {
             using var response = await client.PostAsync(Address, new ByteArrayContent(Encoding.UTF8.GetBytes(request))).ConfigureAwait(false);
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return refused;
+            if (!response.IsSuccessStatusCode) Plugin.Log.Information($"The server answered {(int)response.StatusCode}");
             return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync().ConfigureAwait(false) : null;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ObjectDisposedException)
         {
+            Plugin.Log.Information($"The server can't be reached: {e.GetType().Name}");
             return null;
         }
     }

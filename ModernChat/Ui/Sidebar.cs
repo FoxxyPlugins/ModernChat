@@ -102,7 +102,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         if (!ImGui.BeginPopupContextItem("##menu" + tab.Id)) return;
         // One always stays, so that there is something to show.
         ImGui.BeginDisabled(host.Settings.Tabs.Count(t => !t.Closed) == 1);
-        if (ImGui.Selectable("Close"))
+        if (!tab.Over && ImGui.Selectable("Close"))
         {
             tab.Closed = true;
             host.Save();
@@ -110,11 +110,24 @@ public sealed class Sidebar(IChatHost host, ChatView view)
 
         ImGui.EndDisabled();
         ImGui.Separator();
+        if (tab.Over)
+        {
+            if (ImGui.Selectable("Delete")) host.DeleteGroup(tab);
+            ImGui.EndPopup();
+            return;
+        }
+
         if (tab.Group && ImGui.Selectable("RP mode", tab.RpMode)) host.SetRpMode(tab, !tab.RpMode);
         if (tab.Group) ChatPane.Rename(host, tab);
         if (ImGui.Selectable("Edit tab")) host.ShowSettings(tab);
         if (ImGui.Selectable("Mark as read")) ChatBook.Read(conversation);
         if (ImGui.Selectable("Open in its own window")) host.PopOut(conversation);
+        if (tab.IsShared && tab.As == host.Me?.Key)
+        {
+            ImGui.Separator();
+            ChatPane.EndChat(host, tab);
+        }
+
         ImGui.EndPopup();
     }
 

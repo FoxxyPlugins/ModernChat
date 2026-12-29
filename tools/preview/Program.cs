@@ -695,6 +695,12 @@ rpGroup.Joined.Add(Story.Bram.Key);
 rpGroup.ToAsk[Story.Nell.Key] = "x";
 host.Book.ResetTab(rpGroup);
 Shot("share-online");
+foreach (var who in (PlayerId[])[Story.Aria, Story.Bram])
+{
+    rpGroup.Doors.TryAdd(who.Key, "x");
+    host.Settings.TellKeys.Add(new() { As = Story.Me.Key, With = who.Key, Secret = "x", Sure = true });
+}
+
 Shot("share-online-menu", new Vector2(850, 58), click: true);
 Shot("share-online-menu", new Vector2(700, 600));
 Shot("group-close", new Vector2(100, 300), click: true);
@@ -708,6 +714,21 @@ Shot("group-close", new Vector2(100, 300), click: true);
 rp = null;
 view.Show(host.Settings.Tabs[0]);
 Shot("share-general");
+rpGroup.Owner = Story.Me.Key;
+rpGroup.Joined.Add(Story.Bram.Key);
+view.Show(rpGroup);
+Shot("end-menu", new Vector2(90, 212), click: true, button: 1);
+Shot("end-menu", new Vector2(180, 455));
+Shot("end-menu", new Vector2(560, 455));
+Shot("end-leave", new Vector2(560, 455));
+Shot("end-delete", new Vector2(560, 490));
+Shot("end-delete", new Vector2(560, 490));
+rpGroup.Over = true;
+Shot("end-over", new Vector2(700, 1000), click: true);
+Shot("end-over", new Vector2(700, 300));
+Shot("end-over-menu", new Vector2(90, 212), click: true, button: 1);
+rpGroup.Over = false;
+Shot("group-close", new Vector2(700, 1000), click: true);
 rp = new RpView(host, _ => { });
 rp.Open(null, rpGroup, true);
 var again = System.Text.Json.JsonSerializer.Deserialize<TabSettings>(plainGroup)!;
@@ -1035,6 +1056,8 @@ public sealed class FakeHost(Screen screen) : IChatHost
         Book.ResetTab(group);
     }
 
+    public void LeaveGroup(TabSettings group, PlayerId next) => Console.WriteLine($"  left {group.Name} to {next.Name}");
+    public void DeleteGroup(TabSettings group) => Console.WriteLine("  deleted: " + group.Name);
     public void LeaveGroup(TabSettings group) => Console.WriteLine("  left: " + group.Name);
     public bool GroupOnline(TabSettings group) => true;
     public bool GroupOnline(TabSettings group, PlayerId player) => group.Joined.Contains(player.Key) && player != Story.Bram;

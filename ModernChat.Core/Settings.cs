@@ -89,6 +89,10 @@ public sealed class TabSettings
     public bool Unsent { get; set; }
     /// <summary>Its owner left.</summary>
     public bool Ended { get; set; }
+    /// <summary>Its owner deleted it. What was said can still be read, and nothing else is left to do but to delete it here too.</summary>
+    public bool Over { get; set; }
+    /// <summary>Who had it before its owner.</summary>
+    public List<string> Past { get; set; } = [];
     /// <summary>Own messages that are not on their way yet.</summary>
     public List<GroupMessage> Outbox { get; set; } = [];
 
@@ -97,7 +101,8 @@ public sealed class TabSettings
     {
         if (IsShared) OldCodes.Add(Code);
         (Code, As, Owner, SharedName, Secret, Door, WriteKey, Rev) = ("", "", "", "", "", "", "", 0);
-        Unsent = Ended = false;
+        Unsent = Ended = Over = false;
+        Past = [];
         Joined = [];
         Invited = [];
         ToAsk = [];
@@ -476,7 +481,7 @@ public class ChatSettings
     public bool CanReact(ChatLine line)
     {
         if (!ShowReactions || line.Player == null || !line.Channel.IsConversation() || Reactions.Quote(line.Text).Length == 0) return false;
-        if (line.Group is { } code) return Shared(code) is { Joined.Count: > 0 };
+        if (line.Group is { } code) return Shared(code) is { Joined.Count: > 0, Over: false };
         if (line.With is { } with) return HasModernChat(with);
         return line.Channel == Channel.Party && party is { Count: > 0 } && party.All(HasModernChat);
     }

@@ -100,8 +100,12 @@ public interface IChatHost
     void ChangeGroup(TabSettings group, PlayerId player, bool add);
     /// <summary>Invites everyone in a group chat who has ModernChat, and those who didn't join yet again.</summary>
     void ShareGroup(TabSettings group);
-    /// <summary>Tells the others in a shared group chat that this person is gone. The tab stays, for them alone.</summary>
+    /// <summary>Tells the others in a shared group chat that this person is gone. The tab is closed, and what was said stays in it.</summary>
     void LeaveGroup(TabSettings group);
+    /// <summary>The same for its owner, with someone else as the next one.</summary>
+    void LeaveGroup(TabSettings group, PlayerId next);
+    /// <summary>Takes the tab out. A shared group chat of this person's is over for everyone then.</summary>
+    void DeleteGroup(TabSettings group);
     /// <summary>Whether a shared group chat is connected to the server.</summary>
     bool GroupOnline(TabSettings group);
     /// <summary>Whether someone in a group chat is online with ModernChat.</summary>

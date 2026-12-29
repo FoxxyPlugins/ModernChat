@@ -49,7 +49,7 @@ public sealed class ChatPane
         if (conversation.With is { } partner) host.LookUp(partner);
         foreach (var member in conversation.Members) host.LookUp(member);
         Header(conversation, tab, popout);
-        if (tab is { Group: true, IsShared: false }) ShareBar(tab);
+        if (tab is { Group: true, IsShared: false, Over: false }) ShareBar(tab);
         var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetContentRegionAvail().Y - Composer.Height);
         var min = ImGui.GetCursorScreenPos();
         messages.Draw(conversation, tab, size);
@@ -87,7 +87,7 @@ public sealed class ChatPane
         else
         {
             title = tab!.Name;
-            below = group is { IsShared: true } && !host.GroupOnline(group) ? "Connecting..." : "";
+            below = group is { Over: true } ? "Deleted" : group is { IsShared: true } && !host.GroupOnline(group) ? "Connecting..." : "";
         }
 
         var left = at.X + Theme.Px(6);
@@ -256,6 +256,13 @@ public sealed class ChatPane
     {
         ImGui.SetNextWindowPos(new Vector2(ImGui.GetItemRectMin().X, ImGui.GetItemRectMax().Y + Theme.Px(3)), ImGuiCond.Appearing);
         if (!Menus.Begin("##peoplemenu")) return;
+        if (group is { Over: true })
+        {
+            if (ImGui.Selectable("Delete")) host.DeleteGroup(group);
+            ImGui.EndPopup();
+            return;
+        }
+
         if (group != null)
         {
             var members = SharedGroups.Shown(group, host.Me).ToList();
@@ -331,6 +338,43 @@ public sealed class ChatPane
     /// <summary>Who to start a group chat with, next to the person whose messages are open. It waits until it is known whether they have ModernChat.</summary>
     private PlayerId? with;
 
+    /// <summary>The ways out of a group chat, as a menu in another one.</summary>
+    public static void EndChat(IChatHost host, TabSettings group)
+    {
+        if (!ImGui.BeginMenu("End Chat")) return;
+        EndItems(host, group);
+        ImGui.EndMenu();
+    }
+
+    private static void EndItems(IChatHost host, TabSettings group)
+    {
+        if (host.Me is not { } me || !SharedGroups.Mine(group, me))
+        {
+            if (ImGui.Selectable("Leave Chat")) host.LeaveGroup(group);
+            return;
+        }
+
+        var next = SharedGroups.Heirs(host.Settings, group, me).ToList();
+        if (ImGui.BeginMenu("Leave Chat", next.Count > 0))
+        {
+            ImGui.TextDisabled("New owner");
+            foreach (var player in next)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)));
+                var picked = ImGui.Selectable($"{Names.Full(host.Settings, player)}##{player.Key}");
+                ImGui.PopStyleColor();
+                if (picked) host.LeaveGroup(group, player);
+            }
+
+            ImGui.EndMenu();
+        }
+
+        // Two clicks, because there is no way back.
+        if (!ImGui.BeginMenu("Delete Chat")) return;
+        if (ImGui.Selectable("Delete for everyone")) host.DeleteGroup(group);
+        ImGui.EndMenu();
+    }
+
     /// <summary>For a group chat that was left, or is from before they could be shared: says that only this person has it.</summary>
     private void ShareBar(TabSettings group)
     {
@@ -363,10 +407,11 @@ public sealed class ChatPane
         else if (mine && !group.IsShared) ImGui.TextDisabled("Group chats need ModernChat, and nobody here has it.");
         else if (!mine) ImGui.TextDisabled(group.Has(PlayerId.Parse(group.Owner) ?? default) ? $"Only {Names.Full(s, PlayerId.Parse(group.Owner)!.Value)} can change who is here." : "The one who started it left.");
 
-        if (group.IsShared && ImGui.Button("Leave"))
+        if (group.IsShared && ImGui.Button("End Chat")) ImGui.OpenPopup("##end");
+        if (ImGui.BeginPopup("##end"))
         {
-            host.LeaveGroup(group);
-            ImGui.CloseCurrentPopup();
+            EndItems(host, group);
+            ImGui.EndPopup();
         }
 
         ImGui.Separator();

@@ -205,7 +205,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
         Toggle("Alert me for every message here", edit.Alert, v => edit.Alert = v);
         Toggle("Count unread messages", edit.ShowUnread, v => edit.ShowUnread = v);
 
-        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Full(s, p)))} and your own." + (edit.IsShared ? " Deleting it tells the others that you left." : ""));
+        if (edit.Group) Help($"A group chat: only lines from {string.Join(", ", edit.Members().Select(p => Names.Full(s, p)))} and your own." + (edit.IsShared ? " Deleting it means that you leave." : ""));
 
         var index = s.Tabs.IndexOf(edit);
         ImGui.BeginDisabled(index == 0);
@@ -398,8 +398,10 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
     private void Delete(TabSettings tab)
     {
         if (!ImGui.GetIO().KeyShift || host.Settings.Tabs.Count == 1) return;
-        host.LeaveGroup(tab);
-        host.Settings.DeleteTab(tab);
+        // Whoever joined first has it then, if anyone can.
+        if (host.Me is { } me && SharedGroups.Heirs(host.Settings, tab, me).FirstOrDefault() is { Name: not null } next) host.LeaveGroup(tab, next);
+        if (tab.Group) host.DeleteGroup(tab);
+        else host.Settings.DeleteTab(tab);
         host.Book.ResetTab(tab);
         host.Save();
     }

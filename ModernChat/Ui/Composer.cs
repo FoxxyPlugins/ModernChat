@@ -101,6 +101,13 @@ public sealed class Composer
         var size = new Vector2(ImGui.GetContentRegionAvail().X - pad * 2, Height - Theme.Px(3));
         var max = min + size;
         draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Px(4));
+        if (tab is { Over: true })
+        {
+            focus = active = false;
+            Theme.DrawText(draw, min + new Vector2(Theme.Px(6), Theme.Px(2)), Theme.Px(15), Theme.Col(Theme.Muted), Theme.Fit("This group chat was deleted", size.X - Theme.Px(12), Theme.Px(15)));
+            return;
+        }
+
         draw.AddRect(min, max, active ? Theme.Col(Theme.Accent, 0.7f) : Theme.Col(Theme.Line), Theme.Px(4));
 
         var x = min.X + 1;

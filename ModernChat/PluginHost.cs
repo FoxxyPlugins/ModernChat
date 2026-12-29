@@ -406,6 +406,29 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
     {
         if (!group.IsShared) return;
         shared.Leave(group);
+        PutAway(group);
+    }
+
+    public void LeaveGroup(TabSettings group, PlayerId next)
+    {
+        if (Me is not { } me || !shared.HandOver(group, me, next)) return;
+        PutAway(group);
+    }
+
+    public void DeleteGroup(TabSettings group)
+    {
+        if (Me is { } me && group.IsShared && group.As == me.Key && SharedGroups.Mine(group, me)) shared.End(group, me);
+        else shared.Leave(group);
+        config.DeleteTab(group);
+        PutAway(group);
+    }
+
+    private void PutAway(TabSettings group)
+    {
+        // One always stays, so that there is something to show.
+        if (config.Tabs.Any(t => t != group && !t.Closed)) group.Closed = true;
+        foreach (var window in popouts.Where(p => p.Shows(Book.Tab(group)))) window.IsOpen = false;
+        if (group.RpMode) SetRpMode(group, false);
         Book.ResetTab(group);
         Save();
     }
@@ -1164,7 +1187,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
 
     public void SendAll(TabSettings group, string text)
     {
-        if (!group.IsShared || Me is not { } me) return;
+        if (!group.IsShared || group.Over || Me is not { } me) return;
         if (group.As != me.Key)
         {
             Book.Note(group, $"This group chat belongs to {group.As.Split('@')[0]}. Log in with them to write here.");

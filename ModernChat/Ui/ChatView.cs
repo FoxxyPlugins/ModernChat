@@ -35,6 +35,9 @@ public sealed class ChatView
     /// <summary>Whether new lines in this conversation are being seen right now, given that the window is open.</summary>
     public bool IsReading(Conversation conversation) => Page == Page.Chat && pane.AtBottom && conversation == Current;
 
+    /// <summary>Whether the direct messages with someone are open.</summary>
+    public bool IsDirect => Page == Page.Chat && person != null;
+
     public bool IsShown(Conversation conversation) => Page == Page.Chat && conversation == Current;
 
     /// <summary>Reading a tab leaves the keyboard with the game; opening a person is for writing to them.</summary>

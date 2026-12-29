@@ -45,6 +45,7 @@ public abstract class ChatWindow : Window
         Id = ImGuiP.GetCurrentWindow().ID;
         Content();
         if (InUse()) Host.InUse();
+        if (Typing) Typed = DateTime.UtcNow;
         if ((Flags & (ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize)) == 0) Corner.Outline();
         if (Typing || (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) Use();
     }
@@ -55,6 +56,9 @@ public abstract class ChatWindow : Window
     /// <summary>When it was last clicked or typed in.</summary>
     public DateTime Used { get; private set; }
     public void Use() => Used = DateTime.UtcNow;
+
+    /// <summary>When its box last had the keyboard.</summary>
+    public DateTime Typed { get; private set; }
     protected virtual bool Typing => false;
 
     /// <summary>Out of sight by itself for now, though it is open.</summary>

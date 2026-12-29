@@ -543,10 +543,17 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         if (type) window?.Composer.Focus();
     }
 
-    /// <summary>Someone wrote. Their window opens without taking the keyboard, unless they are set to never alert, or their messages are in the RP window or in the group chat on screen.</summary>
+    /// <summary>
+    /// Whether someone writes in the main window, where another window would only be in the way.
+    /// Sending gives the keyboard back to the game, so direct messages count for a while after: an answer takes a moment.
+    /// </summary>
+    private bool IsWriting =>
+        main.Visible && (main.View.Typing || main.View.IsDirect && DateTime.UtcNow - main.Typed < TimeSpan.FromMinutes(2));
+
+    /// <summary>Someone wrote. Their window opens without taking the keyboard, unless they are set to never alert, have their messages in the RP window, or this person is writing in the main window: then their tab shows it.</summary>
     private void PopOutFrom(PlayerId player)
     {
-        if (config.Person(player)?.Alert == AlertRule.Never || rp.IsOpen && rp.View.Has(player)) return;
+        if (config.Person(player)?.Alert == AlertRule.Never || rp.IsOpen && rp.View.Has(player) || IsWriting) return;
         PopOutTell(player, false);
     }
 
@@ -727,7 +734,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         if (again || popouts.Any(p => p.IsOpen && p.Shows(conversation))) return;
         var typing = config.KeepTyping && main.View.Typing;
         if (!config.PopOutTells) main.View.Show(player, typing);
-        else
+        else if (!(IsWriting && main.View.IsShown(conversation)))
         {
             PopOutTell(player, typing);
             // The chat key goes on with them there, as it would in their tab.

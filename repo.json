@@ -26,9 +26,9 @@
     "IsTestingExclusive": false,
     "DownloadLinkInstall": "https://github.com/FoxxyPlugins/ModernChat/releases/latest/download/latest.zip",
     "DownloadLinkUpdate": "https://github.com/FoxxyPlugins/ModernChat/releases/latest/download/latest.zip",
-    "DownloadLinkTesting": "https://github.com/FoxxyPlugins/ModernChat/releases/download/v0.70.2/latest.zip",
-    "LastUpdate": "1798510363",
-    "TestingAssemblyVersion": "0.70.2.0",
+    "DownloadLinkTesting": "https://github.com/FoxxyPlugins/ModernChat/releases/download/v0.70.3/latest.zip",
+    "LastUpdate": "1798515100",
+    "TestingAssemblyVersion": "0.70.3.0",
     "TestingDalamudApiLevel": 15
   }
 ]

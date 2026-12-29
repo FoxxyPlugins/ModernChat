@@ -450,7 +450,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         if (Me is { } me && waiting.Give(me, with, DateTime.UtcNow) is { } line) sender.Send([line]);
     }
 
-    bool IMailEars.Blocks(PlayerId player) => config.Person(player)?.Alert == AlertRule.Never || Blacklist.Has(player);
+    bool IMailEars.Blocks(PlayerId player) => IsBlacklisted(player);
+
+    private bool IsBlacklisted(PlayerId player) => Blacklist.Has(player, p => Friends.Friends.Any(f => f.Player == p));
 
     void IMailEars.Step(string what) => Plugin.Log.Information($"Group chat invites: {what}");
 
@@ -466,7 +468,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         var ask = new AskWindow(this, invite);
         asks.Add(ask);
         windows.AddWindow(ask);
-        if (config.AlertSound) PlaySound(config.Sound);
+        // Muted people can still ask, only without a sound.
+        if (config.AlertSound && config.Person(invite.From)?.Alert != AlertRule.Never) PlaySound(config.Sound);
     }
 
     /// <summary>One invite shows at a time, so that they don't lie on top of each other.</summary>
@@ -895,7 +898,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         if (reason != null) Book.Note(to, $"{Names.Display(config, to)} won't get your message \"{line?.Text ?? tell.Text}\". {reason}");
     }
 
-    bool ITellEars.Blocked(PlayerId player) => Blacklist.Has(player);
+    bool ITellEars.Blocked(PlayerId player) => IsBlacklisted(player);
 
     bool? ITellEars.Offline(PlayerId player, DateTime since)
     {

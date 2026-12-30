@@ -29,6 +29,7 @@ public static partial class Outgoing
             if (Address(text) is { } address) (prefix, text) = (address, text[address.Length..].Trim());
             else
             {
+                if (Roll(prefix, text) is { } roll) return roll.Length > 0 ? [roll] : [];
                 text = Phrases.Around(text, t => Emoji.ToCodes(string.Join(' ', t.Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))));
                 return Bytes(text) <= LineLimit ? [text] : [];
             }
@@ -56,6 +57,30 @@ public static partial class Outgoing
         if (text.Length > 0) parts.Add(text);
         return parts.Select((part, i) => prefix + Marked($"{part} ({i + 1}/{parts.Count})")).ToList();
     }
+
+    [GeneratedRegex(@"\A\s*/dice(?:\s+(\d+))?\s*\z", RegexOptions.IgnoreCase)]
+    private static partial Regex Dice { get; }
+
+    /// <summary>
+    /// "/dice" without a channel rolls in the one the game's own chat is on, which can be another than the tab's, so the tab's is named.
+    /// The game has no dice for Say; there it is "/random", which people nearby see. Empty where nothing can be rolled, null for any other text.
+    /// </summary>
+    private static string? Roll(string prefix, string text)
+    {
+        if (Dice.Match(text) is not { Success: true } dice) return null;
+        var limit = dice.Groups[1].Success ? " " + dice.Groups[1].Value : "";
+        if (Emote.IsMatch(prefix + "_")) return "/random" + limit;
+        return Channels.FromCommand(prefix) switch
+        {
+            Channel.Say => "/random" + limit,
+            Channel.Party or Channel.Alliance or Channel.FreeCompany or Channel.PvpTeam or (>= Channel.Linkshell1 and <= Channel.CrossLinkshell8)
+                => $"/dice {Channels.FromCommand(prefix)!.Value.Info().Command![1..]}{limit}",
+            _ => "",
+        };
+    }
+
+    /// <summary>Whether this is a roll that can't be made where the prefix sends to.</summary>
+    public static bool NoDice(string prefix, string text) => Roll(prefix, text) is "";
 
     [GeneratedRegex(@"\A\s*/(?:em|emote)(?:\s+|\z)", RegexOptions.IgnoreCase)]
     private static partial Regex EmoteCommand { get; }

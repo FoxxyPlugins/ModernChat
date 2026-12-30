@@ -662,6 +662,40 @@ public class CoreTests
         Assert.Empty(Outgoing.Lines("/say ", "  \n"));
     }
 
+    [Theory]
+    [InlineData(Channel.FreeCompany, "/dice", "/dice freecompany")]
+    [InlineData(Channel.FreeCompany, " /DICE  20 ", "/dice freecompany 20")]
+    [InlineData(Channel.Party, "/dice 6", "/dice party 6")]
+    [InlineData(Channel.Alliance, "/dice", "/dice alliance")]
+    [InlineData(Channel.PvpTeam, "/dice", "/dice pvpteam")]
+    [InlineData(Channel.Linkshell3, "/dice", "/dice linkshell3")]
+    [InlineData(Channel.CrossLinkshell8, "/dice 100", "/dice cwlinkshell8 100")]
+    [InlineData(Channel.FreeCompany, "/dice p 20", "/dice p 20")]
+    [InlineData(Channel.FreeCompany, "/random 20", "/random 20")]
+    [InlineData(Channel.Say, "/dice", "/random")]
+    [InlineData(Channel.Say, "/dice 20", "/random 20")]
+    [InlineData(Channel.Emote, "/dice 20", "/random 20")]
+    [InlineData(Channel.Yell, "/dice", null)]
+    [InlineData(Channel.NoviceNetwork, "/dice 20", null)]
+    public void Dice_roll_where_the_tab_sends_to(Channel channel, string typed, string? sent)
+    {
+        var prefix = Outgoing.Prefix(channel);
+        Assert.Equal(sent == null ? [] : [sent], Outgoing.Lines(prefix, typed));
+        Assert.Equal(sent == null, Outgoing.NoDice(prefix, typed));
+    }
+
+    [Fact]
+    public void Dice_never_leave_a_direct_message_or_group_chat_for_another_channel()
+    {
+        foreach (var prefix in (string[])[Outgoing.Prefix(Aria), ""])
+        {
+            Assert.Empty(Outgoing.Lines(prefix, "/dice 20"));
+            Assert.True(Outgoing.NoDice(prefix, "/dice 20"));
+            Assert.Equal(["/dice party 20"], Outgoing.Lines(prefix, "/dice party 20"));
+            Assert.False(Outgoing.NoDice(prefix, "hello /dice"));
+        }
+    }
+
     private static readonly DateTimeOffset Clock = new(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Local));
 
     [Fact]
@@ -729,6 +763,10 @@ public class CoreTests
         book.Add(From(Channel.Tell, other, "other tell", other));
         var group = s.NewGroup([Aria, Nell]);
         string[] Shown() => book.Tab(group).Lines.Select(l => l.Text).ToArray();
+        // Only the group chat itself at first.
+        Assert.Empty(Shown());
+        group.Channels.UnionWith([Channel.Say, Channel.Emote, Channel.Party]);
+        book.ResetTab(group);
         // Direct messages stay between two people.
         Assert.Equal(["say", "mine"], Shown());
         Assert.Equal(Channel.Party, group.SendTo);
@@ -808,6 +846,7 @@ public class CoreTests
     {
         var s = Settings();
         var group = s.NewGroup([Aria]);
+        group.Channels.UnionWith([Channel.Say, Channel.Party]);
         var book = new ChatBook(s);
         book.Tab(group);
         book.Add(Say(Channel.Party, Nell, "raid"));

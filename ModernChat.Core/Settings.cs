@@ -368,12 +368,15 @@ public class ChatSettings
         if (Tabs.All(t => t.Closed)) Tabs[0].Closed = false;
     }
 
-    /// <summary>Starts a group chat. It sends to the party at first: Say would be heard by everyone nearby.</summary>
+    /// <summary>
+    /// Starts a group chat. It sends to the party at first: Say would be heard by everyone nearby.
+    /// What its people say elsewhere is left out until it is turned on at the top; Tell is what is said in the group chat itself.
+    /// </summary>
     public TabSettings NewGroup(IEnumerable<PlayerId> people)
     {
         var name = "Group Chat";
         for (var i = 2; Tabs.Any(t => t.Name == name); i++) name = $"Group Chat {i}";
-        var group = new TabSettings { Name = name, Group = true, Channels = [Channel.Say, Channel.Emote, Channel.Tell, Channel.Party], SendTo = Channel.Party };
+        var group = new TabSettings { Name = name, Group = true, Channels = [Channel.Tell], SendTo = Channel.Party };
         foreach (var player in people) AddTo(group, player);
         Tabs.Add(group);
         return group;

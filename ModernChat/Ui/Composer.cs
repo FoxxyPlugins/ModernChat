@@ -235,7 +235,7 @@ public sealed class Composer
         if (emote != null) notes.Add("sends as *italics*");
         if (ready && !relayed && !lines.SequenceEqual(Outgoing.Lines(prefix, written, mark: host.Settings.SentMark()))) notes.Add("sends as plain text");
         if (lines.Count > 1) notes.Add($"sends as {lines.Count} messages");
-        else if (ready && lines.Count == 0) notes.Add(relayed ? "too long" : "too long for a command");
+        else if (ready && lines.Count == 0) notes.Add(relayed ? "too long" : Outgoing.NoDice(prefix, written) ? "no /dice here, add a channel such as /dice p" : "too long for a command");
         else if (ready && Outgoing.Bytes(lines[0]) is > 400 and var bytes) notes.Add($"{Outgoing.LineLimit - bytes} left");
         if (notes.Count > 0)
         {

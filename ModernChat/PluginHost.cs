@@ -656,6 +656,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
                 if (config.ReplaceGameChat) main.IsOpen = true;
                 InUse();
             }
+            else settings.IsOpen = false;
 
             rp.View.Clear();
             rp.IsOpen = false;

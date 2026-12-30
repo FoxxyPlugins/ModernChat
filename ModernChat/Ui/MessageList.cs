@@ -510,14 +510,14 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             {
                 var own = menuPeople.Count > 1;
                 if (own && !ImGui.BeginMenu(person.Key)) continue;
-                PersonCard.Actions(host, person, !own);
+                PersonCard.Actions(host, person, card.Message, !own);
                 if (ImGui.Selectable("Player options...")) card.Open(person);
                 if (own) ImGui.EndMenu();
             }
         }
         else if (menuLine is { } line)
         {
-            if ((line.With ?? line.Player) is { } sender) PersonCard.Actions(host, sender, true);
+            if ((line.With ?? line.Player) is { } sender) PersonCard.Actions(host, sender, card.Message, true);
             if (line.Waiting is { Delivered: false, TakeBack: false } waits && ImGui.Selectable(WaitAction(waits))) host.TakeBack(waits);
             if (ImGui.Selectable("Copy message")) ImGui.SetClipboardText(line.IsWritten ? (line.Action ? Name(line, false) + " " : "") + Markdown.Split(line.Text) : line.Text);
             if ((line.With ?? line.Player) is { } player)

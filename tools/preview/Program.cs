@@ -896,11 +896,16 @@ Shot("mention-tab", new Vector2(120, 262), click: true, button: 1);
 // The game's own actions for a player. Sol is nearby and not in the party, Nell is a friend in it, Wren is far away.
 Shot("actions-close", new Vector2(700, 900), click: true);
 Shot("actions", new Vector2(870, 272), click: true, button: 1);
-for (var i = 0; i < 6; i++) Shot("actions-party", new Vector2(850, 428));
-for (var i = 0; i < 6; i++) Shot("actions-blacklist", new Vector2(850, 470));
+for (var i = 0; i < 6; i++) Shot("actions-party", new Vector2(850, 470));
+for (var i = 0; i < 6; i++) Shot("actions-blacklist", new Vector2(850, 512));
 Shot("actions-close", new Vector2(700, 900), click: true);
 Shot("actions-far", new Vector2(120, 300), click: true, button: 1);
-for (var i = 0; i < 6; i++) Shot("actions-far-plate", new Vector2(200, 475));
+for (var i = 0; i < 6; i++) Shot("actions-far-plate", new Vector2(200, 510));
+Shot("actions-close", new Vector2(700, 900), click: true);
+Shot("actions", new Vector2(870, 272), click: true, button: 1);
+Shot("actions-tell-hover", new Vector2(850, 345));
+Shot("actions-tell", new Vector2(850, 345), click: true);
+view.Show(host.Settings.Tabs[0]);
 
 // An item: the tooltip, its menu, and a link added behind what was typed.
 Shot("item-close", new Vector2(700, 900), click: true);

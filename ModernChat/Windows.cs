@@ -65,12 +65,15 @@ public abstract class ChatWindow : Window
     protected virtual bool Hidden => false;
     private bool returning;
 
+    /// <summary>Only there while a character is in the game: not on the title screen, at character select or while logging in.</summary>
+    protected virtual bool NeedsCharacter => true;
+
     /// <summary>The next time it shows, the keyboard stays where it is.</summary>
     protected void ShowQuietly() => returning = true;
 
     public override bool DrawConditions()
     {
-        if (Hidden)
+        if (Hidden || NeedsCharacter && Host.Me == null)
         {
             returning = true;
             return false;
@@ -147,6 +150,9 @@ public sealed class SettingsWindow : ChatWindow
         Page = new SettingsPage(host, view, () => IsOpen = false);
 
     public SettingsPage Page { get; }
+
+    /// <summary>Dalamud's plugin list can open them on the title screen too.</summary>
+    protected override bool NeedsCharacter => false;
 
     protected override void Content() => Page.Draw();
 }
@@ -260,9 +266,6 @@ public sealed class NewsWindow : ChatWindow
         BgAlpha = 1;
         IsOpen = true;
     }
-
-    /// <summary>Not over the title screen after logging out.</summary>
-    public override bool DrawConditions() => Host.Me != null && base.DrawConditions();
 
     public override void PreDraw()
     {

@@ -45,7 +45,7 @@ public static class NewsPanel
 
         var bar = ImGui.GetStyle().ScrollbarSize;
         var news = News.For(host.Settings.NewsSeen);
-        var all = Lines(news, null, default, width);
+        var all = Lines(host, news, null, default, width);
         var card = MathF.Max(MathF.Min(all, room), text * 3);
         var scrolls = all > card;
         ImGui.SetCursorScreenPos(new Vector2(left, y));
@@ -56,7 +56,7 @@ public static class NewsPanel
         ImGui.BeginChild("##news", new Vector2(width, card), false, scrolls ? ImGuiWindowFlags.None : ImGuiWindowFlags.NoScrollbar);
         var inner = width - (scrolls ? bar : 0);
         var top = ImGui.GetCursorScreenPos();
-        ImGui.Dummy(new Vector2(1, Lines(news, ImGui.GetWindowDrawList(), top, inner)));
+        ImGui.Dummy(new Vector2(1, Lines(host, news, ImGui.GetWindowDrawList(), top, inner)));
         ImGui.EndChild();
         ImGui.PopStyleVar();
         ImGui.PopStyleColor(2);
@@ -83,7 +83,7 @@ public static class NewsPanel
 
     /// <summary>Draws the news, or only measures them.</summary>
     /// <returns>How high they are.</returns>
-    private static float Lines(IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> news, ImDrawListPtr? draw, Vector2 at, float width)
+    private static float Lines(IChatHost host, IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> news, ImDrawListPtr? draw, Vector2 at, float width)
     {
         var text = ImGui.GetFontSize();
         var (inside, dot) = (Theme.Px(14), Theme.Px(14));
@@ -97,6 +97,12 @@ public static class NewsPanel
             y += tight + apart;
             foreach (var (name, rest) in lines)
             {
+                if (name == News.Small)
+                {
+                    y += Remark(host, rest, draw, at + new Vector2(inside + dot, y - apart), width - dot - inside * 2) + apart * 0.5f;
+                    continue;
+                }
+
                 if (draw is { } spot) spot.AddCircleFilled(at + new Vector2(inside + Theme.Px(3), y + text * 0.56f), Theme.Px(2.5f), Theme.Col(Theme.Accent), 16);
                 var wrapped = Theme.Wrap($"{name} {rest}".Trim(), width - dot - inside * 2, text);
                 for (var i = 0; i < wrapped.Count; i++, y += tight)
@@ -112,5 +118,26 @@ public static class NewsPanel
         }
 
         return y - apart - (tight - text) + inside;
+    }
+
+    /// <summary>A remark in small letters right under the news it belongs to. Emoji show as pictures.</summary>
+    /// <returns>How high it is.</returns>
+    private static float Remark(IChatHost host, string text, ImDrawListPtr? draw, Vector2 at, float width)
+    {
+        var size = MathF.Round(ImGui.GetFontSize() * 0.85f);
+        var tight = MathF.Round(size * 1.2f);
+        var lines = Theme.Wrap(text, width, size);
+        for (var i = 0; draw is { } list && i < lines.Count; i++)
+        {
+            var place = at + new Vector2(0, i * tight);
+            foreach (var part in Emoji.Split(lines[i], false))
+            {
+                if (part.Emoji is { } emoji) Theme.DrawEmoji(host, list, emoji, place, tight);
+                else Theme.DrawText(list, place, size, Theme.Col(Theme.Muted), part.Text);
+                place.X += part.Emoji != null ? tight : Theme.TextWidth(part.Text, size);
+            }
+        }
+
+        return lines.Count * tight;
     }
 }

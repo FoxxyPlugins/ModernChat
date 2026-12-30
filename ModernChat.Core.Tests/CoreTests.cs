@@ -1334,7 +1334,7 @@ public class CoreTests
     [Fact]
     public void Whoever_skipped_the_big_update_reads_about_it_too()
     {
-        Assert.Equal(["Fixed"], News.For(6).Select(p => p.Heading));
-        Assert.Equal(["Fixed", "New", "Changed"], News.For(5).Select(p => p.Heading));
+        Assert.Equal(["Updates", "Changes", "Fixes"], News.For(7).Select(p => p.Heading));
+        Assert.Equal(["Updates", "Changes", "Fixes", "New", "Changed"], News.For(5).Select(p => p.Heading));
     }
 }

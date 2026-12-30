@@ -97,6 +97,19 @@ public sealed class EmoteTests : IDisposable
     }
 
     [Fact]
+    public void All_are_put_in_between_colons()
+    {
+        foreach (var emoji in Emoji.From(EmojiSource.Game).Concat(Emoji.From(EmojiSource.BetterTtv)))
+        {
+            Assert.Equal($":{emoji.Name}:", emoji.Code);
+            Assert.Equal(emoji.Name, Found(emoji.Code));
+        }
+
+        Assert.Equal(["/p :catJAM:"], Outgoing.Lines("/p ", ":catJAM:"));
+        Assert.Equal("catJAM", Plain.Text(":catJAM:"));
+    }
+
+    [Fact]
     public void Turned_off_they_are_text_again()
     {
         var before = Emoji.Version;

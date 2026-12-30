@@ -215,6 +215,70 @@ public class CoreTests
     }
 
     [Fact]
+    public void Reactions_only_go_to_people_with_ModernChat()
+    {
+        var s = Settings();
+        Assert.False(s.CanReact(Tell(Aria, "hi")));
+        s.SetListed(Aria, true);
+        Assert.True(s.CanReact(Tell(Aria, "hi")));
+        Assert.True(s.CanReact(Tell(Aria, "hi", own: true)));
+        Assert.False(s.CanReact(Tell(Nell, "hi")));
+
+        // Party chat needs everyone there, not only the writer.
+        Assert.False(s.CanReact(Say(Channel.Party, Aria, "gg")));
+        s.SetParty([]);
+        Assert.False(s.CanReact(Say(Channel.Party, Aria, "gg")));
+        s.SetParty([Aria]);
+        Assert.True(s.CanReact(Say(Channel.Party, Aria, "gg")));
+        s.SetParty([Aria, Nell]);
+        Assert.False(s.CanReact(Say(Channel.Party, Aria, "gg")));
+
+        // Nobody can tell who reads these, not even with formatting turned on for them.
+        s.FormatInGroups = true;
+        s.SetParty([Aria]);
+        foreach (var channel in Enum.GetValues<Channel>().Where(c => c is not (Channel.Tell or Channel.Party))) Assert.False(s.CanReact(Say(channel, Aria, "gg")), channel.ToString());
+    }
+
+    [Fact]
+    public void Turned_off_reactions_are_neither_sent_nor_seen()
+    {
+        var s = Settings();
+        s.SetListed(Aria, true);
+        var book = new ChatBook(s);
+        book.Add(Tell(Aria, "hi"));
+        var unread = book.With(Aria).Unread;
+        s.ShowReactions = false;
+        Assert.False(s.CanReact(book.With(Aria).Lines[0]));
+        // To a known message, and to one from before.
+        Assert.False(book.Add(Tell(Aria, Reactions.Write("heart", "hi", false))));
+        Assert.False(book.Add(Tell(Aria, Reactions.Write("heart", "long ago", false))));
+        Assert.Single(book.With(Aria).Lines);
+        Assert.Equal(unread, book.With(Aria).Unread);
+        // It opens nobody's tab.
+        Assert.False(book.Add(Tell(Nell, Reactions.Write("heart", "long ago", false))));
+        Assert.DoesNotContain(book.Sidebar(), c => c.With == Nell);
+        Assert.False(book.Add(Say(Channel.Party, Nell, Reactions.Write("heart", "gg", false))));
+        Assert.True(book.Add(Tell(Aria, "Reacted badly to \"hi\"")));
+        // Turned on again, the ones that came meanwhile are there.
+        s.ShowReactions = true;
+        Assert.Equal([Aria], book.With(Aria).Lines[0].Reactions["heart"]);
+    }
+
+    [Fact]
+    public void Reactions_in_a_group_chat_need_someone_who_joined()
+    {
+        var s = Settings();
+        s.SignIn(Me);
+        var group = s.NewGroup([Aria, Nell]);
+        (group.Code, group.As) = ("K7QF2", Me.Key);
+        var line = new ChatLine { Channel = Channel.Tell, Player = Me, Own = true, Group = "K7QF2", Runs = [new("hi")] };
+        s.SetListed(Aria, true);
+        Assert.False(s.CanReact(line));
+        group.Joined.Add(Aria.Key);
+        Assert.True(s.CanReact(line));
+    }
+
+    [Fact]
     public void Reaction_to_something_unknown_stays_readable()
     {
         var book = new ChatBook(Settings());
@@ -615,6 +679,9 @@ public class CoreTests
         Same(new() { Time = Clock, Channel = Channel.Emote, Player = Me, Own = true, Action = true, Runs = [new("waves")] }, "* Rowan Hale@Gilgamesh waves");
         Same(new() { Time = Clock, Channel = Channel.Npc, Speaker = "Old Merchant", Runs = [new("welcome")] }, "<Old Merchant> welcome");
         Same(new() { Time = Clock, Channel = Channel.Loot, Runs = [new("You obtain a "), new("Potion", LinkKind.Item, "4551"), new(".")] }, "-- You obtain a [Potion](item:4551).");
+        Same(new() { Time = Clock, Channel = Channel.System, Runs = [new("The Active Help entry "), new("Retirement and Covering", LinkKind.Help, "212"), new(" has been added.")] }, "-- The Active Help entry [Retirement and Covering](help:212) has been added.");
+        Same(new() { Time = Clock, Channel = Channel.System, Runs = [new("Quest", LinkKind.Quest, "66236"), new(" "), new("Feat", LinkKind.Achievement, "5"), new(" "), new("Weakness", LinkKind.Status, "43"), new(" "), new("Looking for one", LinkKind.Listing, "123456"), new(" "), new("Party Finder", LinkKind.PartyFinder, "")] },
+            "-- [Quest](quest:66236) [Feat](achievement:5) [Weakness](status:43) [Looking for one](listing:123456) [Party Finder](partyfinder:)");
         Same(new() { Time = Clock, Channel = Channel.System, Runs = [new("Aria Starling@Cactuar: <not a name>")] }, "-- Aria Starling@Cactuar: <not a name>");
         Assert.Null(TextLog.Read("[2026-01-02 03:0", Channel.Say, Me));
     }
@@ -662,7 +729,8 @@ public class CoreTests
         book.Add(From(Channel.Tell, other, "other tell", other));
         var group = s.NewGroup([Aria, Nell]);
         string[] Shown() => book.Tab(group).Lines.Select(l => l.Text).ToArray();
-        Assert.Equal(["say", "tell", "mine"], Shown());
+        // Direct messages stay between two people.
+        Assert.Equal(["say", "mine"], Shown());
         Assert.Equal(Channel.Party, group.SendTo);
         Assert.Equal("Group Chat 2", s.NewGroup([Aria]).Name);
 
@@ -671,16 +739,12 @@ public class CoreTests
         book.Add(From(Channel.Say, other, "no"));
         book.Add(From(Channel.Say, Me, "live"));
         book.Add(From(Channel.Tell, Me, "to other", other));
-        Assert.Equal(["say", "tell", "mine", "party", "live"], Shown());
-
-        // History of someone's direct messages comes in later.
-        book.Restore(Aria, [new() { Time = Clock, Channel = Channel.Tell, Player = Aria, With = Aria, Runs = [new("old tell")] }]);
-        Assert.Equal("old tell", Shown()[0]);
+        Assert.Equal(["say", "mine", "party", "live"], Shown());
 
         group.Channels.Remove(Channel.Say);
         s.AddTo(group, other);
         book.ResetTab(group);
-        Assert.Equal(["old tell", "tell", "mine", "other", "other tell", "party", "to other"], Shown());
+        Assert.Equal(["mine", "other", "party"], Shown());
         group.Alert = true;
         var context = new AlertContext(false, false);
         s.AlertOnDirectMessages = false;
@@ -689,39 +753,7 @@ public class CoreTests
     }
 
     [Fact]
-    public void Tell_to_a_group_is_one_message_with_a_copy_each()
-    {
-        var s = Settings();
-        s.FindOthers = false;
-        s.EditPerson(Aria, p => p.Format = FormatRule.Always);
-        var group = s.NewGroup([Aria, Nell]);
-        var book = new ChatBook(s);
-        var copies = s.Copies([Aria, Nell], "**hi** both :heart:");
-        Assert.Equal(["/tell Aria Starling@Cactuar **hi** both :heart:"], copies.Where(c => c.To == Aria).Select(c => c.Line));
-        Assert.NotEqual(Outgoing.Body(copies[0].Line), Outgoing.Body(copies[1].Line));
-        var tab = book.Tab(group);
-        void Echo((PlayerId To, string Line) copy) => book.Add(new() { Channel = Channel.Tell, Player = Me, Own = true, With = copy.To, Runs = [new(Outgoing.Body(copy.Line))] });
-        foreach (var copy in copies) Echo(copy);
-        Assert.Equal([Aria, Nell], tab.Copies[Assert.Single(tab.Lines)]);
-        Assert.Single(book.With(Nell).Lines);
-        // The same words again are a new message.
-        foreach (var copy in copies) Echo(copy);
-        Assert.Equal(2, tab.Lines.Count);
-        // And so it is when the list is made again, with what ModernChat said itself.
-        book.Note(group, "note");
-        book.ResetTab(group);
-        Assert.Equal(["", "", "note"], book.Tab(group).Lines.Select(l => l.Own ? "" : l.Text));
-
-        // Long text has the same parts for everyone, part by part.
-        var story = string.Join(' ', Enumerable.Repeat("word :heart: and more", 60));
-        copies = s.Copies([Aria, Nell], story);
-        Assert.Equal([Aria, Nell, Aria, Nell], copies.Take(4).Select(c => c.To));
-        Assert.Equal(copies.Where(c => c.To == Aria).Select(c => Outgoing.Body(c.Line)), copies.Where(c => c.To == Nell).Select(c => Outgoing.Body(c.Line)));
-        Assert.All(copies, c => Assert.True(Outgoing.Bytes(c.Line) <= Outgoing.LineLimit));
-    }
-
-    [Fact]
-    public void Copies_that_fail_are_noticed()
+    public void Messages_that_fail_are_noticed()
     {
         var watch = new TellWatch();
         var now = new DateTime(2026, 1, 1);
@@ -740,6 +772,35 @@ public class CoreTests
         Assert.Empty(watch.Check(now.AddSeconds(25)));
         Assert.Equal(Aria, Assert.Single(watch.Check(now.AddSeconds(31))).To);
         Assert.Empty(watch.Check(now.AddSeconds(60)));
+    }
+
+    [Fact]
+    public void Outside_a_field_zone_only_what_the_game_says_counts_as_failed()
+    {
+        var watch = new TellWatch();
+        var now = new DateTime(2026, 1, 1);
+        watch.Sent("g", 1, Nell, now, field: false);
+        Assert.Equal(new("g", Nell, "Message to Nell O'Dea could not be sent.", false), watch.Error("Message to Nell O'Dea could not be sent.", now.AddSeconds(1)));
+        // Shown as sent first, and then not.
+        watch.Sent("g", 2, Nell, now.AddSeconds(5), field: false);
+        watch.Shown(Nell);
+        Assert.NotNull(watch.Error("Message to Nell O'Dea could not be sent.", now.AddSeconds(6)));
+        watch.Sent("g", 3, Nell, now.AddSeconds(20), field: false);
+        Assert.Empty(watch.Check(now.AddSeconds(31)));
+        Assert.Null(watch.Error("Message to Nell O'Dea could not be sent.", now.AddSeconds(32)));
+    }
+
+    [Fact]
+    public void A_note_about_a_failed_message_is_in_the_direct_messages_and_their_rp_window()
+    {
+        var book = new ChatBook(Settings());
+        book.Add(new() { Channel = Channel.Tell, Player = Me, With = Nell, Own = true, Runs = [new("hi")] });
+        var story = book.Rp(Nell);
+        book.Note(Nell, "Message to Nell O'Dea could not be sent.");
+        Assert.Equal(Channel.Error, book.With(Nell).Lines[^1].Channel);
+        Assert.Equal("Message to Nell O'Dea could not be sent.", book.With(Nell).Lines[^1].Text);
+        Assert.Same(book.With(Nell).Lines[^1], story.Lines[^1]);
+        Assert.Empty(book.With(Aria).Lines);
     }
 
     [Fact]
@@ -1273,7 +1334,7 @@ public class CoreTests
     [Fact]
     public void Whoever_skipped_the_big_update_reads_about_it_too()
     {
-        Assert.Equal(["Fixed"], News.For(6).Select(p => p.Heading));
-        Assert.Equal(["Fixed", "New", "Changed"], News.For(5).Select(p => p.Heading));
+        Assert.Equal(["Updates", "Changes", "Fixes"], News.For(7).Select(p => p.Heading));
+        Assert.Equal(["Updates", "Changes", "Fixes", "New", "Changed"], News.For(5).Select(p => p.Heading));
     }
 }

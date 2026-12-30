@@ -127,6 +127,19 @@ Reopen("reopen-slash", "/", true);
 Shot("reopen", new Vector2(600, 200), click: true);
 Shot("gear", new Vector2(62, 558), click: true);
 Shot("hover", new Vector2(600, 400));
+host.Settings.ShowTimestamps = false;
+Shot("time-hover", new Vector2(600, 400));
+host.Settings.SetParty([Story.Nell]);
+Shot("react-off", new Vector2(600, 180));
+host.Settings.SetListed(Story.Nell, true);
+Shot("react-on", new Vector2(600, 180));
+host.Settings.ShowReactions = false;
+Shot("react-none", new Vector2(600, 180));
+host.Settings.ShowReactions = true;
+host.Settings.SetListed(Story.Nell, false);
+host.Settings.SetParty(null);
+Shot("time-hover-line", new Vector2(600, 190));
+host.Settings.ShowTimestamps = true;
 // Ready to resize: the corner line is bold.
 Shot("corner", new Vector2(994, 574));
 // Right click, then the first entry: closes the tab.
@@ -677,6 +690,23 @@ foreach (var (missing, sent, text) in ((PlayerId[], bool, string)[])[([], true, 
 
 host.Book.Add(new ChatLine { Channel = Channel.Tell, Player = Story.Bram, With = Story.Bram, Runs = [new("I can come later")] });
 Shot("share-chat", new Vector2(100, 300));
+host.Settings.AddTo(rpGroup, Story.Nell);
+rpGroup.Joined.Add(Story.Bram.Key);
+rpGroup.ToAsk[Story.Nell.Key] = "x";
+host.Book.ResetTab(rpGroup);
+Shot("share-online");
+foreach (var who in (PlayerId[])[Story.Aria, Story.Bram])
+{
+    rpGroup.Doors.TryAdd(who.Key, "x");
+    host.Settings.TellKeys.Add(new() { As = Story.Me.Key, With = who.Key, Secret = "x", Sure = true });
+}
+
+Shot("share-online-menu", new Vector2(850, 58), click: true);
+Shot("share-online-menu", new Vector2(700, 600));
+Shot("group-close", new Vector2(100, 300), click: true);
+rpGroup.Joined.Remove(Story.Bram.Key);
+host.Settings.EditPerson(Story.Nell, _ => { });
+rpGroup.People.Remove(Story.Nell.Key);
 rpGroup.Owner = Story.Aria.Key;
 Shot("share-member", new Vector2(850, 58), click: true);
 Shot("share-member", new Vector2(700, 600));
@@ -684,6 +714,21 @@ Shot("group-close", new Vector2(100, 300), click: true);
 rp = null;
 view.Show(host.Settings.Tabs[0]);
 Shot("share-general");
+rpGroup.Owner = Story.Me.Key;
+rpGroup.Joined.Add(Story.Bram.Key);
+view.Show(rpGroup);
+Shot("end-menu", new Vector2(90, 212), click: true, button: 1);
+Shot("end-menu", new Vector2(180, 455));
+Shot("end-menu", new Vector2(560, 455));
+Shot("end-leave", new Vector2(560, 455));
+Shot("end-delete", new Vector2(560, 490));
+Shot("end-delete", new Vector2(560, 490));
+rpGroup.Over = true;
+Shot("end-over", new Vector2(700, 1000), click: true);
+Shot("end-over", new Vector2(700, 300));
+Shot("end-over-menu", new Vector2(90, 212), click: true, button: 1);
+rpGroup.Over = false;
+Shot("group-close", new Vector2(700, 1000), click: true);
 rp = new RpView(host, _ => { });
 rp.Open(null, rpGroup, true);
 var again = System.Text.Json.JsonSerializer.Deserialize<TabSettings>(plainGroup)!;
@@ -834,6 +879,14 @@ Shot("item-close", new Vector2(700, 900), click: true);
 host.Book.Add(new ChatLine { Channel = Channel.Party, Player = Story.Nell, Runs = [new("got the "), new("Weathered Shoes", LinkKind.Item, "2"), new("!")] });
 view.Composer.Switch("who needs");
 Shot("item-tip", new Vector2(400, 505));
+host.Book.Add(new ChatLine { Channel = Channel.Party, Player = Story.Nell, Runs = [new("made the "), new("Archeo Kingdom Patas", LinkKind.Item, "3")] });
+Shot("item-weapon", new Vector2(400, 505));
+// With WIDE=1 there is room beside it.
+size.X = 680;
+Shot("item-beside", new Vector2(400, 505));
+host.Book.Add(new ChatLine { Channel = Channel.Party, Player = Story.Nell, Runs = [new("brought "), new("Grade 8 Tincture of Mind", LinkKind.Item, "1")] });
+Shot("item-beside-potion", new Vector2(400, 505));
+size.X = 960;
 Shot("item-menu", new Vector2(400, 505), click: true);
 Shot("item-copy", new Vector2(440, 700), click: true);
 Shot("item-menu-right", new Vector2(400, 505), click: true, button: 1);
@@ -925,7 +978,7 @@ settingsOpen = false;
 
 public sealed class FakeHost(Screen screen) : IChatHost
 {
-    public ChatSettings Settings { get; } = new();
+    public ChatSettings Settings { get; } = new() { ShowTimestamps = true };
     public ChatBook Book => field ??= new ChatBook(Settings);
     public PlayerId? Me => Story.Me;
     public Speller Speller => field ??= new Speller(Settings, () => Book.Names(Friends, Me));
@@ -946,20 +999,17 @@ public sealed class FakeHost(Screen screen) : IChatHost
     public void Send(string prefix, string text) => Console.WriteLine("  sent: " + string.Join(" | ", Settings.Lines(prefix, text)));
     public void SendAll(TabSettings group, string text)
     {
-        foreach (var (to, line) in Settings.Copies(group, text))
-        {
-            Console.WriteLine("  sent: " + line);
-            if (to != Story.Nell) Book.Add(new ChatLine { Channel = Channel.Tell, Player = Me, With = to, Own = true, Runs = [new(Outgoing.Body(line))] });
-        }
-
-        Book.Note(group, "Nell Ashdown didn't get your message. The game says: Message to Nell Ashdown could not be sent.");
+        if (group.IsShared) Book.Add(group, new ChatLine { Channel = Channel.Tell, Player = Me, Own = true, Group = group.Code, Runs = [new(text)] }, out _);
+        Console.WriteLine("  sent to the group chat: " + text);
     }
 
     public void LookUp(PlayerId player) { }
+    public void ReadParty() { }
     public bool FontFailed => screen.Fonts.Failed;
     public void OpenLink(Run link) => Console.WriteLine("  link: " + link.Data);
     public string Describe(Run link) => "Grade 8 Tincture of Mind\n\nClick for options";
-    public bool ShowItem(Run link) => false;
+    public ItemCard? Card(Run link) => link.Data switch { "2" => Story.Shoes, "3" => Story.Patas, _ => Story.Tincture };
+    public ImTextureID? GameIcon(uint icon) => screen.Picture(new EmojiInfo(["item"], 0, 0, "") { Source = EmojiSource.Game, Icon = icon })?.Texture;
     public ItemInfo? Item(Run link) => link.Data == "2" ? new(link.Text, Wearable: true, Craftable: true) : new(link.Text, Craftable: true, Ingredient: true);
     public void UseItem(Run link, ItemAction action) => Console.WriteLine($"  item: {action} {link.Text}");
     public string? LinkedItem => "Weathered Shoes";
@@ -987,7 +1037,7 @@ public sealed class FakeHost(Screen screen) : IChatHost
     {
         var group = Settings.NewGroup(people);
         group.RpMode = rp;
-        if (!rp) (group.InviteAll, group.SendTo) = (true, Channel.Tell);
+        new SharedGroups(Settings).Invite(group, Story.Me, people);
         GroupStarted(group);
         Console.WriteLine("  group: " + string.Join(", ", group.People));
     }
@@ -1002,16 +1052,22 @@ public sealed class FakeHost(Screen screen) : IChatHost
 
     public void ShareGroup(TabSettings group)
     {
-        foreach (var line in new SharedGroups(Settings).Invite(group, Story.Me, group.Members().Where(Settings.HasModernChat))) Console.WriteLine("  sent: " + line.Line);
+        new SharedGroups(Settings).Invite(group, Story.Me, group.Members().Where(Settings.HasModernChat));
         Book.ResetTab(group);
     }
 
+    public void LeaveGroup(TabSettings group, PlayerId next) => Console.WriteLine($"  left {group.Name} to {next.Name}");
+    public void DeleteGroup(TabSettings group) => Console.WriteLine("  deleted: " + group.Name);
     public void LeaveGroup(TabSettings group) => Console.WriteLine("  left: " + group.Name);
     public bool GroupOnline(TabSettings group) => true;
+    public bool GroupOnline(TabSettings group, PlayerId player) => group.Joined.Contains(player.Key) && player != Story.Bram;
+    public bool MissesInvites(PlayerId player) => false;
+    public bool WaitsToMeet(PlayerId player) => player == Story.Nell;
     public void GroupRenamed(TabSettings group) { }
     public void PlaySound(int sound) { }
     public void Save() { }
     public void PopOut(Conversation conversation) { }
+    public void ShowPerson(PlayerId player) { }
     public void Close() { }
     public void ShowMain() { }
     public void ShowSettings(TabSettings? tab = null) => Console.WriteLine("  settings opened");
@@ -1039,6 +1095,34 @@ public sealed class FakeHost(Screen screen) : IChatHost
 /// <summary>Made-up people saying made-up things.</summary>
 public static class Story
 {
+    private static string Stat(uint row) => row switch { 1 => "Strength", 3 => "Vitality", 5 => "Mind", 22 => "Direct Hit Rate", 27 => "Critical Hit", _ => "?" };
+
+    public static ItemCard Shoes => new("Weathered Shoes")
+    {
+        Icon = 46176, Category = "Feet", Marks = "Unique  Untradable", Main = [new("Defense", "7"), new("Magic Defense", "13")],
+        Level = "Item Level 1", Jobs = "All Classes", From = "Lv. 1", Foot = "Sells for 1 gil",
+        Parts = [new("Crafting & Repairs", [new("Repair Level", "Leatherworker Lv. 1"), new("Materials", "Grade 1 Dark Matter")], Wide: true)],
+    };
+
+    public static ItemCard Patas => new("Archeo Kingdom Patas")
+    {
+        Icon = 30847, Color = 0xC0FFC0, HighQuality = true, Category = "Pugilist's Arm",
+        Main = [new("Physical Damage", "141", true), new("Auto-attack", ItemNumbers.AutoAttack(141, 2560), true), new("Delay", ItemNumbers.Seconds(2560))],
+        Level = "Item Level 710", Jobs = "PGL MNK", From = "Lv. 100", Foot = $"Sells for {ItemNumbers.Price(709, true)} gil",
+        Parts =
+        [
+            new("Bonuses", ItemNumbers.Bonuses([(1, 495), (3, 513), (27, 333), (22, 233)], [(1, 55), (3, 57), (27, 37), (22, 26)], Stat)),
+            new("Materia", [], 2),
+            new("Crafting & Repairs", [new("Repair Level", "Blacksmith Lv. 90"), new("Materials", "Grade 8 Dark Matter")], Wide: true),
+        ],
+    };
+
+    public static ItemCard Tincture => new("Grade 8 Tincture of Mind")
+    {
+        Icon = 20708, Category = "Medicine", Description = "This diluted brew temporarily increases mind for twice the duration of similar potions.\n\nEXP Bonus: +3%\nDuration: 30s",
+        Parts = [new("Bonuses", [new(Stat(5), ItemNumbers.Boost(8, 209, true))])], Foot = "Sells for 95 gil",
+    };
+
     public static PhraseBook Phrases()
     {
         var book = new PhraseBook();

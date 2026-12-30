@@ -14,49 +14,19 @@ public sealed class Conversation(string id, PlayerId? with)
 
     /// <summary>For a group chat, who is in it.</summary>
     public IReadOnlyList<PlayerId> Members { get; init; } = [];
-    /// <summary>A group chat that others have too.</summary>
-    public bool Shared { get; init; }
 
-    /// <summary>Own messages that went to several people, which stand here once, with everyone who got a copy.</summary>
-    public Dictionary<ChatLine, List<PlayerId>> Copies { get; } = [];
-
-    /// <summary>Copies of one message come one after the other.</summary>
-    private static readonly TimeSpan Together = TimeSpan.FromMinutes(3);
-
-    /// <summary>Whether it was one more copy of a message that is here already.</summary>
-    private bool IsCopy(ChatLine line)
-    {
-        if (Members.Count == 0 || line is not { Own: true, Channel: Channel.Tell, With: { } to }) return false;
-        var text = Plain.Text(line.Text);
-        for (var i = Lines.Count - 1; i >= 0 && line.Time - Lines[i].Time < Together; i--)
-        {
-            var other = Lines[i];
-            if (other is not { Own: true, Channel: Channel.Tell, With: { } first } || Plain.Text(other.Text) != text) continue;
-            if (!Copies.TryGetValue(other, out var people)) Copies[other] = people = [first];
-            // Sent to the same person again: that is a new message.
-            if (people.Contains(to)) return false;
-            people.Add(to);
-            other.Revision++;
-            return true;
-        }
-
-        return false;
-    }
     public int Unread { get; internal set; }
 
     /// <summary>The first line that had not been read when the conversation was last opened.</summary>
     public ChatLine? FirstUnread { get; internal set; }
     public DateTimeOffset LastActivity { get; internal set; }
 
-    /// <summary>False when it was one more copy of a line that is here.</summary>
-    internal bool Add(ChatLine line, int limit)
+    internal void Add(ChatLine line, int limit)
     {
-        if (IsCopy(line)) return false;
         Lines.Add(line);
         if (line.Time > LastActivity) LastActivity = line.Time;
         // In steps, because removing from the front moves the whole list.
         if (Lines.Count > limit) Lines.RemoveRange(0, Lines.Count - limit + limit / 10);
-        return true;
     }
 }
 
@@ -92,15 +62,14 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
     public Conversation Tab(TabSettings tab)
     {
         if (tabs.TryGetValue(tab.Id, out var found)) return found;
-        var conversation = tabs[tab.Id] = new Conversation(tab.Id, null) { Rp = tab.Group, Shared = tab.IsShared, Members = tab.Group ? tab.Members().ToList() : [] };
+        var conversation = tabs[tab.Id] = new Conversation(tab.Id, null) { Rp = tab.Group, Members = tab.Group ? tab.Members().ToList() : [] };
         IEnumerable<ChatLine> lines = recent.Where(tab.Includes);
         if (tab.Group)
         {
             var people = conversation.Members;
-            var tells = people.SelectMany(p => direct.GetValueOrDefault(p)?.Lines ?? []);
-            // What was said in a shared one is kept apart from what each of them says to you alone.
+            // What was said in the group chat itself always shows. The channels are for what else its members say.
             var shared = tab.OldCodes.Append(tab.Code).SelectMany(c => groups.GetValueOrDefault(c) ?? []).ToList();
-            lines = RpStory.Tell(people, recent, tells.Where(tab.Includes).Concat(shared), tab.Channels.Contains, DateTimeOffset.Now).Concat(notes.GetValueOrDefault(tab.Id) ?? []).OrderBy(l => l.Time);
+            lines = RpStory.Tell(people, recent, shared, c => c == Channel.Tell || tab.Channels.Contains(c), DateTimeOffset.Now).Concat(notes.GetValueOrDefault(tab.Id) ?? []).OrderBy(l => l.Time);
         }
 
         foreach (var line in lines) conversation.Add(line, limit);
@@ -132,8 +101,13 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         known.Add(line);
     }
 
-    /// <summary>The same in someone's direct messages.</summary>
-    public void Note(PlayerId player, string text) => With(player).Add(new ChatLine { Channel = Channel.Error, Runs = [new(text)] }, limit);
+    /// <summary>The same in someone's direct messages, and in their RP window while direct messages show there.</summary>
+    public void Note(PlayerId player, string text)
+    {
+        var line = new ChatLine { Channel = Channel.Error, Runs = [new(text)] };
+        With(player).Add(line, limit);
+        if (stories.TryGetValue(player, out var story) && !story.Hidden.HasFlag(RpLines.Tell)) story.Conversation.Add(line, limit);
+    }
 
     /// <summary>After a tab's channels changed or it was deleted: it is sorted again when next shown.</summary>
     public void ResetTab(TabSettings tab) => tabs.Remove(tab.Id);
@@ -166,7 +140,7 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
 
     /// <summary>
     /// Adds a line of a shared group chat, which goes to its tab and to those with all direct messages, but not to anyone's
-    /// own. False when it is nothing new: one more copy of an own message.
+    /// own. False when it is a reaction to nothing known.
     /// </summary>
     /// <param name="shown">False when it was a reaction.</param>
     public bool Add(TabSettings tab, ChatLine line, out bool shown)
@@ -177,7 +151,7 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         // For an own reaction that went to several, only the first copy finds something to change.
         if (Reactions.Read(line.Text) is { } reaction) return Reactions.Apply(said, line, reaction);
         var others = settings.Tabs.Where(t => !t.Group && t.Includes(line)).Select(t => (Settings: t, Conversation: Tab(t))).ToList();
-        if (!Put(conversation, line, tab.ShowUnread)) return false;
+        Put(conversation, line, tab.ShowUnread);
         said.Add(line);
         recent.Add(line);
         if (recent.Count > full) Trim();
@@ -202,6 +176,13 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
     public bool Add(ChatLine line)
     {
         if (line.Player is { } speaker) Speakers.Add(speaker);
+        if (!settings.ShowReactions && line.IsReaction)
+        {
+            // Nobody sees it, so it doesn't open anyone's tab either.
+            Reactions.Apply(line.With is { } whose ? direct.GetValueOrDefault(whose)?.Lines ?? [] : recent, line, Reactions.Read(line.Text)!);
+            return false;
+        }
+
         // Every tab is filled as lines come in, so unread counts are right before a tab is first opened.
         var shown = settings.Tabs.Select(t => (Settings: t, Conversation: Tab(t))).ToList();
         var dm = line.With is { } with ? With(with) : null;
@@ -239,7 +220,6 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
                 conversation.Add(line, limit);
         foreach (var line in live) conversation.Add(line, limit);
         stories.Remove(player);
-        foreach (var tab in settings.Tabs.Where(t => t.ShowsTells(player))) Refill(tab);
     }
 
     /// <summary>Sorts a tab again, without a change to what is unread.</summary>
@@ -281,7 +261,6 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
     {
         direct.Remove(player);
         stories.Remove(player);
-        foreach (var tab in settings.Tabs.Where(t => t.ShowsTells(player))) Refill(tab);
         lastTalk.Remove(player);
     }
 
@@ -292,7 +271,6 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         foreach (var conversation in tabs.Values.Concat(direct.Values).Concat(stories.Values.Select(s => s.Conversation)))
         {
             conversation.Lines.Remove(line);
-            conversation.Copies.Remove(line);
             if (conversation.FirstUnread == line) conversation.FirstUnread = null;
         }
     }
@@ -322,9 +300,9 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         conversation.Unread = 0;
     }
 
-    private bool Put(Conversation conversation, ChatLine line, bool counts)
+    private void Put(Conversation conversation, ChatLine line, bool counts)
     {
-        if (!conversation.Add(line, limit)) return false;
+        conversation.Add(line, limit);
         if (line.Own)
         {
             conversation.Unread = 0;
@@ -335,6 +313,6 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
             if (conversation.Unread++ == 0) conversation.FirstUnread = line;
         }
 
-        return true;
+        return;
     }
 }

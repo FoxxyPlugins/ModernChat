@@ -15,6 +15,24 @@ public sealed class LeftGroup
     public string Secret { get; set; } = "";
     public string Door { get; set; } = "";
     public DateTime At { get; set; }
+
+    /// <summary>From its owner: the last change they made to it, which the server gets first.</summary>
+    public LastChange? Last { get; set; }
+}
+
+/// <summary>What the owner of a group chat leaves behind: another owner, or a chat that is over.</summary>
+public sealed class LastChange
+{
+    public string WriteKey { get; set; } = "";
+    public long Rev { get; set; }
+    public string Name { get; set; } = "";
+    public string Owner { get; set; } = "";
+    public List<string> People { get; set; } = [];
+    public bool Rp { get; set; }
+    public List<string> Past { get; set; } = [];
+    public string Handed { get; set; } = "";
+    public bool Over { get; set; }
+    public Dictionary<string, string> Doors { get; set; } = [];
 }
 
 /// <summary>How far an own message to a shared group chat got.</summary>

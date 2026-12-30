@@ -45,8 +45,9 @@ public abstract class ChatWindow : Window
         Id = ImGuiP.GetCurrentWindow().ID;
         Content();
         if (InUse()) Host.InUse();
+        if (Typing) Typed = DateTime.UtcNow;
         if ((Flags & (ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize)) == 0) Corner.Outline();
-        if (Typing || (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) Used = DateTime.UtcNow;
+        if (Typing || (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) Use();
     }
 
     /// <summary>ImGui's own id for it, once drawn.</summary>
@@ -54,11 +55,18 @@ public abstract class ChatWindow : Window
 
     /// <summary>When it was last clicked or typed in.</summary>
     public DateTime Used { get; private set; }
+    public void Use() => Used = DateTime.UtcNow;
+
+    /// <summary>When its box last had the keyboard.</summary>
+    public DateTime Typed { get; private set; }
     protected virtual bool Typing => false;
 
     /// <summary>Out of sight by itself for now, though it is open.</summary>
     protected virtual bool Hidden => false;
     private bool returning;
+
+    /// <summary>The next time it shows, the keyboard stays where it is.</summary>
+    protected void ShowQuietly() => returning = true;
 
     public override bool DrawConditions()
     {
@@ -150,9 +158,14 @@ public sealed class PopoutWindow : ChatWindow
     private readonly TabSettings? tab;
     private readonly PlayerId? person;
 
-    public PopoutWindow(PluginHost host, TabSettings? tab, PlayerId? person) : base($"ModernChat###ModernChat-{person?.Key ?? tab!.Id}", host, new Vector2(340, 240), new Vector2(200, 110))
+    /// <summary>Which of the places for new windows it started in.</summary>
+    public int Place { get; }
+
+    /// <param name="quiet">Opened by itself, so the keyboard stays where it is.</param>
+    public PopoutWindow(PluginHost host, TabSettings? tab, PlayerId? person, int place, bool quiet) : base($"ModernChat###ModernChat-{person?.Key ?? tab!.Id}", host, new Vector2(340, 240), new Vector2(200, 110))
     {
-        (this.tab, this.person) = (tab, person);
+        (this.tab, this.person, Place) = (tab, person, place);
+        if (quiet) ShowQuietly();
         pane = new ChatPane(host, host.ShowPerson) { OnClose = () => IsOpen = false };
         IsOpen = true;
     }
@@ -168,6 +181,10 @@ public sealed class PopoutWindow : ChatWindow
     public override void Update()
     {
         if (tab != null && !Host.Settings.Tabs.Contains(tab)) IsOpen = false;
+        if (Position != null || ImGui.GetMainViewport() is not { Size.Y: > 400 } screen) return;
+        // Several at once start one beside the other, each with its heading in reach. A window that was moved before stays there.
+        Position = screen.Pos + screen.Size * new Vector2(0.3f, 0.2f) + new Vector2(Place % 8 * 30, Place % 8 * 26 + Place / 8 * 8) * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+        PositionCondition = ImGuiCond.FirstUseEver;
     }
 
     protected override void Content()
@@ -211,8 +228,11 @@ public sealed class AskWindow : ChatWindow
         Invite = invite;
         Size = null;
         Flags |= ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing;
+        BgAlpha = 1;
         IsOpen = true;
     }
+
+    public override bool DrawConditions() => Host.IsNext(this) && base.DrawConditions();
 
     public override void Update()
     {
@@ -226,7 +246,7 @@ public sealed class AskWindow : ChatWindow
     {
         if (AskPanel.Draw(Host, Invite) is not { } yes) return;
         IsOpen = false;
-        if (yes) Host.Join(Invite);
+        Host.Answer(Invite, yes);
     }
 }
 

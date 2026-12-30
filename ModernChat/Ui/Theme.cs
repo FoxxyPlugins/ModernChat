@@ -365,6 +365,13 @@ public static class Theme
         }
     }
 
+    /// <summary>Whether someone in a group chat is online: a green dot, or an empty one.</summary>
+    public static void DrawOnline(ImDrawListPtr draw, Vector2 center, bool online)
+    {
+        if (online) draw.AddCircleFilled(center, Px(3.5f), Col(Green), 16);
+        else draw.AddCircle(center, Px(3), Col(Faint), 16, MathF.Max(1, Px(1)));
+    }
+
     public static void DrawBadge(ImDrawListPtr draw, Vector2 rightCenter, int count, bool strong)
     {
         var text = count > 99 ? "99+" : count.ToString();

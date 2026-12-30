@@ -37,11 +37,21 @@ public static class ItemLink
     /// <summary>One of the game's short codes, all by itself: what it puts in the chat box for an item, a place on the map and the like.</summary>
     public static bool IsCode(string? text) => text is ['<', _, .., '>'] && text.AsSpan(1, text.Length - 2).IndexOfAnyExceptInRange('0', 'z') < 0 && !text.AsSpan(1, text.Length - 2).ContainsAny('<', '>');
 
-    /// <summary>What the box holds after the game wants to put something in it. Its short codes join what was typed; a command only goes in an empty box.</summary>
+    /// <summary>
+    /// What the game wants to add to the box, when it tells its chat window something. Only two kinds of message open the box. All
+    /// others, such as when a price field in another window is used, still carry the code of the last link along.
+    /// </summary>
+    public static string? Added(uint kind, string? text) => kind is 5 or 12 && text?.Trim() is var code && IsCode(code) ? code : null;
+
+    /// <summary>"/tell First Last@World", as "Send Tell" in the game's menus writes it.</summary>
+    private static bool IsTell(string text) => text.Split(' ', 2) is [var command, { Length: > 0 }] && command.ToLowerInvariant() is "/t" or "/tell";
+
+    /// <summary>What the box holds after the game wants to put something in it. Its short codes join what was typed. A direct message to somebody takes the place of it: "/tell" only works at the start. Any other command only goes in an empty box.</summary>
     public static string Join(string typed, string added)
     {
         if (typed.Length == 0) return added;
         added = added.Trim();
+        if (IsTell(added)) return added + " ";
         if (!IsCode(added) || typed.Contains(added, StringComparison.Ordinal)) return typed;
         return typed + (char.IsWhiteSpace(typed[^1]) ? "" : " ") + added;
     }
@@ -50,7 +60,7 @@ public static class ItemLink
     public static string Named(string text, string? name) => string.IsNullOrEmpty(name) ? text : text.Replace(Code, $"[{name}]", StringComparison.Ordinal);
 }
 
-/// <summary>Finds room for one of the game's tooltips. Plugins are drawn over the game, so it can't be on top of the chat.</summary>
+/// <summary>Finds room for the popup of an item, so that it doesn't cover the chat.</summary>
 public static class TipPlace
 {
     /// <returns>The top left corner, or null when it doesn't fit on any side.</returns>
@@ -64,5 +74,16 @@ public static class TipPlace
         if (chat.Top - gap - height >= 0) return (x, MathF.Min(chat.Top - gap, screenHeight) - height);
         if (chat.Bottom + gap + height <= screenHeight) return (x, MathF.Max(0, chat.Bottom + gap));
         return null;
+    }
+
+    /// <summary>For when there is no room beside the chat: next to the mouse, on the screen, and never under the mouse itself.</summary>
+    public static (float X, float Y) Near(float mouseX, float mouseY, float width, float height, float screenWidth, float screenHeight, float gap)
+    {
+        var x = mouseX + gap + width <= screenWidth ? mouseX + gap : mouseX - gap - width;
+        var y = Math.Clamp(mouseY - height / 2, 0, MathF.Max(0, screenHeight - height));
+        if (x >= 0) return (x, y);
+        // Neither side is wide enough, so it goes above or below.
+        x = Math.Clamp(mouseX - width / 2, 0, MathF.Max(0, screenWidth - width));
+        return (x, mouseY + gap + height <= screenHeight ? mouseY + gap : MathF.Max(0, mouseY - gap - height));
     }
 }

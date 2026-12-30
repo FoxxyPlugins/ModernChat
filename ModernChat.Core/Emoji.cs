@@ -18,15 +18,15 @@ public enum EmojiSource
 public sealed record EmojiInfo(IReadOnlyList<string> Names, int X, int Y, string Category)
 {
     public string Name => Names[0];
-    /// <summary>How it is written in a message.</summary>
-    public string Code => IsWord ? Name : $":{Name}:";
+    /// <summary>How it is put into a message, by the picker or with Tab.</summary>
+    public string Code => $":{Name}:";
 
     public EmojiSource Source { get; init; }
     /// <summary>The number of the game's picture.</summary>
     public uint Icon { get; init; }
     /// <summary>What BetterTTV knows it by.</summary>
     public string Id { get; init; } = "";
-    /// <summary>Written as a word of its own, without colons, as people do on Twitch.</summary>
+    /// <summary>Also read when it stands alone without colons, as people write it on Twitch.</summary>
     public bool IsWord { get; init; }
     /// <summary>What people without ModernChat read, when that is not made from the name.</summary>
     public string? Words { get; init; }

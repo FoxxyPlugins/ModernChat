@@ -4,18 +4,36 @@ namespace ModernChat.Core;
 public static class News
 {
     /// <summary>Goes up only when there is something new to tell, not with every version.</summary>
-    public const int Number = 7;
+    public const int Number = 8;
 
     /// <summary>Under each heading its news: a few words in bold, which can be empty, and the rest.</summary>
     private static readonly IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> Latest =
     [
-        ("Fixed",
+        ("Updates",
         [
-            ("", "Corrected issue with Tell tab in main chat window when pop-out window was scrolled."),
+            ("", "Enter goes back to the window you last used, including pop-outs."),
+            ("", "New option to open every new tell in a pop-out."),
+            ("", "Tells that couldn't be sent now say so in the DM too."),
+            ("", "Created Simple Item info popup for items linked in chat (will improve)"),
+            ("", "Active Help, quest, achievement and Party Finder links are clickable."),
+            ("", "Message times are off by default and show when you hover to free up space for more text (Options can enable them all the time)"),
+        ]),
+        ("Changes",
+        [
+            ("", "Removed old method so Multi-Tell is no longer a feature in lieu of GroupChat"),
+            ("", "Reactions only go to people with ModernChat, and you can turn them off all together in settings"),
+        ]),
+        ("Fixes",
+        [
+            ("", "Group Chats not sending correctly"),
+            ("", "Windows will not pop out while your chat is focused on the main window (all other notifs fire)"),
+            ("", "Send Tell replaces leftover text in the chat box."),
+            ("", "emote autocomplete tabbing now places it correctly in chat"),
+            ("", "Items no longer link in chat when trying to sell (sorry!)"),
         ]),
     ];
 
-    /// <summary>The big update just before, number 6. Whoever skipped it still gets to read it.</summary>
+    /// <summary>The big update before, number 6. Whoever skipped it still gets to read it.</summary>
     private static readonly IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> Before =
     [
         ("New",

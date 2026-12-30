@@ -15,25 +15,6 @@ public static partial class Outgoing
     public static string Prefix(PlayerId player) => $"/tell {player.Key} ";
 
     /// <summary>
-    /// A direct message for several people: everyone's own copy, in the order to send them. Long text is cut at the same
-    /// places for all, so the copies can be recognized as one message.
-    /// </summary>
-    public static List<(PlayerId To, string Line)> Copies(IReadOnlyList<PlayerId> people, string text, Func<string, bool> formatted, MarkKind? mark = null)
-    {
-        if (people.Count == 0) return [];
-        var longest = people.Select(Prefix).MaxBy(Bytes)!;
-        List<string> Parts(bool keep) => Lines(longest, text, _ => keep, mark).Select(l => l[longest.Length..]).ToList();
-        var (rich, plain) = (Parts(true), Parts(false));
-        var keeps = people.ToDictionary(p => p, p => formatted(Prefix(p)));
-        // Cut at different places, the two kinds would not be the same message any more: then plain for all.
-        if (keeps.Values.Distinct().Count() > 1 && (rich.Count > 1 || plain.Count > 1)) foreach (var player in people) keeps[player] = false;
-        var copies = new List<(PlayerId, string)>();
-        for (var i = 0; i < Math.Max(rich.Count, plain.Count); i++)
-            copies.AddRange(people.Where(p => i < (keeps[p] ? rich : plain).Count).Select(p => (p, Prefix(p) + (keeps[p] ? rich : plain)[i])));
-        return copies;
-    }
-
-    /// <summary>
     /// The lines to send. Long text is cut at spaces and numbered: (1/2), (2/2). Text that starts with a slash is a
     /// game command and goes as it is, unless it is the command of a channel: then what follows is cut the same way.
     /// </summary>

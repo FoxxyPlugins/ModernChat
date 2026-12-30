@@ -101,17 +101,25 @@ public sealed class Composer
         var size = new Vector2(ImGui.GetContentRegionAvail().X - pad * 2, Height - Theme.Px(3));
         var max = min + size;
         draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Px(4));
+        if (tab is { Over: true })
+        {
+            focus = active = false;
+            Theme.DrawText(draw, min + new Vector2(Theme.Px(6), Theme.Px(2)), Theme.Px(15), Theme.Col(Theme.Muted), Theme.Fit("This group chat was deleted", size.X - Theme.Px(12), Theme.Px(15)));
+            return;
+        }
+
         draw.AddRect(min, max, active ? Theme.Col(Theme.Accent, 0.7f) : Theme.Col(Theme.Line), Theme.Px(4));
 
         var x = min.X + 1;
         var italics = tab != null ? tab is { Group: true, RealEmotes: false } : host.Settings.Person(conversation.With!.Value) is var partner && (conversation.Rp || partner?.RpMode == true) && partner?.RealEmotes != true;
-        // Emote is not on the list then. Tell is the one that nobody else can see.
-        if (italics && tab is { SendTo: Channel.Emote }) tab.SendTo = Channel.Tell;
+        // Emote is not on the list then. The group chat itself is what nobody else can see.
+        if (italics && tab is { SendTo: Channel.Emote }) tab.SendTo = tab.IsShared ? Channel.Tell : Channel.Party;
         // First, because it can change where the tab sends to.
         if (tab != null) x += ChannelChip(tab, italics, new Vector2(x, min.Y + 1));
-        if (tab is { Group: true, SendTo: Channel.Tell } && !tab.Members().Any()) tab.SendTo = Channel.Party;
-        var members = tab is { Group: true, SendTo: Channel.Tell } ? tab.Members().ToList() : null;
-        var prefix = conversation.With is { } with ? Outgoing.Prefix(with) : members != null ? Outgoing.Prefix(members[0]) : Outgoing.Prefix(tab!.SendTo);
+        // One that was left, or that nobody was asked into yet.
+        if (tab is { Group: true, IsShared: false, SendTo: Channel.Tell }) tab.SendTo = Channel.Party;
+        var inGroup = tab is { Group: true, SendTo: Channel.Tell };
+        var prefix = conversation.With is { } with ? Outgoing.Prefix(with) : inGroup ? "" : Outgoing.Prefix(tab!.SendTo);
 
         // On this side, because the other corner is where the window is resized.
         ImGui.SetCursorScreenPos(new Vector2(x, min.Y + 1));
@@ -128,8 +136,7 @@ public sealed class Composer
             Channel.Say => "Say, to everyone nearby",
             Channel.Emote => "Emote, to everyone nearby",
             Channel.Party => "Message your party",
-            Channel.Tell when tab.IsShared => $"Message {tab.Name}",
-            Channel.Tell => $"Tell all {members!.Count}, one by one",
+            Channel.Tell => tab.Joined.Count > 0 ? $"Message {tab.Name}" : "Nobody has joined yet",
             _ => "Message " + tab.SendTo.Info().Name,
         };
         // Enter sends. With Shift held the flag is left out, which turns it around: Enter is a new line.
@@ -220,24 +227,14 @@ public sealed class Composer
         var written = emote ?? typed;
         var ready = written.Trim().Length > 0;
 
-        // A command goes out once, wherever it is typed.
-        var copies = members != null && ready && written.TrimStart()[0] != '/' ? host.Settings.Copies(tab!, written) : null;
-        // Shared: one message through the server, and copies only for those who didn't join.
-        var relayed = copies != null && tab!.IsShared;
-        if (relayed) members = members!.Where(m => !tab!.Joined.Contains(m.Key)).ToList();
-        var lines = relayed ? Outgoing.Bytes(SharedGroups.Text(written)) <= GroupLock.Longest ? [""] : [] : copies != null ? copies.Where(c => c.To == members![0]).Select(c => c.Line).ToList() : ready ? host.Settings.Lines(prefix, written) : [];
+        // Through the server, in one piece. A command goes to the game, wherever it is typed.
+        var relayed = inGroup && ready && written.TrimStart()[0] != '/';
+        var lines = relayed ? Outgoing.Bytes(SharedGroups.Text(written)) <= GroupLock.Longest ? [""] : [] : ready ? host.Settings.Lines(prefix, written) : [];
         var notes = new List<string>();
         if (written.Contains(ItemLink.Code) && host.LinkedItem is { } item) notes.Add($"{ItemLink.Code} is {item}");
         if (emote != null) notes.Add("sends as *italics*");
-        if (relayed && members!.Count > 0) notes.Add($"{members.Count} without this group chat {(members.Count == 1 ? "gets a tell" : "get tells")}");
-        else if (copies != null && !relayed)
-        {
-            var formatted = host.Settings.Copies(tab!, written, true);
-            var plain = formatted.Zip(copies).Where(c => c.First.Line != c.Second.Line).Select(c => c.First.To).Distinct().Count();
-            if (plain > 0) notes.Add(plain == members!.Count ? "sends as plain text" : $"plain text for {plain} of {members.Count}");
-        }
-        else if (ready && !lines.SequenceEqual(Outgoing.Lines(prefix, written, mark: host.Settings.SentMark()))) notes.Add("sends as plain text");
-        if (lines.Count > 1) notes.Add(copies != null ? $"sends {members!.Count} people {lines.Count} messages each" : $"sends as {lines.Count} messages");
+        if (ready && !relayed && !lines.SequenceEqual(Outgoing.Lines(prefix, written, mark: host.Settings.SentMark()))) notes.Add("sends as plain text");
+        if (lines.Count > 1) notes.Add($"sends as {lines.Count} messages");
         else if (ready && lines.Count == 0) notes.Add(relayed ? "too long" : "too long for a command");
         else if (ready && Outgoing.Bytes(lines[0]) is > 400 and var bytes) notes.Add($"{Outgoing.LineLimit - bytes} left");
         if (notes.Count > 0)
@@ -260,7 +257,7 @@ public sealed class Composer
         else if (enter && written.Trim() == "/") Text = "";
         else if (enter && lines.Count > 0)
         {
-            if (copies != null) host.SendAll(tab!, written);
+            if (relayed) host.SendAll(tab!, written);
             else host.Send(prefix, written);
             sent.Remove(typed);
             sent.Add(typed);
@@ -303,7 +300,7 @@ public sealed class Composer
     private float ChannelChip(TabSettings tab, bool italics, Vector2 at)
     {
         var info = tab.SendTo.Info();
-        if (tab.SendTo == Channel.Tell) info = info with { Short = tab.IsShared ? "Group" : "Tell" };
+        if (tab.SendTo == Channel.Tell) info = info with { Short = tab.Group ? "Group" : "Tell" };
         var size = Theme.Px(14);
         var width = Theme.TextWidth(info.Short, size) + Theme.Px(10);
         var box = new Vector2(width, Theme.Px(20));
@@ -326,13 +323,13 @@ public sealed class Composer
             Channel[] near = [Channel.Party, Channel.Tell, Channel.Say, Channel.Emote];
             foreach (var own in tab.Group ? (bool[])[true] : [true, false])
             {
-                var here = (tab.Group ? near.Where(c => !italics || c != Channel.Emote).Select(c => c.Info()) : Channels.Sendable.Where(c => tab.Channels.Contains(c.Channel) == own)).ToList();
+                var here = (tab.Group ? near.Where(c => (!italics || c != Channel.Emote) && (tab.IsShared || c != Channel.Tell)).Select(c => c.Info()) : Channels.Sendable.Where(c => tab.Channels.Contains(c.Channel) == own)).ToList();
                 foreach (var kind in here.GroupBy(c => c.Group is ChannelGroup.Linkshells or ChannelGroup.CrossLinkshells ? c.Group.ToString() : c.Name))
                 {
                     if (kind.Count() == 1)
                     {
                         var channel = kind.First();
-                        Pick(channel.Channel, channel.Channel == Channel.Tell ? tab.IsShared ? "This group chat" : "Tell, to each of them" : Channels.ShellName(channel, host.ShellName));
+                        Pick(channel.Channel, channel.Channel == Channel.Tell ? "This group chat" : Channels.ShellName(channel, host.ShellName));
                         continue;
                     }
 

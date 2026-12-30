@@ -102,7 +102,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         if (!ImGui.BeginPopupContextItem("##menu" + tab.Id)) return;
         // One always stays, so that there is something to show.
         ImGui.BeginDisabled(host.Settings.Tabs.Count(t => !t.Closed) == 1);
-        if (ImGui.Selectable("Close"))
+        if (!tab.Over && ImGui.Selectable("Close"))
         {
             tab.Closed = true;
             host.Save();
@@ -110,11 +110,24 @@ public sealed class Sidebar(IChatHost host, ChatView view)
 
         ImGui.EndDisabled();
         ImGui.Separator();
+        if (tab.Over)
+        {
+            if (ImGui.Selectable("Delete")) host.DeleteGroup(tab);
+            ImGui.EndPopup();
+            return;
+        }
+
         if (tab.Group && ImGui.Selectable("RP mode", tab.RpMode)) host.SetRpMode(tab, !tab.RpMode);
         if (tab.Group) ChatPane.Rename(host, tab);
         if (ImGui.Selectable("Edit tab")) host.ShowSettings(tab);
         if (ImGui.Selectable("Mark as read")) ChatBook.Read(conversation);
         if (ImGui.Selectable("Open in its own window")) host.PopOut(conversation);
+        if (tab.IsShared && tab.As == host.Me?.Key)
+        {
+            ImGui.Separator();
+            ChatPane.EndChat(host, tab);
+        }
+
         ImGui.EndPopup();
     }
 
@@ -179,9 +192,14 @@ public sealed class Sidebar(IChatHost host, ChatView view)
             ImGui.PopID();
             ImGui.SameLine(0, Theme.Px(2));
             ImGui.TextColored(Theme.Vec(Names.Color(host.Settings, player, Channel.Tell)), Names.Full(host.Settings, player));
+            host.LookUp(player);
+            if (host.Settings.HasModernChat(player)) continue;
+            ImGui.SameLine(0, Theme.Px(6));
+            ImGui.TextDisabled(host.Settings.Lacks(player) ? "doesn't have ModernChat" : "looking...");
         }
 
-        ImGui.BeginDisabled(chosen.Count == 0);
+        // Group chats are for people with ModernChat. For everyone else there is the party.
+        ImGui.BeginDisabled(chosen.Count == 0 || !chosen.All(host.Settings.HasModernChat));
         if (Theme.PrimaryButton("Start group chat"))
         {
             host.StartGroup(chosen.ToList(), false);
@@ -216,7 +234,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
 
     private void Pick(PlayerId player)
     {
-        view.Show(player);
+        view.Write(player);
         ImGui.CloseCurrentPopup();
     }
 }

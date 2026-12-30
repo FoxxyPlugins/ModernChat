@@ -42,7 +42,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         times = s.ShowTimestamps ? TimeColumn.For(font, s.Clock24) : default;
 
         // Anything that changes how a message is laid out empties the cache.
-        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}|{Emoji.Version}";
+        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}|{s.ShowReactions}|{Emoji.Version}";
         if (shown != conversation || look != now)
         {
             placed.Clear();
@@ -54,7 +54,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         // Who is meant by a mention changes as people come and go, but not from one picture to the next.
         if (DateTime.UtcNow - mentionedAt > TimeSpan.FromSeconds(2)) mentioned.Clear();
 
-        var lines = conversation.Lines;
+        var lines = s.ShowReactions ? conversation.Lines : conversation.Lines.Where(l => !l.IsReaction).ToList();
         var heights = new float[lines.Count];
         var total = Theme.Px(2);
         for (var i = 0; i < lines.Count; i++) total += heights[i] = Place(lines, i, combined, conversation, width, font).Height;
@@ -115,7 +115,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         var layout = new MessageLayout(line, room, times.Width + said, font, host.Settings.Faces, host.Settings.BigEmoji, host.Settings.Markdown);
         var textTop = day ? Theme.Px(18) : 0;
         // Reactions stand behind the text; they only take a line of their own when there is no room left.
-        var below = line.Reactions.Count > 0 && layout.End + Theme.Px(6) + PillsWidth(line) > room;
+        var below = HasPills(line) && layout.End + Theme.Px(6) + PillsWidth(line) > room;
         var waits = Waits(line);
         var waitsBelow = waits && layout.End + Theme.Px(6) + Theme.TextWidth(WaitText(line.Waiting!, line) + WaitAction(line.Waiting!), font * 0.85f) + Theme.Px(6) > room;
         return placed[line] = new(layout, line.Revision, day, below, waits, waitsBelow, textTop, textTop + layout.Height + (below ? Theme.Px(19) : 0) + (waitsBelow ? MathF.Ceiling(font * 1.1f) : 0) + Theme.Px(1));
@@ -172,13 +172,8 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     private string Name(ChatLine line, bool combined)
     {
         var name = line.Player is { } player ? Names.Display(host.Settings, player) : line.Speaker;
-        // An answer from someone who didn't join can't reach the others.
-        if (shown?.Shared == true && line is { Channel: Channel.Tell, Own: false, Group: null }) return $"{name} to you";
         if (line.Group is { } code) return host.Settings.Tabs.FirstOrDefault(t => t.Knows(code)) is { } group && group.Id != shown?.Id ? $"{name} to {group.Name}" : name;
-        if (!combined || rp || line is not { Channel: Channel.Tell, Own: true, With: { } to }) return name;
-        var got = shown?.Copies.GetValueOrDefault(line);
-        if (got == null) return $"{name} to {Names.Display(host.Settings, to)}";
-        return shown!.Members.All(got.Contains) ? $"{name} to all" : $"{name} to {string.Join(", ", got.Select(p => Names.Display(host.Settings, p)))}";
+        return combined && !rp && line is { Channel: Channel.Tell, Own: true, With: { } to } ? $"{name} to {Names.Display(host.Settings, to)}" : name;
     }
 
     /// <summary>Who a mention is about: first the people in this conversation, then those nearby, then everyone known. Never this character, who can't be messaged or usefully targeted.</summary>
@@ -265,7 +260,8 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         if (link != null)
         {
             Theme.Hand();
-            if (link.Link != LinkKind.Item || !host.ShowItem(link)) Theme.Tip(link.Link switch { LinkKind.Url => link.Data ?? "", _ => host.Describe(link) });
+            if (link.Link == LinkKind.Item && host.Card(link) is { } itemCard) ItemPopup.Draw(host, itemCard);
+            else Theme.Tip(link.Link switch { LinkKind.Url => link.Data ?? "", _ => host.Describe(link) });
             if (link.Link == LinkKind.Item)
             {
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) itemMenu.Open(link);
@@ -273,7 +269,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) host.OpenLink(link);
         }
 
-        if (line.Reactions.Count > 0) Pills(line, body + (p.PillsBelow ? new Vector2(0, p.Layout.Height + Theme.Px(1)) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - (p.Layout.LineHeight + Theme.Px(17)) / 2)), over);
+        if (HasPills(line)) Pills(line, body + (p.PillsBelow ? new Vector2(0, p.Layout.Height + Theme.Px(1)) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - (p.Layout.LineHeight + Theme.Px(17)) / 2)), over);
         if (line.Delivery is { } delivery) Arrived(draw, delivery, body, p, width, small, over, line);
         if (line.Waiting is { } waiting) Waiting(draw, waiting, body, p, small, over, line);
         var people = mention != null ? Who(mention).People : [];
@@ -299,7 +295,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     {
         var missing = string.Join(", ", delivery.Missing.Select(m => Names.Display(host.Settings, m)));
         var text = !delivery.Sent ? "sending" : delivery.Done ? "" : $"waiting for {missing}";
-        var x = p.Layout.End + Theme.Px(6) + (line.Reactions.Count > 0 && !p.PillsBelow ? PillsWidth(line) + Theme.Px(4) : 0);
+        var x = p.Layout.End + Theme.Px(6) + (HasPills(line) && !p.PillsBelow ? PillsWidth(line) + Theme.Px(4) : 0);
         var y = p.Layout.Height - p.Layout.LineHeight / 2;
         var room = width - Gutter * 2 - x;
         var spot = body + new Vector2(x, y - size * 0.62f);
@@ -362,7 +358,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     /// <summary>The check mark behind a message that arrived, and where it is. Null when there is no room for it.</summary>
     private (Vector2 Min, Vector2 Max)? Check(ImDrawListPtr draw, Vector2 body, Placed p, ChatLine line)
     {
-        var x = p.Layout.End + Theme.Px(6) + (line.Reactions.Count > 0 && !p.PillsBelow ? PillsWidth(line) + Theme.Px(4) : 0);
+        var x = p.Layout.End + Theme.Px(6) + (HasPills(line) && !p.PillsBelow ? PillsWidth(line) + Theme.Px(4) : 0);
         var length = Theme.Px(9);
         if (body.X + x + length > ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - Theme.Px(7)) return null;
         var at = body + new Vector2(x, p.Layout.Height - p.Layout.LineHeight / 2);
@@ -389,6 +385,8 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     }
 
     private static float PillWidth(string count) => Theme.Px(26) + Theme.TextWidth(count, Theme.Px(12));
+    private bool HasPills(ChatLine line) => host.Settings.ShowReactions && line.Reactions.Count > 0;
+
     private static float PillsWidth(ChatLine line) => line.Reactions.Sum(r => PillWidth(r.Value.Count.ToString()) + Theme.Px(3));
 
     private void Pills(ChatLine line, Vector2 at, bool over)
@@ -407,7 +405,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             Theme.DrawText(draw, at + new Vector2(Theme.Px(21), Theme.Px(1)), Theme.Px(12), Theme.Col(mine ? Theme.Accent : Theme.Muted), count);
             if (hovered)
             {
-                Theme.Hand();
+                if (CanReact(line)) Theme.Hand();
                 Theme.Tip($"{string.Join(", ", people.Select(p => Names.Display(host.Settings, p)))} reacted with {emoji.Code}");
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) React(line, emoji);
             }
@@ -416,16 +414,18 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         }
     }
 
-    /// <summary>
-    /// Whether a reaction can be sent back to where the line came from. Not in the open channels: a reaction is a
-    /// chat message, and strangers nearby would only see odd lines.
-    /// </summary>
-    private bool CanReact(ChatLine line) => line.Player != null && !Waits(line) && (line.Group == null || host.Settings.Shared(line.Group) != null) && line.Channel.IsConversation()
-        && line.Channel is not (Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork)
-        && (line.With != null || line.Group != null || line.Channel.Info().Command != null) && Reactions.Quote(line.Text).Length > 0;
+    /// <summary>Whether a reaction can be sent back to where the line came from.</summary>
+    private bool CanReact(ChatLine line)
+    {
+        // In a tab with several channels, nobody has asked about this person yet.
+        if (line is { With: { } with, Group: null }) host.LookUp(with);
+        return !Waits(line) && host.Settings.CanReact(line);
+    }
 
     private void React(ChatLine line, EmojiInfo emoji)
     {
+        // Someone without ModernChat may have joined the party a moment ago.
+        host.ReadParty();
         if (!CanReact(line)) return;
         var mine = host.Me is { } me && line.Reactions.GetValueOrDefault(emoji.Name)?.Contains(me) == true;
         var text = Reactions.Write(emoji.Name, line.Text, mine);
@@ -442,15 +442,20 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         var side = Theme.Px(20);
         var quick = react ? host.Settings.RecentEmoji.Concat(EmojiPicker.Quick).Distinct().Select(Emoji.Find).OfType<EmojiInfo>().Take(3).ToList() : [];
         var count = quick.Count + (react ? 2 : 1);
-        var min = corner - new Vector2(count * side + Theme.Px(8), Theme.Px(12));
-        var max = min + new Vector2(count * side + Theme.Px(4), side + Theme.Px(2));
+        var s = host.Settings;
+        var time = !s.ShowTimestamps && s.TimeOnHover ? line.Time.LocalDateTime.ToString(s.Clock24 ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture) : "";
+        var size = Theme.Px(13);
+        var room = time.Length > 0 ? Theme.TextWidth(time, size) + Theme.Px(8) : 0;
+        var min = corner - new Vector2(room + count * side + Theme.Px(8), Theme.Px(12));
+        var max = min + new Vector2(room + count * side + Theme.Px(4), side + Theme.Px(2));
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Px(4));
         draw.AddRect(min, max, Theme.Col(Theme.Line), Theme.Px(4));
         // The bar reaches over the line above; while the mouse is on it, it keeps belonging to this line.
         if (Theme.Hit(min, max)) pinnedHover = line;
 
-        var at = min + new Vector2(Theme.Px(2), Theme.Px(1));
+        if (time.Length > 0) Theme.DrawText(draw, new Vector2(min.X + Theme.Px(5), (min.Y + max.Y) / 2 - size * 0.62f), size, Theme.Col(Theme.Muted), time);
+        var at = min + new Vector2(Theme.Px(2) + room, Theme.Px(1));
         bool Button(string tip)
         {
             var on = Theme.Hit(at, at + new Vector2(side));

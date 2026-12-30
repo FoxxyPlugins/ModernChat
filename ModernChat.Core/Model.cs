@@ -23,10 +23,10 @@ public readonly record struct PlayerId(string Name, string World)
     public override string ToString() => Key;
 }
 
-public enum LinkKind { None, Item, Map, Url }
+public enum LinkKind { None, Item, Map, Url, Help, Quest, Achievement, Status, Listing, PartyFinder }
 
 /// <summary>A stretch of message text, with what a click on it opens.</summary>
-/// <param name="Data">Item: the raw item id. Map: "territory,map,x,y". Url: the address.</param>
+/// <param name="Data">Item: the raw item id. Map: "territory,map,x,y". Url: the address. PartyFinder: nothing, it is the window itself. All others: their number in the game.</param>
 /// <param name="Color">0xRRGGBB, when the game or a plugin gave it one of its own.</param>
 public sealed record Run(string Text, LinkKind Link = LinkKind.None, string? Data = null, uint? Color = null);
 
@@ -71,6 +71,11 @@ public sealed class ChatLine
     /// <summary>It came with ModernChat's <see cref="Mark"/>.</summary>
     /// <remarks>Null when it had no place for one.</remarks>
     [JsonIgnore] public bool? Marked { get; init; }
+
+    private bool? isReaction;
+
+    /// <summary>It is a reaction and no message of its own. Kept, because it is asked for every line on screen.</summary>
+    [JsonIgnore] public bool IsReaction => isReaction ??= Channel.IsConversation() && Core.Reactions.Read(Text) != null;
 
     /// <summary>Emoji name, then who reacted with it.</summary>
     [JsonIgnore] public Dictionary<string, List<PlayerId>> Reactions { get; } = [];

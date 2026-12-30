@@ -21,7 +21,7 @@ public sealed class ChatView
     {
         this.host = host;
         sidebar = new Sidebar(host, this);
-        pane = new ChatPane(host, Show);
+        pane = new ChatPane(host, Write);
         search = new SearchPage(host, this);
         splitter = new Splitter(host);
     }
@@ -33,10 +33,10 @@ public sealed class ChatView
     private TabSettings CurrentTab => tab != null && host.Settings.Tabs.Contains(tab) && !tab.Closed ? tab : host.Settings.Tabs.FirstOrDefault(t => !t.Closed) ?? host.Settings.Tabs[0];
 
     /// <summary>Whether new lines in this conversation are being seen right now, given that the window is open.</summary>
-    public bool IsReading(Conversation conversation) => Page == Page.Chat && pane.AtBottom && (conversation == Current || conversation is { Rp: false, With: { } with } && ShowsGroupWith(with));
+    public bool IsReading(Conversation conversation) => Page == Page.Chat && pane.AtBottom && conversation == Current;
 
-    /// <summary>Whether a group chat is open that has the direct messages with someone.</summary>
-    public bool ShowsGroupWith(PlayerId player) => Page == Page.Chat && person == null && CurrentTab.ShowsTells(player);
+    /// <summary>Whether the direct messages with someone are open.</summary>
+    public bool IsDirect => Page == Page.Chat && person != null;
 
     public bool IsShown(Conversation conversation) => Page == Page.Chat && conversation == Current;
 
@@ -56,6 +56,13 @@ public sealed class ChatView
     public Composer Composer => pane.Composer;
 
     public void Show(PlayerId player) => Show(player, true);
+
+    /// <summary>Starts writing to someone, here or in a window of their own.</summary>
+    public void Write(PlayerId player)
+    {
+        if (host.Settings.PopOutTells) host.ShowPerson(player);
+        else Show(player);
+    }
 
     /// <param name="type">Take the keyboard to write to them.</param>
     public void Show(PlayerId player, bool type)

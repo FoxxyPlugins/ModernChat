@@ -88,6 +88,22 @@ public static class ChatReader
                     Flush();
                     (link, data) = (LinkKind.Map, $"{map.TerritoryType.RowId},{map.Map.RowId},{map.RawX},{map.RawY}");
                     break;
+                case QuestPayload quest:
+                    Flush();
+                    (link, data) = (LinkKind.Quest, quest.Quest.RowId.ToString());
+                    break;
+                case StatusPayload status:
+                    Flush();
+                    (link, data) = (LinkKind.Status, status.Status.RowId.ToString());
+                    break;
+                case PartyFinderPayload finder:
+                    Flush();
+                    (link, data) = finder.LinkType == PartyFinderPayload.PartyFinderLinkType.PartyFinderNotification ? (LinkKind.PartyFinder, "") : (LinkKind.Listing, finder.ListingId.ToString());
+                    break;
+                case RawPayload raw when ReadLink(raw) is { } other:
+                    Flush();
+                    (link, data) = (other.Kind, other.Id.ToString());
+                    break;
                 case RawPayload when payload.Equals(RawPayload.LinkTerminator):
                     Flush();
                     (link, data) = (LinkKind.None, null);
@@ -110,6 +126,24 @@ public static class ChatReader
 
         Flush();
         return runs;
+    }
+
+    /// <summary>The links Dalamud has no type of its own for. Null when it is another one, or something else.</summary>
+    private static (LinkKind Kind, uint Id)? ReadLink(RawPayload raw)
+    {
+        if (raw.Data is not [_, (byte)MacroCode.Link, ..]) return null;
+        foreach (var payload in new ReadOnlySeStringSpan(raw.Data))
+        {
+            if (!payload.TryGetExpression(out var type, out var number) || !type.TryGetUInt(out var kind) || !number.TryGetUInt(out var id)) return null;
+            return (LinkMacroPayloadType)kind switch
+            {
+                LinkMacroPayloadType.HowTo => (LinkKind.Help, id),
+                LinkMacroPayloadType.Achievement => (LinkKind.Achievement, id),
+                _ => null,
+            };
+        }
+
+        return null;
     }
 
     /// <summary>A color given by its value and not by a number from the game's list. Null when it is something else.</summary>

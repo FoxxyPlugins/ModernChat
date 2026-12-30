@@ -6,6 +6,9 @@ public static class News
     /// <summary>Goes up only when there is something new to tell, not with every version.</summary>
     public const int Number = 9;
 
+    /// <summary>In place of the bold words: a remark in small letters that belongs to the line above it, as "-#" does on Discord.</summary>
+    public const string Small = "-#";
+
     /// <summary>Under each heading its news: a few words in bold, which can be empty, and the rest.</summary>
     private static readonly IReadOnlyList<(string Heading, IReadOnlyList<(string Name, string Text)> Lines)> Latest =
     [
@@ -13,16 +16,17 @@ public static class News
         [
             ("", "Roll button for Deathroll: when someone rolls, click Roll to roll from their number."),
             ("", "Send Tell is now in the right-click menu when clicking on a name"),
-            ("", "/dice in Say now rolls as /random, as /dice only works in Party, FC, Alliance and Linkshell chats. You can turn this off in Settings > Sending."),
+            ("", "/dice in Say now rolls as /random"),
+            (Small, "* /dice only works in Party, FC, Alliance and Linkshell chats. You can turn this off in Settings > Sending. (Never knew this myself! Should play some more gamba! :sweat_smile: )"),
         ]),
-        ("Changes",
+        ("Changed",
         [
-            ("", "/dice and /random rolls now show the dice icon and colored arrows like in the game's chat default"),
             ("", "New GroupChat's start with the channel filters at the top turned off."),
-            ("", "Chat no longer shows on the login screens"),
         ]),
-        ("Fixes",
+        ("Fixed",
         [
+            ("", "Chat no longer shows on the login screens"),
+            ("", "/dice and /random rolls are now processed corrected like Game Chat"),
             ("", "Fixed a crash at startup when the chat was docked with another plugin's window."),
             ("", "/dice now rolls in the channel of the tab you're in (in Say it rolls /random instead)"),
         ]),

@@ -250,6 +250,8 @@ public class ChatSettings
     public bool TimeOnHover { get; set; } = true;
     /// <summary>Off, reactions can't be sent and those of others don't show. They are still kept, for when it is turned on again.</summary>
     public bool ShowReactions { get; set; } = true;
+    /// <summary>A button behind the rolls of others that rolls with their number as the highest, see <see cref="Core.Deathroll"/>.</summary>
+    public bool Deathroll { get; set; }
     public bool Clock24 { get; set; } = true;
     public bool LightTheme { get; set; }
     /// <summary>A background color of one's own, instead of the theme's. The other colors follow it.</summary>
@@ -309,6 +311,8 @@ public class ChatSettings
     public bool SpellCheck { get; set; } = true;
     /// <summary>Shows plugin commands to pick from after a slash.</summary>
     public bool SuggestCommands { get; set; } = true;
+    /// <summary>The game has no /dice in Say. With this on, it goes out as /random there.</summary>
+    public bool RandomInSay { get; set; } = true;
     /// <summary>Tab lists the game's auto-translate phrases that fit what was typed.</summary>
     public bool SuggestPhrases { get; set; } = true;
     /// <summary>Words someone added to their own dictionary.</summary>
@@ -410,7 +414,11 @@ public class ChatSettings
     }
 
     /// <summary>The lines a text goes out as, with formatting only for those who can see it.</summary>
-    public List<string> Lines(string prefix, string text) => Outgoing.Lines(prefix, text, Formats, SentMark());
+    public List<string> Lines(string prefix, string text)
+    {
+        var lines = Outgoing.Lines(prefix, text, Formats, SentMark());
+        return RandomInSay && lines is [var line] && Outgoing.RollsIn(prefix, line) == Channel.Say ? [Outgoing.Random(line)] : lines;
+    }
 
     /// <summary>
     /// What direct messages are marked with. Up to 0.57.0 one without it counted as written without ModernChat, whatever the server

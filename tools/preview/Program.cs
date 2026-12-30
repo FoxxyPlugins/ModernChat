@@ -130,6 +130,20 @@ if (Environment.GetEnvironmentVariable("UNTIL") == "rolls")
     Roll(Channel.Party, Story.Nell, "\uE040Random! (1-20) \uE03E16\uE041");
     Roll(Channel.Party, Story.Nell, "\uE040 Hello! \uE041 nice roll :smile:");
     Shot("rolls");
+    host.Settings.Deathroll = true;
+    Roll(Channel.Roll, null, "Random! Nell Ashdown rolls a \uE03E377 (out of 887). [Roll \uE03E]");
+    Roll(Channel.Party, Story.Nell, "\uE040Random! (1-377) \uE03E1\uE041");
+    Shot("deathroll");
+    // Two clicks on Nell's button: only the first counts.
+    if (Environment.GetEnvironmentVariable("CLICK")?.Split(',').Select(float.Parse).ToArray() is [var left, var top])
+        for (var i = 0; i < 2; i++) Shot("deathroll-click", new Vector2(left, top), click: true);
+    var usual = size;
+    size.X = 640;
+    Shot("deathroll-narrow");
+    size = usual;
+    settingsOpen = true;
+    settings.Section = "General";
+    Shot("deathroll-settings");
     return;
 }
 

@@ -136,6 +136,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
 
         Title("Messages");
         Toggle("Reactions", s.ShowReactions, x => s.ShowReactions = x);
+        Toggle("Enable Roll button for Deathroll", s.Deathroll, x => s.Deathroll = x);
         Title("Typing");
         Toggle("Keep typing after sending", s.KeepTyping, x => s.KeepTyping = x, "Otherwise the keyboard goes back to your character. Enter in an empty box does the same.");
         Title("Window");
@@ -518,6 +519,7 @@ public sealed class SettingsPage(IChatHost host, ChatView view, Action close)
 
         Title("Commands");
         Toggle("Suggest plugin commands after a /", s.SuggestCommands, x => s.SuggestCommands = x, "Tab or a click fills one in. Nothing runs until you send it.");
+        Toggle("Turn /dice into /random in Say", s.RandomInSay, x => s.RandomInSay = x, "/dice only works in Party, Free Company, Alliance, PvP Team and linkshell chats. With this on, /dice in Say rolls /random instead, which everyone nearby can see.");
 
         Title("Auto-translate");
         Toggle("Find auto-translate phrases with Tab", s.SuggestPhrases, x => s.SuggestPhrases = x, "Type the start of a phrase and press Tab. Tab, Enter or a click puts the marked one in. Everyone reads it in their own language.");

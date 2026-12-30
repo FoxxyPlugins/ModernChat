@@ -83,6 +83,9 @@ public static partial class Outgoing
     /// <summary>The channel the game's own chat has to be on for a "/dice" that names none, so that the game answers as it does there. Null for any other line.</summary>
     public static Channel? RollsIn(string prefix, string line) => Dice.IsMatch(line) ? Nearby(prefix) : null;
 
+    /// <summary>A "/dice" that names no channel as "/random", with the same highest number.</summary>
+    public static string Random(string line) => Dice.Replace(line, m => m.Groups[1].Success ? $"/random {m.Groups[1].Value}" : "/random");
+
     /// <summary>Whether this is a roll that can't be made where the prefix sends to.</summary>
     public static bool NoDice(string prefix, string text) => Roll(prefix, text) is "";
 

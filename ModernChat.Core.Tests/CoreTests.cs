@@ -697,6 +697,22 @@ public class CoreTests
     }
 
     [Fact]
+    public void Dice_in_say_are_random_when_wanted()
+    {
+        var s = new ChatSettings();
+        var say = Outgoing.Prefix(Channel.Say);
+        Assert.Equal(["/random 20"], s.Lines(say, " /Dice  20"));
+        Assert.Equal(["/random"], s.Lines(say, "/dice"));
+        Assert.Equal(["/random 20"], s.Lines(Outgoing.Prefix(Channel.Emote), "/dice 20"));
+        Assert.Equal(["/dice p 20"], s.Lines(say, "/dice p 20"));
+        Assert.Equal(["/dice party 20"], s.Lines(Outgoing.Prefix(Channel.Party), "/dice 20"));
+        Assert.Equal(["/dice"], s.Lines(Outgoing.Prefix(Channel.Yell), "/dice"));
+        Assert.Equal(["/say hi"], s.Lines(say, "hi"));
+        s.RandomInSay = false;
+        Assert.Equal(["/dice 20"], s.Lines(say, "/dice 20"));
+    }
+
+    [Fact]
     public void Signs_of_the_game_are_cut_out_of_a_text()
     {
         // Two real places of the list, and one that is not used.

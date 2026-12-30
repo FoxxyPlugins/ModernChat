@@ -29,6 +29,7 @@ public static partial class Outgoing
             if (Address(text) is { } address) (prefix, text) = (address, text[address.Length..].Trim());
             else
             {
+                if (Roll(prefix, text) is { } roll) return roll.Length > 0 ? [roll] : [];
                 text = Phrases.Around(text, t => Emoji.ToCodes(string.Join(' ', t.Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))));
                 return Bytes(text) <= LineLimit ? [text] : [];
             }
@@ -56,6 +57,37 @@ public static partial class Outgoing
         if (text.Length > 0) parts.Add(text);
         return parts.Select((part, i) => prefix + Marked($"{part} ({i + 1}/{parts.Count})")).ToList();
     }
+
+    [GeneratedRegex(@"\A\s*/dice(?:\s+(\d+))?\s*\z", RegexOptions.IgnoreCase)]
+    private static partial Regex Dice { get; }
+
+    /// <summary>
+    /// "/dice" without a channel rolls in the one the game's own chat is on, which can be another than the tab's, so the tab's is named.
+    /// The channels it can't name stay out of the line, see <see cref="RollsIn"/>. Empty where nothing can be rolled, null for any other text.
+    /// </summary>
+    private static string? Roll(string prefix, string text)
+    {
+        if (Dice.Match(text) is not { Success: true } dice) return null;
+        var limit = dice.Groups[1].Success ? " " + dice.Groups[1].Value : "";
+        return Channels.FromCommand(prefix) switch
+        {
+            Channel.Party or Channel.Alliance or Channel.FreeCompany or Channel.PvpTeam or (>= Channel.Linkshell1 and <= Channel.CrossLinkshell8)
+                => $"/dice {Channels.FromCommand(prefix)!.Value.Info().Command![1..]}{limit}",
+            _ => Nearby(prefix) != null ? "/dice" + limit : "",
+        };
+    }
+
+    private static Channel? Nearby(string prefix) => Emote.IsMatch(prefix + "_") ? Channel.Say
+        : Channels.FromCommand(prefix) is (Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork) and var channel ? channel : null;
+
+    /// <summary>The channel the game's own chat has to be on for a "/dice" that names none, so that the game answers as it does there. Null for any other line.</summary>
+    public static Channel? RollsIn(string prefix, string line) => Dice.IsMatch(line) ? Nearby(prefix) : null;
+
+    /// <summary>A "/dice" that names no channel as "/random", with the same highest number.</summary>
+    public static string Random(string line) => Dice.Replace(line, m => m.Groups[1].Success ? $"/random {m.Groups[1].Value}" : "/random");
+
+    /// <summary>Whether this is a roll that can't be made where the prefix sends to.</summary>
+    public static bool NoDice(string prefix, string text) => Roll(prefix, text) is "";
 
     [GeneratedRegex(@"\A\s*/(?:em|emote)(?:\s+|\z)", RegexOptions.IgnoreCase)]
     private static partial Regex EmoteCommand { get; }

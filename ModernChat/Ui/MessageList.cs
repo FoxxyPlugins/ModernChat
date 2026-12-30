@@ -22,6 +22,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
     private bool openMenu;
     private ChatLine? pinnedHover;
     private bool rp;
+    private static DateTime rolled;
     private readonly ItemMenu itemMenu = new(host);
 
     /// <summary>Goes to the newest message.</summary>
@@ -42,7 +43,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         times = s.ShowTimestamps ? TimeColumn.For(font, s.Clock24) : default;
 
         // Anything that changes how a message is laid out empties the cache.
-        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}|{s.ShowReactions}|{Emoji.Version}";
+        var now = $"{times}|{plain}|{width}|{font}|{s.Faces}|{s.Markdown}|{s.BigEmoji}|{s.NameStyle}|{s.StreamerMode}|{s.ShowWorld}|{s.ShowTimestamps}|{s.Clock24}|{s.ShowReactions}|{s.Deathroll}|{Emoji.Version}";
         if (shown != conversation || look != now)
         {
             placed.Clear();
@@ -112,7 +113,8 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         var day = before == null ? date != DateTime.Today : before.Time.LocalDateTime.Date != date;
         var said = IsSaid(line) ? Theme.TextWidth(Tag(line, combined) + Name(line, combined) + Colon(line), font) + Theme.Px(5) : 0;
         var room = width - Gutter * 2;
-        var layout = new MessageLayout(line, room, times.Width + said, font, host.Settings.Faces, host.Settings.BigEmoji, host.Settings.Markdown);
+        var layout = new MessageLayout(line, room, times.Width + said, font, host.Settings.Faces, host.Settings.BigEmoji, host.Settings.Markdown,
+            host.Settings.Deathroll ? Deathroll.WithButton(line, host.Me) : null);
         var textTop = day ? Theme.Px(18) : 0;
         // Reactions stand behind the text; they only take a line of their own when there is no room left.
         var below = HasPills(line) && layout.End + Theme.Px(6) + PillsWidth(line) > room;
@@ -247,7 +249,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             if (atom.Emoji != null)
             {
                 Theme.DrawEmoji(host, draw, atom.Emoji, spot + new Vector2(0, (p.Layout.LineHeight - p.Layout.EmojiSize) / 2), p.Layout.EmojiSize);
-                if (over && Theme.Hit(spot, spot + new Vector2(p.Layout.EmojiSize))) Theme.Tip(atom.Emoji.Code);
+                if (over && atom.Emoji.Source != EmojiSource.Sign && Theme.Hit(spot, spot + new Vector2(p.Layout.EmojiSize))) Theme.Tip(atom.Emoji.Code);
                 continue;
             }
 
@@ -261,12 +263,16 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         {
             Theme.Hand();
             if (link.Link == LinkKind.Item && host.Card(link) is { } itemCard) ItemPopup.Draw(host, itemCard);
-            else Theme.Tip(link.Link switch { LinkKind.Url => link.Data ?? "", _ => host.Describe(link) });
+            else Theme.Tip(link.Link switch { LinkKind.Url or LinkKind.Roll => link.Data ?? "", _ => host.Describe(link) });
             if (link.Link == LinkKind.Item)
             {
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) itemMenu.Open(link);
             }
-            else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) host.OpenLink(link);
+            else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            {
+                if (link.Link == LinkKind.Roll) Roll(line);
+                else host.OpenLink(link);
+            }
         }
 
         if (HasPills(line)) Pills(line, body + (p.PillsBelow ? new Vector2(0, p.Layout.Height + Theme.Px(1)) : new Vector2(p.Layout.End + Theme.Px(6), p.Layout.Height - (p.Layout.LineHeight + Theme.Px(17)) / 2)), over);
@@ -285,6 +291,14 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         }
 
         if (over && link?.Link != LinkKind.Item && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) (menuLine, menuPeople, openMenu) = (line, people, true);
+    }
+
+    /// <summary>Makes the next roll in Deathroll. A second click right after the first is a slip, and would roll again.</summary>
+    private void Roll(ChatLine line)
+    {
+        if (DateTime.UtcNow - rolled < TimeSpan.FromSeconds(2) || Deathroll.After(line, host.Me) is not { } next) return;
+        rolled = DateTime.UtcNow;
+        host.Send(next.Prefix, next.Command);
     }
 
     /// <summary>The person a word names with an @, if there is one. The word behind a first name only counts when it is their last name.</summary>
@@ -496,14 +510,14 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             {
                 var own = menuPeople.Count > 1;
                 if (own && !ImGui.BeginMenu(person.Key)) continue;
-                PersonCard.Actions(host, person, !own);
+                PersonCard.Actions(host, person, card.Message, !own);
                 if (ImGui.Selectable("Player options...")) card.Open(person);
                 if (own) ImGui.EndMenu();
             }
         }
         else if (menuLine is { } line)
         {
-            if ((line.With ?? line.Player) is { } sender) PersonCard.Actions(host, sender, true);
+            if ((line.With ?? line.Player) is { } sender) PersonCard.Actions(host, sender, card.Message, true);
             if (line.Waiting is { Delivered: false, TakeBack: false } waits && ImGui.Selectable(WaitAction(waits))) host.TakeBack(waits);
             if (ImGui.Selectable("Copy message")) ImGui.SetClipboardText(line.IsWritten ? (line.Action ? Name(line, false) + " " : "") + Markdown.Split(line.Text) : line.Text);
             if ((line.With ?? line.Player) is { } player)

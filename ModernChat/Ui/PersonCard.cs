@@ -24,6 +24,9 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
 
     public void Open(PlayerId who) => (player, open) = (who, true);
 
+    /// <summary>Opens the direct messages with someone, ready to type.</summary>
+    public void Message(PlayerId who) => message(who);
+
     public void Draw()
     {
         if (open) ImGui.OpenPopup("##person");
@@ -74,12 +77,14 @@ public sealed class PersonCard(IChatHost host, Action<PlayerId> message)
     }
 
     /// <summary>What the right-click menus have for a player: the game's own actions for them.</summary>
+    /// <param name="tell">Opens the direct messages with them, ready to type.</param>
     /// <param name="named">With their name, where it isn't clear whose menu it is.</param>
-    public static void Actions(IChatHost host, PlayerId player, bool named = false)
+    public static void Actions(IChatHost host, PlayerId player, Action<PlayerId> tell, bool named = false)
     {
         if (player == host.Me) return;
         ImGui.PushID(player.Key);
         TargetItem(host, player, named);
+        if (ImGui.Selectable("Send Tell")) tell(player);
         Item(host, player, PlayerAction.Plate, "Adventurer Plate");
         Item(host, player, PlayerAction.AddFriend, "Add Friend");
         if (ImGui.BeginMenu("Party Options"))

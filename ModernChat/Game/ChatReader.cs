@@ -115,6 +115,12 @@ public static class ChatReader
                     var (begins, value) = ReadColor(raw);
                     Change(begins, value ?? Color());
                     break;
+                case IconPayload icon when GameSigns.Letter((uint)icon.Icon) is { } sign:
+                    plain.Append(sign);
+                    break;
+                case RawPayload raw when raw.Data is [_, (byte)MacroCode.Icon2, ..]:
+                    if (ReadIcon(raw) is { } small) plain.Append(small);
+                    break;
                 case NewLinePayload:
                     plain.Append('\n');
                     break;
@@ -143,6 +149,14 @@ public static class ChatReader
             };
         }
 
+        return null;
+    }
+
+    /// <summary>The other way the game writes an icon.</summary>
+    private static char? ReadIcon(RawPayload raw)
+    {
+        foreach (var payload in new ReadOnlySeStringSpan(raw.Data))
+            return payload.TryGetExpression(out var number) && number.TryGetUInt(out var icon) ? GameSigns.Letter(icon) : null;
         return null;
     }
 

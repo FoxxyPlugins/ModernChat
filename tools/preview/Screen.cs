@@ -56,9 +56,12 @@ public sealed unsafe class Screen
     /// <summary>Emotes that the plugin gets elsewhere. PICTURES is a folder with them, by number or id.</summary>
     public EmojiPicture? Picture(EmojiInfo emoji)
     {
-        var name = emoji.Source == EmojiSource.Game ? emoji.Icon.ToString() : emoji.Id;
+        var name = emoji.Source == EmojiSource.Sign ? "fonticon" : emoji.Source == EmojiSource.Game ? emoji.Icon.ToString() : emoji.Id;
         if (!pictures.TryGetValue(name, out var picture)) pictures[name] = picture = Load(name);
         if (picture is not { } found) return null;
+        if (emoji.Source == EmojiSource.Sign)
+            return new(found.Texture, new Vector2(emoji.X / GameSigns.Width, emoji.Y / GameSigns.Height),
+                new Vector2((emoji.X + emoji.Width) / GameSigns.Width, (emoji.Y + emoji.Height) / GameSigns.Height), emoji.Shape);
         if (found.Moving is not { } moving) return new(found.Texture, Vector2.Zero, Vector2.One, found.Shape);
         var frame = moving.Ends.Length / 3;
         var size = new Vector2((float)moving.Width / moving.SheetWidth, (float)moving.Height / moving.SheetHeight);

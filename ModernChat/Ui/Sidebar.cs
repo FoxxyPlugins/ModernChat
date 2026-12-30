@@ -145,7 +145,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         if (ImGui.Selectable(person?.Pinned == true ? "Unpin" : "Pin to the top")) Edit(player, p => p.Pinned = !p.Pinned);
         if (ImGui.Selectable("RP mode", person?.RpMode == true)) host.SetRpMode(player, person?.RpMode != true);
         ImGui.Separator();
-        PersonCard.Actions(host, player);
+        PersonCard.Actions(host, player, view.Write);
         if (ImGui.Selectable("Player options...")) view.OpenCard(player);
         if (ImGui.Selectable("Open in its own window")) host.PopOut(conversation);
         if (ImGui.Selectable("Mark as read")) ChatBook.Read(conversation);

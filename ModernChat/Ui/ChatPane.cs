@@ -19,7 +19,12 @@ public sealed class ChatPane
     {
         this.host = host;
         picker = new EmojiPicker(host, "##picker");
-        card = new PersonCard(host, message);
+        card = new PersonCard(host, who =>
+        {
+            // Their messages are open here already.
+            if (shown?.With == who) Composer!.Focus();
+            else message(who);
+        });
         messages = new MessageList(host, picker, card);
         people = new PeoplePicker(host);
         Composer = new Composer(host, picker);
@@ -148,7 +153,7 @@ public sealed class ChatPane
 
             if (Menus.Begin("##name"))
             {
-                PersonCard.Actions(host, person);
+                PersonCard.Actions(host, person, card.Message);
                 if (ImGui.Selectable("Player options...")) card.Open(person);
                 ImGui.EndPopup();
             }

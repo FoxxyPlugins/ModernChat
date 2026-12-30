@@ -12,6 +12,8 @@ public enum EmojiSource
     /// <summary>Pictures from the game's own files.</summary>
     Game,
     BetterTtv,
+    /// <summary>One of the <see cref="GameSigns"/>.</summary>
+    Sign,
 }
 
 /// <summary>One emoji and where its picture sits on the sheet.</summary>
@@ -24,6 +26,11 @@ public sealed record EmojiInfo(IReadOnlyList<string> Names, int X, int Y, string
     public EmojiSource Source { get; init; }
     /// <summary>The number of the game's picture.</summary>
     public uint Icon { get; init; }
+    /// <summary>The size on the sheet, for a <see cref="EmojiSource.Sign"/>.</summary>
+    public int Width { get; init; } = 1;
+    public int Height { get; init; } = 1;
+    /// <summary>How wide it is for its height.</summary>
+    public float Shape => (float)Width / Height;
     /// <summary>What BetterTTV knows it by.</summary>
     public string Id { get; init; } = "";
     /// <summary>Also read when it stands alone without colons, as people write it on Twitch.</summary>

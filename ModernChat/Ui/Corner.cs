@@ -37,6 +37,9 @@ public sealed class Corner
     public static void Outline()
     {
         var window = ImGuiP.GetCurrentWindow();
+        // Docked with another window, its grip belongs to the window that holds them both. That one isn't there yet
+        // for the first frames after the start, and asking ImGui for the grip then crashes the game.
+        if (Homeless(window)) return;
         var grip = ImGuiP.GetWindowResizeCornerID(window, 0);
         var held = ImGuiP.GetActiveID() == grip;
         var bold = held || ImGuiP.GetHoveredID() == grip;
@@ -61,4 +64,7 @@ public sealed class Corner
 
         ImGui.EndChild();
     }
+
+    private static unsafe bool Homeless(ImGuiWindowPtr window) =>
+        window.Handle->DockIsActive && (window.Handle->DockNode == null || window.Handle->DockNode->HostWindow == null);
 }

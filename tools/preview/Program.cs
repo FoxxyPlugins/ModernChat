@@ -6,7 +6,14 @@ using ModernChat.Preview;
 using ModernChat.Ui;
 
 // Usage: dotnet run -- <text font.ttf> <icon font.ttf> <output folder>
+// Or: dotnet run -- docked
 // WIDE=1 makes room for a wide settings window; clicks in the other pictures are for the usual size.
+if (args is ["docked"])
+{
+    Docked.Run();
+    return;
+}
+
 var Width = Environment.GetEnvironmentVariable("WIDE") != null ? 1500 : 1040;
 const int Height = 1040;
 var output = args[2];
@@ -119,6 +126,34 @@ void Drag(float x)
 ImGui.GetIO().BackendFlags |= ImGuiBackendFlags.HasMouseCursors;
 ImGui.GetIO().ConfigWindowsResizeFromEdges = true;
 view.Show(host.Settings.Tabs[0]);
+if (Environment.GetEnvironmentVariable("UNTIL") == "rolls")
+{
+    // Rolls as the game writes them. PICTURES needs its fonticon_ps5.tex as fonticon.png. The places of the arrows are a guess.
+    byte[] Sign(params ushort[] numbers) => [.. numbers.Concat(new ushort[8 - numbers.Length]).SelectMany(BitConverter.GetBytes)];
+    GameSigns.Read([.. "gftd0100"u8, 3, 0, 0, 0, 0, 0, 0, 0, .. Sign(54, 100, 0, 12, 20), .. Sign(55, 112, 0, 12, 20), .. Sign(73, 220, 20, 20, 20)]);
+    void Roll(Channel channel, PlayerId? who, string text) => host.Book.Add(new ChatLine { Channel = channel, Player = who, Runs = [new(text)] });
+    Roll(Channel.Party, Story.Me, "\uE040Random! \uE03E633\uE041");
+    Roll(Channel.Roll, null, "Random! You roll a \uE03E632.");
+    Roll(Channel.Party, Story.Nell, "\uE040Random! (1-20) \uE03E16\uE041");
+    Roll(Channel.Party, Story.Nell, "\uE040 Hello! \uE041 nice roll :smile:");
+    Shot("rolls");
+    host.Settings.Deathroll = true;
+    Roll(Channel.Roll, null, "Random! Nell Ashdown rolls a \uE03E377 (out of 887). [Roll \uE03E]");
+    Roll(Channel.Party, Story.Nell, "\uE040Random! (1-377) \uE03E1\uE041");
+    Shot("deathroll");
+    // Two clicks on Nell's button: only the first counts.
+    if (Environment.GetEnvironmentVariable("CLICK")?.Split(',').Select(float.Parse).ToArray() is [var left, var top])
+        for (var i = 0; i < 2; i++) Shot("deathroll-click", new Vector2(left, top), click: true);
+    var usual = size;
+    size.X = 640;
+    Shot("deathroll-narrow");
+    size = usual;
+    settingsOpen = true;
+    settings.Section = "General";
+    Shot("deathroll-settings");
+    return;
+}
+
 Shot("general");
 Shot("reopen", new Vector2(600, 200), click: true);
 Reopen("reopen-enter", "", false);
@@ -868,11 +903,16 @@ Shot("mention-tab", new Vector2(120, 262), click: true, button: 1);
 // The game's own actions for a player. Sol is nearby and not in the party, Nell is a friend in it, Wren is far away.
 Shot("actions-close", new Vector2(700, 900), click: true);
 Shot("actions", new Vector2(870, 272), click: true, button: 1);
-for (var i = 0; i < 6; i++) Shot("actions-party", new Vector2(850, 428));
-for (var i = 0; i < 6; i++) Shot("actions-blacklist", new Vector2(850, 470));
+for (var i = 0; i < 6; i++) Shot("actions-party", new Vector2(850, 470));
+for (var i = 0; i < 6; i++) Shot("actions-blacklist", new Vector2(850, 512));
 Shot("actions-close", new Vector2(700, 900), click: true);
 Shot("actions-far", new Vector2(120, 300), click: true, button: 1);
-for (var i = 0; i < 6; i++) Shot("actions-far-plate", new Vector2(200, 475));
+for (var i = 0; i < 6; i++) Shot("actions-far-plate", new Vector2(200, 510));
+Shot("actions-close", new Vector2(700, 900), click: true);
+Shot("actions", new Vector2(870, 272), click: true, button: 1);
+Shot("actions-tell-hover", new Vector2(850, 345));
+Shot("actions-tell", new Vector2(850, 345), click: true);
+view.Show(host.Settings.Tabs[0]);
 
 // An item: the tooltip, its menu, and a link added behind what was typed.
 Shot("item-close", new Vector2(700, 900), click: true);

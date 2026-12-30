@@ -250,6 +250,8 @@ public class ChatSettings
     public bool TimeOnHover { get; set; } = true;
     /// <summary>Off, reactions can't be sent and those of others don't show. They are still kept, for when it is turned on again.</summary>
     public bool ShowReactions { get; set; } = true;
+    /// <summary>A button behind the rolls of others that rolls with their number as the highest, see <see cref="Core.Deathroll"/>.</summary>
+    public bool Deathroll { get; set; } = true;
     public bool Clock24 { get; set; } = true;
     public bool LightTheme { get; set; }
     /// <summary>A background color of one's own, instead of the theme's. The other colors follow it.</summary>
@@ -309,6 +311,8 @@ public class ChatSettings
     public bool SpellCheck { get; set; } = true;
     /// <summary>Shows plugin commands to pick from after a slash.</summary>
     public bool SuggestCommands { get; set; } = true;
+    /// <summary>The game has no /dice in Say. With this on, it goes out as /random there.</summary>
+    public bool RandomInSay { get; set; } = true;
     /// <summary>Tab lists the game's auto-translate phrases that fit what was typed.</summary>
     public bool SuggestPhrases { get; set; } = true;
     /// <summary>Words someone added to their own dictionary.</summary>
@@ -325,7 +329,7 @@ public class ChatSettings
     /// <summary>The game's own windows cover the chat, not the other way around.</summary>
     public bool BehindGame { get; set; } = true;
 
-    /// <summary>Which round of starting tabs was handed out already.</summary>
+    /// <summary>Which round of starting tabs, and of settings that changed for everyone, was handed out already.</summary>
     public int TabsGiven { get; set; }
 
     /// <summary>The last <see cref="News"/> this person closed.</summary>
@@ -337,11 +341,13 @@ public class ChatSettings
     public void EnsureDefaults()
     {
         var given = TabsGiven;
-        TabsGiven = 4;
+        TabsGiven = 5;
         // To a new install, nothing is an update.
         if (given == 0 && Tabs.Count == 0) NewsSeen = News.Number;
         // Shared before 0.14, without the server. It can be shared again.
         foreach (var tab in Tabs.Where(t => t.IsShared && t.Secret.Length == 0)) tab.Unshare();
+        // Off at first in 0.70.12 to 0.70.16, and saved like that. It can still be turned off for good.
+        if (given < 5) Deathroll = true;
         // Room for one more button under the tabs.
         if (given < 3 && TabsWidth == 110) TabsWidth = 124;
         if (Tabs.Count == 0) FirstTabs();
@@ -368,12 +374,15 @@ public class ChatSettings
         if (Tabs.All(t => t.Closed)) Tabs[0].Closed = false;
     }
 
-    /// <summary>Starts a group chat. It sends to the party at first: Say would be heard by everyone nearby.</summary>
+    /// <summary>
+    /// Starts a group chat. It sends to the party at first: Say would be heard by everyone nearby.
+    /// What its people say elsewhere is left out until it is turned on at the top; Tell is what is said in the group chat itself.
+    /// </summary>
     public TabSettings NewGroup(IEnumerable<PlayerId> people)
     {
         var name = "Group Chat";
         for (var i = 2; Tabs.Any(t => t.Name == name); i++) name = $"Group Chat {i}";
-        var group = new TabSettings { Name = name, Group = true, Channels = [Channel.Say, Channel.Emote, Channel.Tell, Channel.Party], SendTo = Channel.Party };
+        var group = new TabSettings { Name = name, Group = true, Channels = [Channel.Tell], SendTo = Channel.Party };
         foreach (var player in people) AddTo(group, player);
         Tabs.Add(group);
         return group;
@@ -407,7 +416,11 @@ public class ChatSettings
     }
 
     /// <summary>The lines a text goes out as, with formatting only for those who can see it.</summary>
-    public List<string> Lines(string prefix, string text) => Outgoing.Lines(prefix, text, Formats, SentMark());
+    public List<string> Lines(string prefix, string text)
+    {
+        var lines = Outgoing.Lines(prefix, text, Formats, SentMark());
+        return RandomInSay && lines is [var line] && Outgoing.RollsIn(prefix, line) == Channel.Say ? [Outgoing.Random(line)] : lines;
+    }
 
     /// <summary>
     /// What direct messages are marked with. Up to 0.57.0 one without it counted as written without ModernChat, whatever the server

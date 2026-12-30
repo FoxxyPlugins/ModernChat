@@ -77,7 +77,7 @@ public static partial class TextLog
             Player = player,
             With = with,
             Speaker = match.Groups["speaker"].Value,
-            Own = player == me,
+            Own = player == me || player == null && channel.IsOwnWithoutLink(action, match.Groups["speaker"].Value),
             Action = action,
             Runs = Runs(text),
             Battle = battle,

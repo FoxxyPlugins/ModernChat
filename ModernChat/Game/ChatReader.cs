@@ -42,7 +42,7 @@ public static class ChatReader
             With = with,
             Speaker = sender == null ? written : "",
             Action = message.LogKind == XivChatType.CustomEmote,
-            Own = outgoing || sender == me,
+            Own = outgoing || sender == me || sender == null && channel.IsOwnWithoutLink(message.LogKind == XivChatType.CustomEmote, written),
             Runs = runs,
             Marked = marked,
             Battle = BattleKind.FromGame((int)message.LogKind, (int)message.SourceKind, (int)message.TargetKind),

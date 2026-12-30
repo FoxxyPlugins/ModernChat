@@ -6,7 +6,14 @@ using ModernChat.Preview;
 using ModernChat.Ui;
 
 // Usage: dotnet run -- <text font.ttf> <icon font.ttf> <output folder>
+// Or: dotnet run -- docked
 // WIDE=1 makes room for a wide settings window; clicks in the other pictures are for the usual size.
+if (args is ["docked"])
+{
+    Docked.Run();
+    return;
+}
+
 var Width = Environment.GetEnvironmentVariable("WIDE") != null ? 1500 : 1040;
 const int Height = 1040;
 var output = args[2];

@@ -57,6 +57,20 @@ public class DeathrollTests
         Assert.Equal("/random 377", runs[^1].Data);
         Assert.Single(runs, r => r.Link != LinkKind.None);
         Assert.Null(Deathroll.WithButton(Line(Channel.Say, "hello", Other), Me));
-        Assert.False(new ChatSettings().Deathroll);
+    }
+
+    [Fact]
+    public void The_button_is_on_for_everyone_until_they_turn_it_off()
+    {
+        var fresh = new ChatSettings();
+        fresh.EnsureDefaults();
+        Assert.True(fresh.Deathroll);
+        // Testers have the old default saved.
+        var tester = new ChatSettings { TabsGiven = 4, Tabs = [new TabSettings { Name = "Mine" }], Deathroll = false };
+        tester.EnsureDefaults();
+        Assert.True(tester.Deathroll);
+        tester.Deathroll = false;
+        tester.EnsureDefaults();
+        Assert.False(tester.Deathroll);
     }
 }

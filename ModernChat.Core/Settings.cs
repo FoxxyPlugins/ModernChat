@@ -251,7 +251,7 @@ public class ChatSettings
     /// <summary>Off, reactions can't be sent and those of others don't show. They are still kept, for when it is turned on again.</summary>
     public bool ShowReactions { get; set; } = true;
     /// <summary>A button behind the rolls of others that rolls with their number as the highest, see <see cref="Core.Deathroll"/>.</summary>
-    public bool Deathroll { get; set; }
+    public bool Deathroll { get; set; } = true;
     public bool Clock24 { get; set; } = true;
     public bool LightTheme { get; set; }
     /// <summary>A background color of one's own, instead of the theme's. The other colors follow it.</summary>
@@ -329,7 +329,7 @@ public class ChatSettings
     /// <summary>The game's own windows cover the chat, not the other way around.</summary>
     public bool BehindGame { get; set; } = true;
 
-    /// <summary>Which round of starting tabs was handed out already.</summary>
+    /// <summary>Which round of starting tabs, and of settings that changed for everyone, was handed out already.</summary>
     public int TabsGiven { get; set; }
 
     /// <summary>The last <see cref="News"/> this person closed.</summary>
@@ -341,11 +341,13 @@ public class ChatSettings
     public void EnsureDefaults()
     {
         var given = TabsGiven;
-        TabsGiven = 4;
+        TabsGiven = 5;
         // To a new install, nothing is an update.
         if (given == 0 && Tabs.Count == 0) NewsSeen = News.Number;
         // Shared before 0.14, without the server. It can be shared again.
         foreach (var tab in Tabs.Where(t => t.IsShared && t.Secret.Length == 0)) tab.Unshare();
+        // Off at first in 0.70.12 to 0.70.16, and saved like that. It can still be turned off for good.
+        if (given < 5) Deathroll = true;
         // Room for one more button under the tabs.
         if (given < 3 && TabsWidth == 110) TabsWidth = 124;
         if (Tabs.Count == 0) FirstTabs();

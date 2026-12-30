@@ -26,6 +26,14 @@ public static class Channels
     /// <summary>Whether people talk here, as opposed to the game reporting something.</summary>
     public static bool IsConversation(this Channel channel) => channel.Info().Group != ChannelGroup.Game && channel != Channel.Emote;
 
+    /// <summary>
+    /// Whether a line without a link to a player is an own one. The game links everyone else in the channels people talk in. The name
+    /// can't tell, because plugins such as Character Select+ show another one than the character's.
+    /// </summary>
+    /// <param name="action">What was typed after /em.</param>
+    /// <param name="name">The name in front of the line.</param>
+    public static bool IsOwnWithoutLink(this Channel channel, bool action, string name) => name.Length > 0 && channel != Channel.Tell && (action || channel.IsConversation());
+
     /// <summary>Channels a message can be sent to from a combined tab. Tells go to a person instead.</summary>
     public static IEnumerable<ChannelInfo> Sendable => All.Where(c => c.Command != null);
 

@@ -34,6 +34,7 @@ public class DeathrollTests
     [Theory]
     [InlineData(Channel.Party, "\uE040Random! \uE03E633\uE041", "/dice party 633")]
     [InlineData(Channel.FreeCompany, "\uE040Random! (1-887) \uE03E16\uE041", "/dice freecompany 16")]
+    [InlineData(Channel.FreeCompany, "\uE040Random! \uE03E675\uE041 [Roll \uE03E]", "/dice freecompany 675")]
     [InlineData(Channel.CrossLinkshell2, "Random! (1-20) 16 [Roll ]", "/dice cwlinkshell2 16")]
     [InlineData(Channel.Party, "Würfeln! (1-887) 16", "/dice party 16")]
     [InlineData(Channel.Party, "Lancer d'un dé 887 ! 16", "/dice party 16")]
@@ -46,6 +47,27 @@ public class DeathrollTests
         Assert.Equal(sent, Next(Line(channel, text, Other)));
         Assert.Null(Next(Line(channel, text, Me)));
     }
+
+    [Theory]
+    [InlineData(Channel.FreeCompany, "<Another Name>", true)]
+    [InlineData(Channel.Party, "<Another Name>", true)]
+    [InlineData(Channel.FreeCompany, "Mara Test@Siren:", true)]
+    [InlineData(Channel.FreeCompany, "Nell Test@Siren:", false)]
+    [InlineData(Channel.Npc, "<Gold Saucer Attendant>", false)]
+    public void Own_rolls_have_no_button_also_under_another_name(Channel channel, string who, bool own)
+    {
+        var line = TextLog.Read($"[2026-12-30 17:11:09] {who} \uE040Random! (1-675) \uE03E345\uE041", channel, Me)!;
+        Assert.Equal(own, line.Own);
+        Assert.Equal(channel == Channel.FreeCompany && !own ? "/dice freecompany 345" : null, Next(line));
+    }
+
+    [Theory]
+    [InlineData(Channel.Say, false, "Another Name", true)]
+    [InlineData(Channel.Emote, true, "Another Name", true)]
+    [InlineData(Channel.Emote, false, "Another Name", false)]
+    [InlineData(Channel.Tell, false, "Another Name", false)]
+    [InlineData(Channel.System, false, "", false)]
+    public void Only_own_lines_come_without_a_link(Channel channel, bool action, string name, bool own) => Assert.Equal(own, channel.IsOwnWithoutLink(action, name));
 
     [Fact]
     public void The_button_takes_the_place_of_another_plugins()

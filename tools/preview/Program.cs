@@ -119,6 +119,20 @@ void Drag(float x)
 ImGui.GetIO().BackendFlags |= ImGuiBackendFlags.HasMouseCursors;
 ImGui.GetIO().ConfigWindowsResizeFromEdges = true;
 view.Show(host.Settings.Tabs[0]);
+if (Environment.GetEnvironmentVariable("UNTIL") == "rolls")
+{
+    // Rolls as the game writes them. PICTURES needs its fonticon_ps5.tex as fonticon.png. The places of the arrows are a guess.
+    byte[] Sign(params ushort[] numbers) => [.. numbers.Concat(new ushort[8 - numbers.Length]).SelectMany(BitConverter.GetBytes)];
+    GameSigns.Read([.. "gftd0100"u8, 3, 0, 0, 0, 0, 0, 0, 0, .. Sign(54, 100, 0, 12, 20), .. Sign(55, 112, 0, 12, 20), .. Sign(73, 220, 20, 20, 20)]);
+    void Roll(Channel channel, PlayerId? who, string text) => host.Book.Add(new ChatLine { Channel = channel, Player = who, Runs = [new(text)] });
+    Roll(Channel.Party, Story.Me, "\uE040Random! \uE03E633\uE041");
+    Roll(Channel.Roll, null, "Random! You roll a \uE03E632.");
+    Roll(Channel.Party, Story.Nell, "\uE040Random! (1-20) \uE03E16\uE041");
+    Roll(Channel.Party, Story.Nell, "\uE040 Hello! \uE041 nice roll :smile:");
+    Shot("rolls");
+    return;
+}
+
 Shot("general");
 Shot("reopen", new Vector2(600, 200), click: true);
 Reopen("reopen-enter", "", false);

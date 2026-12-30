@@ -63,21 +63,25 @@ public static partial class Outgoing
 
     /// <summary>
     /// "/dice" without a channel rolls in the one the game's own chat is on, which can be another than the tab's, so the tab's is named.
-    /// The game has no dice for Say; there it is "/random", which people nearby see. Empty where nothing can be rolled, null for any other text.
+    /// The channels it can't name stay out of the line, see <see cref="RollsIn"/>. Empty where nothing can be rolled, null for any other text.
     /// </summary>
     private static string? Roll(string prefix, string text)
     {
         if (Dice.Match(text) is not { Success: true } dice) return null;
         var limit = dice.Groups[1].Success ? " " + dice.Groups[1].Value : "";
-        if (Emote.IsMatch(prefix + "_")) return "/random" + limit;
         return Channels.FromCommand(prefix) switch
         {
-            Channel.Say => "/random" + limit,
             Channel.Party or Channel.Alliance or Channel.FreeCompany or Channel.PvpTeam or (>= Channel.Linkshell1 and <= Channel.CrossLinkshell8)
                 => $"/dice {Channels.FromCommand(prefix)!.Value.Info().Command![1..]}{limit}",
-            _ => "",
+            _ => Nearby(prefix) != null ? "/dice" + limit : "",
         };
     }
+
+    private static Channel? Nearby(string prefix) => Emote.IsMatch(prefix + "_") ? Channel.Say
+        : Channels.FromCommand(prefix) is (Channel.Say or Channel.Yell or Channel.Shout or Channel.NoviceNetwork) and var channel ? channel : null;
+
+    /// <summary>The channel the game's own chat has to be on for a "/dice" that names none, so that the game answers as it does there. Null for any other line.</summary>
+    public static Channel? RollsIn(string prefix, string line) => Dice.IsMatch(line) ? Nearby(prefix) : null;
 
     /// <summary>Whether this is a roll that can't be made where the prefix sends to.</summary>
     public static bool NoDice(string prefix, string text) => Roll(prefix, text) is "";

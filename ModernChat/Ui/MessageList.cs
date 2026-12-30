@@ -247,7 +247,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
             if (atom.Emoji != null)
             {
                 Theme.DrawEmoji(host, draw, atom.Emoji, spot + new Vector2(0, (p.Layout.LineHeight - p.Layout.EmojiSize) / 2), p.Layout.EmojiSize);
-                if (over && Theme.Hit(spot, spot + new Vector2(p.Layout.EmojiSize))) Theme.Tip(atom.Emoji.Code);
+                if (over && atom.Emoji.Source != EmojiSource.Sign && Theme.Hit(spot, spot + new Vector2(p.Layout.EmojiSize))) Theme.Tip(atom.Emoji.Code);
                 continue;
             }
 

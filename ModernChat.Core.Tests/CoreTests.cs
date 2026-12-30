@@ -672,16 +672,52 @@ public class CoreTests
     [InlineData(Channel.CrossLinkshell8, "/dice 100", "/dice cwlinkshell8 100")]
     [InlineData(Channel.FreeCompany, "/dice p 20", "/dice p 20")]
     [InlineData(Channel.FreeCompany, "/random 20", "/random 20")]
-    [InlineData(Channel.Say, "/dice", "/random")]
-    [InlineData(Channel.Say, "/dice 20", "/random 20")]
-    [InlineData(Channel.Emote, "/dice 20", "/random 20")]
-    [InlineData(Channel.Yell, "/dice", null)]
-    [InlineData(Channel.NoviceNetwork, "/dice 20", null)]
+    [InlineData(Channel.Echo, "/dice 20", null)]
     public void Dice_roll_where_the_tab_sends_to(Channel channel, string typed, string? sent)
     {
         var prefix = Outgoing.Prefix(channel);
         Assert.Equal(sent == null ? [] : [sent], Outgoing.Lines(prefix, typed));
         Assert.Equal(sent == null, Outgoing.NoDice(prefix, typed));
+    }
+
+    [Theory]
+    [InlineData(Channel.Say, "/dice", Channel.Say)]
+    [InlineData(Channel.Yell, "/dice 20", Channel.Yell)]
+    [InlineData(Channel.Shout, "/dice", Channel.Shout)]
+    [InlineData(Channel.NoviceNetwork, "/dice 20", Channel.NoviceNetwork)]
+    [InlineData(Channel.Emote, "/dice 20", Channel.Say)]
+    [InlineData(Channel.Say, "/dice p 20", null)]
+    [InlineData(Channel.Say, "/random", null)]
+    [InlineData(Channel.FreeCompany, "/dice 20", null)]
+    public void The_game_answers_for_dice_where_it_has_none(Channel channel, string typed, Channel? from)
+    {
+        var line = Assert.Single(Outgoing.Lines(Outgoing.Prefix(channel), typed));
+        if (from != null) Assert.Equal(typed, line);
+        Assert.Equal(from, Outgoing.RollsIn(Outgoing.Prefix(channel), line));
+    }
+
+    [Fact]
+    public void Signs_of_the_game_are_cut_out_of_a_text()
+    {
+        // Two real places of the list, and one that is not used.
+        byte[] Entry(params ushort[] numbers) => [.. numbers.Concat(new ushort[8 - numbers.Length]).SelectMany(BitConverter.GetBytes)];
+        GameSigns.Read([.. "gftd0100"u8, 3, 0, 0, 0, 0, 0, 0, 0, .. Entry(54, 100, 0, 12, 20), .. Entry(55, 112, 0, 12, 20), .. Entry(73, 220, 20, 20, 20)]);
+        try
+        {
+            Assert.Equal(GameSigns.Dice, GameSigns.Letter(73));
+            Assert.Null(GameSigns.Letter(1));
+            Assert.Null(GameSigns.Letter(0));
+            var parts = GameSigns.Split("\uE040Random! \uE03E633\uE041").ToList();
+            Assert.Equal(["\uE040", "Random! ", "\uE03E", "633", "\uE041"], parts.Select(p => p.Text));
+            Assert.Equal([true, false, true, false, true], parts.Select(p => p.Sign != null));
+            Assert.Equal((440, 381, 40, 40), parts[2].Sign is { } d ? (d.X, d.Y, d.Width, d.Height) : default);
+            Assert.Equal(["a ", "\uE040", "Hello!", "\uE041", " b"], GameSigns.Split("a \uE040 Hello! \uE041 b").Select(p => p.Text));
+            Assert.Equal(["plain"], GameSigns.Split("plain").Select(p => p.Text));
+        }
+        finally
+        {
+            GameSigns.Read([]);
+        }
     }
 
     [Fact]

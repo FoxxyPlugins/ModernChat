@@ -27,8 +27,9 @@ public sealed class MessageLayout
             ? Emoji.Split(piece.Text, faces && talk).SelectMany(p => p.Emoji != null || !talk
                 ? [(p.Text, p.Emoji, piece.Link, piece.Style, piece.Color, (Mention?)null)]
                 : Mentions.Split(p.Text).Select(m => (m.Text, p.Emoji, piece.Link, piece.Style, piece.Color, m.Mention)))
-            : [(piece.Text, null, piece.Link, piece.Style, piece.Color, null)]).ToList();
-        var count = parts.Count(p => p.Emoji != null);
+            : [(piece.Text, null, piece.Link, piece.Style, piece.Color, null)])
+            .SelectMany(p => p is { Emoji: null, Link: null } ? GameSigns.Split(p.Text).Select(s => (s.Text, Emoji: s.Sign, p.Link, p.Style, p.Color, p.Mention)) : [p]).ToList();
+        var count = parts.Count(p => p.Emoji is { Source: not EmojiSource.Sign });
         var big = bigEmoji && count is > 0 and <= 6 && parts.All(p => p.Emoji != null || string.IsNullOrWhiteSpace(p.Text));
 
         EmojiSize = MathF.Round(big ? fontSize * 1.6f : fontSize * 1.1f);
@@ -61,13 +62,37 @@ public sealed class MessageLayout
             x += size + (style.HasFlag(TextStyle.Bold) ? 1 : 0);
         }
 
-        foreach (var (text, emoji, link, style, color, mention) in parts)
+        // What stands right behind one of the game's signs stays on its line, like the number behind the dice.
+        float Behind(int at)
         {
+            var wide = 0f;
+            for (; at < parts.Count; at++)
+            {
+                if (parts[at].Emoji is { } next)
+                {
+                    if (next.Source != EmojiSource.Sign) break;
+                    wide += MathF.Round(EmojiSize * next.Shape) + 1;
+                    continue;
+                }
+
+                var end = parts[at].Text.IndexOfAny([' ', '\n']);
+                wide += Theme.TextWidth(end < 0 ? parts[at].Text : parts[at].Text[..end], fontSize);
+                if (end >= 0) break;
+            }
+
+            return wide;
+        }
+
+        for (var part = 0; part < parts.Count; part++)
+        {
+            var (text, emoji, link, style, color, mention) = parts[part];
             if (emoji != null)
             {
-                if (x + EmojiSize > width && x > 0) Break();
-                Atoms.Add(new(new(x, y), EmojiSize, text, emoji, null));
-                x += EmojiSize + 1;
+                var wide = MathF.Round(EmojiSize * emoji.Shape);
+                var with = emoji.Source == EmojiSource.Sign && text[0] != Phrases.Close ? Behind(part + 1) : 0;
+                if (x + wide + (wide + with < width ? with : 0) > width && x > 0) Break();
+                Atoms.Add(new(new(x, y), wide, text, emoji, null));
+                x += wide + 1;
                 continue;
             }
 

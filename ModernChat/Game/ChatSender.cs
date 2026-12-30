@@ -14,7 +14,7 @@ namespace ModernChat.Game;
 public sealed class ChatSender(IPluginLog log, PhraseBook phrases, Func<PlayerId, ulong> fieldId)
 {
     private static readonly TimeSpan Gap = TimeSpan.FromSeconds(1.5);
-    private readonly Queue<(string Line, Action? Sent)> waiting = [];
+    private readonly Queue<(string Line, Action? Sent, Channel? From)> waiting = [];
     private DateTime next;
 
     /// <summary>When a line with a <see cref="Mark"/> last went out, or null when the last line had none.</summary>
@@ -22,20 +22,24 @@ public sealed class ChatSender(IPluginLog log, PhraseBook phrases, Func<PlayerId
 
     public void Send(IEnumerable<string> lines)
     {
-        foreach (var line in lines) waiting.Enqueue((line, null));
+        foreach (var line in lines) waiting.Enqueue((line, null, null));
     }
 
     /// <param name="sent">Runs when the line really goes out.</param>
-    public void Send(string line, Action sent) => waiting.Enqueue((line, sent));
+    public void Send(string line, Action sent) => waiting.Enqueue((line, sent, null));
+
+    /// <summary>Sends a command as if the game's own chat was on this channel.</summary>
+    public void Send(string line, Channel from) => waiting.Enqueue((line, null, from));
 
     /// <summary>Call every frame, on the game's thread.</summary>
     public void Update()
     {
         if (waiting.Count == 0 || DateTime.UtcNow < next) return;
         next = DateTime.UtcNow + Gap;
-        var (line, sent) = waiting.Dequeue();
+        var (line, sent, from) = waiting.Dequeue();
         sent?.Invoke();
-        if (!TellHere(line)) Type(line);
+        if (from is { } channel) TypeFrom(channel, line);
+        else if (!TellHere(line)) Type(line);
     }
 
     /// <summary>Forgets what is still waiting, so that nothing goes out as another character.</summary>
@@ -80,6 +84,31 @@ public sealed class ChatSender(IPluginLog log, PhraseBook phrases, Func<PlayerId
             if (shell->ChatType != before && Shell(before) is { } index) shell->ChangeChatChannel(before, index, none, true);
             name->Dtor(true);
             home->Dtor(true);
+            none->Dtor(true);
+        }
+    }
+
+    /// <summary>
+    /// "/dice" goes by the channel the game's own chat is on. For the ones it can't name, the chat is put there first, so that the
+    /// game itself answers. Nothing is sent when that didn't work, or the roll would show up somewhere else.
+    /// </summary>
+    private unsafe void TypeFrom(Channel channel, string line)
+    {
+        var shell = RaptureShellModule.Instance();
+        if (shell == null) return;
+        var wanted = channel switch { Channel.Say => 1, Channel.Yell => 4, Channel.Shout => 5, Channel.NoviceNetwork => 8, _ => 0 };
+        if (wanted == 0) return;
+        var before = shell->ChatType;
+        var none = Utf8String.CreateEmpty();
+        try
+        {
+            if (before != wanted) shell->ChangeChatChannel(wanted, 0, none, true);
+            if (shell->ChatType == wanted) Type(line);
+            else log.Warning("{Line} was not sent: the game's chat stayed on {Channel}", line, shell->ChatType);
+        }
+        finally
+        {
+            if (shell->ChatType != before && Shell(before) is { } index) shell->ChangeChatChannel(before, index, none, true);
             none->Dtor(true);
         }
     }

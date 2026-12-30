@@ -302,6 +302,12 @@ public static class Theme
                 return;
             }
 
+            if (emoji.Source == EmojiSource.Sign)
+            {
+                draw.AddImage(picture.Texture, at, at + new Vector2(size * emoji.Shape, size), picture.From, picture.To);
+                return;
+            }
+
             // Not all of them are square. They keep their shape, in the middle of the same space.
             var room = new Vector2(MathF.Min(1, picture.Shape), MathF.Min(1, 1 / picture.Shape)) * size;
             var corner = at + (new Vector2(size) - room) / 2;

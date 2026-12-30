@@ -129,6 +129,15 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
             // After the words, to know which emotes are also usual words.
             emotes.Use(config.BetterTtv);
         });
+        try
+        {
+            GameSigns.Read(GameFile(GameSigns.List));
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Could not read the game's signs");
+        }
+
         config.SetFont();
         drawing = fonts;
         fonts.Use(config.FontSize, config.Font);
@@ -186,6 +195,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
     {
         EmojiSource.BetterTtv => emotes.Picture(emoji),
         EmojiSource.Game when GameEmotePictures.Picture(Plugin.TextureProvider, emoji.Icon) is { } icon => new(icon, Vector2.Zero, Vector2.One, 1),
+        EmojiSource.Sign when Plugin.TextureProvider.GetFromGame(GameSigns.Texture).GetWrapOrDefault() is { } signs => new(signs.Handle,
+            new Vector2(emoji.X / GameSigns.Width, emoji.Y / GameSigns.Height), new Vector2((emoji.X + emoji.Width) / GameSigns.Width, (emoji.Y + emoji.Height) / GameSigns.Height), emoji.Shape),
         _ => null,
     };
 
@@ -1170,6 +1181,12 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         var message = ++messages;
         foreach (var line in config.Lines(prefix, text))
         {
+            if (Outgoing.RollsIn(prefix, line) is { } channel)
+            {
+                sender.Send(line, channel);
+                continue;
+            }
+
             var body = Outgoing.Body(line);
             if (Outgoing.Recipient(line[..^body.Length]) is not { } player)
             {

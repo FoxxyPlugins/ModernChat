@@ -19,12 +19,13 @@ public static unsafe class Behind
     {
         if (covers.Count == 0 || windows.Count == 0) return;
         ref var all = ref ImGui.GetCurrentContext().Handle->Windows;
+        Lower(ref all, windows, covers);
         var holders = new Dictionary<nint, List<Cover>>();
         for (var i = 0; i < all.Size; i++)
         {
             var window = all[i].Handle;
             if (window->Active == 0 || window->RootWindow == null || !windows.Contains(window->RootWindow->ID)) continue;
-            var area = new Box(window->Pos.X, window->Pos.Y, window->Pos.X + window->Size.X, window->Pos.Y + window->Size.Y);
+            var area = Area(window);
             Cut(window, area, covers.Where(c => c.Around.Overlaps(area)).ToList());
 
             // Docked, its background and frame are drawn by the window that holds it. That one can hold other plugins' windows too,
@@ -41,9 +42,66 @@ public static unsafe class Behind
         foreach (var (holder, over) in holders)
         {
             var window = (ImGuiWindow*)holder;
-            Cut(window, new Box(window->Pos.X, window->Pos.Y, window->Pos.X + window->Size.X, window->Pos.Y + window->Size.Y), over);
+            Cut(window, Area(window), over);
         }
     }
+
+    /// <summary>
+    /// The windows of other plugins are always in front of the game's. Where one overlaps both a game window and ours, ours has to be
+    /// behind it too: in front of it, but behind the game window that it covers, would look torn.
+    /// </summary>
+    private static void Lower(ref ImVector<ImGuiWindowPtr> all, IReadOnlyCollection<uint> windows, IReadOnlyList<Cover> covers)
+    {
+        // Ours, or what they are docked in, from back to front.
+        var ours = new List<nint>();
+        for (var i = 0; i < all.Size; i++)
+        {
+            var window = all[i].Handle;
+            if (window->Active != 0 && window->RootWindow != null && window->RootWindowDockTree != null && windows.Contains(window->RootWindow->ID) && !ours.Contains((nint)window->RootWindowDockTree))
+                ours.Add((nint)window->RootWindowDockTree);
+        }
+
+        // Front to back, so that ours keep their order among each other.
+        foreach (var own in ours.OrderByDescending(Index(all)).ToList())
+        {
+            var window = (ImGuiWindow*)own;
+            var area = Area(window);
+            var over = covers.Where(c => c.Around.Overlaps(area)).ToList();
+            if (over.Count == 0) continue;
+            var (at, lowest) = (-1, -1);
+            for (var i = 0; i < all.Size; i++)
+            {
+                var other = all[i].Handle;
+                if (other == window) at = i;
+                else if (lowest < 0 && !ours.Contains((nint)other) && IsNormal(other) && Area(other) is var place && place.Overlaps(area) && over.Exists(c => c.Around.Overlaps(place))) lowest = i;
+            }
+
+            if (at < 0 || lowest < 0) continue;
+            // Until the next frame. Otherwise a click would bring it to the front for a moment.
+            window->Flags |= ImGuiWindowFlags.NoBringToFrontOnFocus;
+            if (at < lowest) continue;
+            var moved = all[at];
+            for (var i = at; i > lowest; i--) all[i] = all[i - 1];
+            all[lowest] = moved;
+        }
+    }
+
+    private static Func<nint, int> Index(ImVector<ImGuiWindowPtr> all) => window =>
+    {
+        for (var i = 0; i < all.Size; i++)
+            if ((nint)all[i].Handle == window) return i;
+        return -1;
+    };
+
+    /// <summary>A window one can see and click: no menu, no tooltip, and none of the invisible ones that plugins put over the whole screen.</summary>
+    private static bool IsNormal(ImGuiWindow* window)
+    {
+        const ImGuiWindowFlags special = ImGuiWindowFlags.ChildWindow | ImGuiWindowFlags.Tooltip | ImGuiWindowFlags.Popup | ImGuiWindowFlags.Modal | ImGuiWindowFlags.ChildMenu
+            | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoMouseInputs | ImGuiWindowFlags.NoBackground;
+        return window->Active != 0 && window->Hidden == 0 && window->IsFallbackWindow == 0 && window->RootWindowDockTree == window && (window->Flags & special) == 0;
+    }
+
+    private static Box Area(ImGuiWindow* window) => new(window->Pos.X, window->Pos.Y, window->Pos.X + window->Size.X, window->Pos.Y + window->Size.Y);
 
     private static void Cut(ImGuiWindow* window, Box area, List<Cover> over)
     {

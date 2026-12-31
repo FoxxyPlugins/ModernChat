@@ -29,6 +29,7 @@ var asking = false;
 var news = false;
 RpView? rp = null;
 Box[] holes = [];
+Box? other = null;
 var docked = false;
 var inDock = false;
 var neighbor = false;
@@ -73,6 +74,16 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             var id = ImGuiP.GetCurrentWindow().ID;
             inDock = ImGui.IsWindowDocked();
             ImGui.End();
+            if (other is { } plugin)
+            {
+                ImGui.SetNextWindowPos(new(plugin.Left, plugin.Top));
+                ImGui.SetNextWindowSize(new(plugin.Right - plugin.Left, plugin.Bottom - plugin.Top));
+                ImGui.SetNextWindowBgAlpha(1);
+                ImGui.Begin("Other plugin", ImGuiWindowFlags.NoFocusOnAppearing);
+                ImGui.TextUnformatted("Another plugin's window");
+                ImGui.End();
+            }
+
             if (holes.Length > 0) Behind.Cut([id], holes.Select(h => frame == null ? new Cover(h) : new Cover(h, frame.Fill(h, 1))).ToList());
             if (docked && neighbor)
             {
@@ -1032,6 +1043,29 @@ foreach (var (name, match, dock, beside) in ((string, bool, bool, bool)[])[("mat
     Console.WriteLine($"  docked: {inDock}, mouse on the hole: {onHole}, on the chat: {ImGui.GetIO().WantCaptureMouse}");
 }
 
+// Another plugin's window across the edge of a game window: that one, the game's window, the chat, also after a click on the chat.
+// Clear of the game's window, or without one, a click brings the chat to the front as always.
+foreach (var dock in (bool[])[true, false])
+{
+    (docked, neighbor) = (dock, false);
+    if (!dock) ImGui.GetIO().ConfigFlags &= ~ImGuiConfigFlags.DockingEnable;
+    foreach (var (name, where, covered, front) in ((string, Box, bool, bool)[])[("over", new(500, 200, 1010, 400), true, false), ("clear", new(500, 350, 1010, 500), true, true), ("alone", new(500, 200, 1010, 400), false, true)])
+    {
+        (other, holes) = (where, covered ? [new(130, 20, 800, 300)] : []);
+        var shot = $"other-{name}{(dock ? "-docked" : "")}";
+        // First the other one in front, by a click on it.
+        Shot(shot, new Vector2(950, where.Bottom - 20), click: true);
+        // Then the chat, below its tabs, where there is nothing else to click.
+        Shot(shot, new Vector2(200, 450), click: true);
+        // What is under the mouse where both are: the chat has no title bar to be mistaken for.
+        ImGui.GetIO().AddMousePosEvent(900, where.Bottom - 20);
+        Shot(shot, new Vector2(900, where.Bottom - 20));
+        var hovered = Hovered();
+        Console.WriteLine($"  {shot}: {(hovered.StartsWith("Other") == front ? "WRONG" : "right")}, on top is {hovered}");
+    }
+}
+
+other = null;
 (host.Settings.MatchDalamud, docked, neighbor, holes) = (true, false, false, []);
 ImGui.GetIO().ConfigFlags &= ~ImGuiConfigFlags.DockingEnable;
 
@@ -1068,6 +1102,8 @@ view.Show(Story.Nell);
 Shot("waiting", new Vector2(600, 100));
 Shot("waiting-menu", new Vector2(500, 505), click: true, button: 1);
 settingsOpen = false;
+
+static unsafe string Hovered() => ImGui.GetCurrentContext().Handle->HoveredWindow is var window && window != null ? System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)window->RootWindow->Name)! : "nothing";
 
 public sealed class FakeHost(Screen screen) : IChatHost
 {

@@ -582,7 +582,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         Corner.Restore();
         windows.Draw();
         folders.Draw();
-        if (config.BehindGame) Behind.Cut(windows.Windows.OfType<ChatWindow>().Where(w => w.IsOpen && w is not (AskWindow or NewsWindow)).Select(w => w.Id).ToHashSet(), GameWindows.Read(ImGui.GetMainViewport().Pos));
+        // The settings and the pop-ups are like the windows of any other plugin: in front of the game's.
+        if (config.BehindGame) Behind.Cut(windows.Windows.OfType<ChatWindow>().Where(w => w.IsOpen && w is not (SettingsWindow or AskWindow or NewsWindow)).Select(w => w.Id).ToHashSet(), GameWindows.Read(ImGui.GetMainViewport().Pos));
         foreach (var closed in popouts.Where(p => !p.IsOpen).ToList())
         {
             popouts.Remove(closed);

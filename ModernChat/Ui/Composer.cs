@@ -100,7 +100,7 @@ public sealed class Composer
         var min = ImGui.GetCursorScreenPos() + new Vector2(pad, 0);
         var size = new Vector2(ImGui.GetContentRegionAvail().X - pad * 2, Height - Theme.Px(3));
         var max = min + size;
-        draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Px(4));
+        draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Bend(4));
         if (tab is { Over: true })
         {
             focus = active = false;
@@ -108,7 +108,7 @@ public sealed class Composer
             return;
         }
 
-        draw.AddRect(min, max, active ? Theme.Col(Theme.Accent, 0.7f) : Theme.Col(Theme.Line), Theme.Px(4));
+        draw.AddRect(min, max, active ? Theme.Col(Theme.Accent, 0.7f) : Theme.Col(Theme.Line), Theme.Bend(4));
 
         var x = min.X + 1;
         var italics = tab != null ? tab is { Group: true, RealEmotes: false } : host.Settings.Person(conversation.With!.Value) is var partner && (conversation.Rp || partner?.RpMode == true) && partner?.RealEmotes != true;
@@ -243,7 +243,7 @@ public sealed class Composer
             var note = string.Join(", ", notes);
             var small = Theme.Px(12);
             var corner = new Vector2(max.X - Theme.TextWidth(note, small) - Theme.Px(6), min.Y - Theme.Px(16));
-            draw.AddRectFilled(corner - new Vector2(Theme.Px(4), 0), new Vector2(max.X, min.Y - 1), Theme.Col(Theme.Raised), Theme.Px(3));
+            draw.AddRectFilled(corner - new Vector2(Theme.Px(4), 0), new Vector2(max.X, min.Y - 1), Theme.Col(Theme.Raised), Theme.Bend(3));
             Theme.DrawText(draw, corner, small, Theme.Col(Theme.Muted), note);
         }
 
@@ -308,7 +308,7 @@ public sealed class Composer
         ImGui.SetCursorScreenPos(at);
         if (ImGui.InvisibleButton("##channel", box)) ImGui.OpenPopup("##channels");
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(at, at + box, Theme.Col(ImGui.IsItemHovered() ? Theme.Raised : host.Settings.ColorOf(info.Channel), ImGui.IsItemHovered() ? 1 : 0.16f), Theme.Px(3));
+        draw.AddRectFilled(at, at + box, Theme.Col(ImGui.IsItemHovered() ? Theme.Raised : host.Settings.ColorOf(info.Channel), ImGui.IsItemHovered() ? 1 : 0.16f), Theme.Bend(3));
         if (ImGui.IsItemHovered())
         {
             Theme.Hand();
@@ -488,12 +488,12 @@ public sealed class Composer
         var size = new Vector2(Theme.Px(220), suggestions.Count * row + Theme.Px(6));
         var min = above - new Vector2(0, size.Y + Theme.Px(3));
         var draw = ImGui.GetForegroundDrawList();
-        draw.AddRectFilled(min, min + size, Theme.Col(Theme.Surface), Theme.Px(4));
-        draw.AddRect(min, min + size, Theme.Col(Theme.Line), Theme.Px(4));
+        draw.AddRectFilled(min, min + size, Theme.Col(Theme.Surface), Theme.Bend(4));
+        draw.AddRect(min, min + size, Theme.Col(Theme.Line), Theme.Bend(4));
         for (var i = 0; i < suggestions.Count; i++)
         {
             var at = min + new Vector2(Theme.Px(3), Theme.Px(3) + i * row);
-            if (i == 0) draw.AddRectFilled(at, at + new Vector2(size.X - Theme.Px(6), row), Theme.Col(Theme.Raised), Theme.Px(3));
+            if (i == 0) draw.AddRectFilled(at, at + new Vector2(size.X - Theme.Px(6), row), Theme.Col(Theme.Raised), Theme.Bend(3));
             Theme.DrawEmoji(host, draw, suggestions[i], at + new Vector2(Theme.Px(3), Theme.Px(2)), Theme.Px(16));
             Theme.DrawText(draw, at + new Vector2(Theme.Px(24), Theme.Px(1)), Theme.Px(15), Theme.Col(Theme.Text), suggestions[i].Code);
             if (i == 0) Theme.DrawText(draw, at + new Vector2(size.X - Theme.Px(32), Theme.Px(3)), Theme.Px(12), Theme.Col(Theme.Muted), "Tab");

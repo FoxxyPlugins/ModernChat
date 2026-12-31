@@ -5,6 +5,8 @@ public readonly record struct Box(float Left, float Top, float Right, float Bott
 {
     public bool IsEmpty => Right <= Left || Bottom <= Top;
     public bool Overlaps(Box other) => Left < other.Right && other.Left < Right && Top < other.Bottom && other.Top < Bottom;
+    /// <summary>The part of it that is inside another.</summary>
+    public Box Within(Box other) => new(MathF.Max(Left, other.Left), MathF.Max(Top, other.Top), MathF.Min(Right, other.Right), MathF.Min(Bottom, other.Bottom));
     public bool Contains(float x, float y) => x >= Left && x < Right && y >= Top && y < Bottom;
 
     /// <summary>How far a point is from it, squared. 0 inside.</summary>

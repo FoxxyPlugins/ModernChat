@@ -13,6 +13,7 @@ public abstract class ChatWindow : Window
     private readonly Corner corner = new();
     private IDisposable? font, theme;
     private DateTime drawn;
+    private bool docked;
 
     protected ChatWindow(string name, PluginHost host, Vector2 size, Vector2 smallest)
         : base(name, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse)
@@ -43,6 +44,8 @@ public abstract class ChatWindow : Window
         padded = false;
         drawn = DateTime.UtcNow;
         Id = ImGuiP.GetCurrentWindow().ID;
+        // A dock can be there without a sign of it, when the other window in it is closed.
+        if (ImGui.IsWindowDocked() is var now && now != docked) Plugin.Log.Information("{Window} is {State}", GetType().Name, (docked = now) ? "docked" : "not docked any more");
         Content();
         if (InUse()) Host.InUse();
         if (Typing) Typed = DateTime.UtcNow;

@@ -29,6 +29,9 @@ var asking = false;
 var news = false;
 RpView? rp = null;
 Box[] holes = [];
+var docked = false;
+var inDock = false;
+var neighbor = false;
 WindowFrame? frame = null;
 TabSettings? rpGroup = null;
 var corner = new Corner();
@@ -51,8 +54,14 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
         {
             using var theme = Theme.Push(host.Settings);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-            ImGui.SetNextWindowPos(place);
-            ImGui.SetNextWindowSize(settingsOpen ? new Vector2(settingsWidth, 920) : size);
+            // A place of its own would take it out of the dock.
+            if (!docked)
+            {
+                ImGui.SetNextWindowPos(place);
+                ImGui.SetNextWindowSize(settingsOpen ? new Vector2(settingsWidth, 920) : size);
+            }
+
+            Corner.Restore();
             corner.Before();
             ImGui.Begin("ModernChat", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollWithMouse);
             corner.After(true);
@@ -62,8 +71,17 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             else view.Draw();
             Corner.Outline();
             var id = ImGuiP.GetCurrentWindow().ID;
+            inDock = ImGui.IsWindowDocked();
             ImGui.End();
             if (holes.Length > 0) Behind.Cut([id], holes.Select(h => frame == null ? new Cover(h) : new Cover(h, frame.Fill(h, 1))).ToList());
+            if (docked && neighbor)
+            {
+                // Another plugin's window in the same dock, drawn after ours was cut.
+                ImGui.Begin("Neighbor");
+                ImGui.TextUnformatted("Not ModernChat");
+                ImGui.End();
+            }
+
             if (news)
             {
                 ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
@@ -990,6 +1008,41 @@ foreach (var (name, style) in ((string, StyleModelV1)[])[("standard", StyleModel
 
     settingsOpen = false;
 }
+
+// Behind the game's windows, in a style that isn't see-through at all, and docked too, where another window draws the background.
+var solid = StyleModelV1.DalamudStandard;
+(solid.WindowRounding, solid.WindowBorderSize) = (8, 2);
+(solid.Colors["WindowBg"], solid.Colors["Border"]) = (new(0.13f, 0.13f, 0.13f, 1), new(0.55f, 0.42f, 0.2f, 1));
+solid.Apply();
+holes = [new(130, 20, 800, 300)];
+foreach (var (name, match, dock, beside) in ((string, bool, bool, bool)[])[("match", true, false, false), ("match-docked", true, true, false), ("dark-docked", false, true, false), ("match-neighbor", true, true, true)])
+{
+    (host.Settings.MatchDalamud, docked, neighbor) = (match, dock, beside);
+    if (dock && !inDock)
+    {
+        // Beside a window that is closed now, and with the tab bar hidden: it looks like any other window then.
+        ImGui.GetIO().ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+        ImGui.LoadIniSettingsFromMemory("[Window][ModernChat]\nPos=40,40\nSize=960,540\nCollapsed=0\nDockId=0x00000002\n\n[Window][Neighbor]\nPos=520,40\nSize=480,540\nCollapsed=0\nDockId=0x00000003\n\n[Docking][Data]\nDockNode ID=0x00000001 Pos=40,40 Size=960,540 Split=X\n  DockNode ID=0x00000002 Parent=0x00000001 SizeRef=480,540 HiddenTabBar=1 Selected=0x00000000\n  DockNode ID=0x00000003 Parent=0x00000001 SizeRef=480,540\n");
+    }
+
+    Shot("solid-" + name);
+    Shot("solid-" + name, new Vector2(400, 150));
+    var onHole = ImGui.GetIO().WantCaptureMouse;
+    Shot("solid-" + name, new Vector2(400, 400));
+    Console.WriteLine($"  docked: {inDock}, mouse on the hole: {onHole}, on the chat: {ImGui.GetIO().WantCaptureMouse}");
+}
+
+(host.Settings.MatchDalamud, docked, neighbor, holes) = (true, false, false, []);
+ImGui.GetIO().ConfigFlags &= ~ImGuiConfigFlags.DockingEnable;
+
+// The settings have Dalamud's title bar, and boxes are as round as the style's.
+settingsOpen = true;
+settings.Section = "Look";
+Shot("solid-settings");
+settingsOpen = false;
+solid.FrameRounding = 0;
+solid.Apply();
+Shot("solid-square");
 
 settingsOpen = true;
 settings.Section = "Look";

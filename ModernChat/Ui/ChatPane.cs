@@ -479,8 +479,8 @@ public sealed class ChatPane
         if (ImGui.InvisibleButton("##rp-size", box + new Vector2(0, Theme.Px(2)))) ImGui.OpenPopup("##rp-sizes");
         var over = ImGui.IsItemHovered();
         var min = at + new Vector2(0, Theme.Px(1));
-        if (over) draw.AddRectFilled(min, min + box, Theme.Col(Theme.Raised), Theme.Px(3));
-        draw.AddRect(min, min + box, Theme.Col(Theme.Line), Theme.Px(3));
+        if (over) draw.AddRectFilled(min, min + box, Theme.Col(Theme.Raised), Theme.Bend(3));
+        draw.AddRect(min, min + box, Theme.Col(Theme.Line), Theme.Bend(3));
         Theme.DrawText(draw, min + new Vector2(Theme.Px(5), (box.Y - size) / 2 - Theme.Px(1.5f)), size, Theme.Col(Theme.Text), label);
         if (over)
         {

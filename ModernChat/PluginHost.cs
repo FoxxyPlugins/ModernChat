@@ -579,6 +579,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
             rpFonts.Use(config.RpFontSize, config.Font);
         }
 
+        Corner.Restore();
         windows.Draw();
         folders.Draw();
         if (config.BehindGame) Behind.Cut(windows.Windows.OfType<ChatWindow>().Where(w => w.IsOpen && w is not (AskWindow or NewsWindow)).Select(w => w.Id).ToHashSet(), GameWindows.Read(ImGui.GetMainViewport().Pos));

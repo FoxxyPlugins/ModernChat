@@ -1260,6 +1260,7 @@ public class CoreTests
             for (var y = -2; y < 14; y++)
                 Assert.Equal(chat.Contains(x, y) && !holes.Any(h => h.Contains(x, y)) ? 1 : 0, left.Count(b => b.Contains(x, y)));
         Assert.Equal([chat], Cutout.Without(chat, [holes[2]]));
+        Assert.Equal(new Box(3, 4, 10, 10), new Box(3, 4, 20, 30).Within(new Box(0, 0, 10, 10)));
         Assert.Empty(Cutout.Without(chat, [new(-1, -1, 11, 11)]));
     }
 

@@ -11,6 +11,17 @@ public sealed class Corner
 {
     private Vector2 at, size;
     private bool inside, before;
+    private static bool? held;
+
+    /// <summary>
+    /// Call before any window is drawn. Docked, the window that holds this one is resized instead, and ImGui looks at that one
+    /// before the plugins draw. So the switch stays off until here then.
+    /// </summary>
+    public static void Restore()
+    {
+        if (held is { } was) ImGui.GetIO().ConfigWindowsResizeFromEdges = was;
+        held = null;
+    }
 
     /// <summary>Call right before the window begins.</summary>
     public void Before()
@@ -26,7 +37,8 @@ public sealed class Corner
     /// <summary>Call right after it began.</summary>
     public void After(bool shown)
     {
-        ImGui.GetIO().ConfigWindowsResizeFromEdges = before;
+        if (shown && inside && ImGui.IsWindowDocked()) held ??= before;
+        else ImGui.GetIO().ConfigWindowsResizeFromEdges = before;
         if (shown) (at, size) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
     }
 

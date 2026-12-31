@@ -280,7 +280,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
     {
         // Those that hid by themselves come back with the key.
         var away = Hide.Away || Hide.Idle;
-        var others = popouts.Select(p => (Box: p.Composer, Open: p.Visible || p.IsOpen && away, p.Used)).Append((rp.View.Composer, rp.Visible || rp.IsOpen && Hide.Away, rp.Used));
+        var others = popouts.Select(p => (Box: p.Composer, Open: p.HasBox && (p.Visible || p.IsOpen && away), p.Used)).Append((rp.View.Composer, rp.Visible || rp.IsOpen && Hide.Away, rp.Used));
         var box = LastUsed.Pick(main.Used, others);
         InUse();
         if (box != null)
@@ -439,6 +439,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         // One always stays, so that there is something to show.
         if (config.Tabs.Any(t => t != group && !t.Closed)) group.Closed = true;
         foreach (var window in popouts.Where(p => p.Shows(Book.Tab(group)))) window.IsOpen = false;
+        config.Popouts.Remove(group.Id);
         if (group.RpMode) SetRpMode(group, false);
         Book.ResetTab(group);
         Save();
@@ -551,7 +552,14 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
     private void PopOutTell(PlayerId player, bool type)
     {
         var window = PopOut(Book.With(player), !type);
-        if (type) window?.Composer.Focus();
+        if (!type) return;
+        if (window is { HasBox: false })
+        {
+            // That one is only for reading.
+            main.View.Show(player, true);
+            BringMain();
+        }
+        else window?.Composer.Focus();
     }
 
     /// <summary>
@@ -662,6 +670,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
 
             rp.View.Clear();
             rp.IsOpen = false;
+            if (now is { } mine)
+                foreach (var (tab, person) in config.PinnedFor(mine)) PopOut(person is { } with ? Book.With(with) : Book.Tab(tab!), true);
             if (now != null)
                 foreach (var key in config.People.Where(p => p.Value.RpMode).Select(p => p.Key).ToList())
                     if (PlayerId.Parse(key) is { } partner) OpenRp(partner, null, false);

@@ -176,11 +176,24 @@ public sealed class PersonSettings
     public bool IsDefault => Color == null && Alert == AlertRule.Default && Sound == 0 && Format == FormatRule.Automatic && Nickname.Length == 0 && Note.Length == 0 && !Pinned && !RpMode && RpHidden == RpLines.None && !RpKept && !RealEmotes && !Closed;
 }
 
+/// <summary>What was chosen for the window of one conversation.</summary>
+public sealed class PopoutSettings
+{
+    /// <summary>It opens at login and can't be moved, resized or closed until it is unpinned.</summary>
+    public bool Pinned { get; set; }
+    /// <summary>Only for reading, without a box to type in.</summary>
+    public bool NoBox { get; set; }
+
+    public bool IsDefault => !Pinned && !NoBox;
+}
+
 public class ChatSettings
 {
     // Lists start empty: the config loader adds to what is already there. EnsureDefaults fills them in.
     public List<TabSettings> Tabs { get; set; } = [];
     public Dictionary<string, PersonSettings> People { get; set; } = [];
+    /// <summary>For windows of their own, by the id of what they show: a tab, or "dm:" and a person.</summary>
+    public Dictionary<string, PopoutSettings> Popouts { get; set; } = [];
     public List<string> Keywords { get; set; } = [];
     public List<string> RecentEmoji { get; set; } = [];
 
@@ -371,6 +384,7 @@ public class ChatSettings
     public void DeleteTab(TabSettings tab)
     {
         if (Tabs.Count == 1 || !Tabs.Remove(tab)) return;
+        Popouts.Remove(tab.Id);
         if (Tabs.All(t => t.Closed)) Tabs[0].Closed = false;
     }
 
@@ -395,6 +409,26 @@ public class ChatSettings
     }
 
     public PersonSettings? Person(PlayerId player) => People.GetValueOrDefault(player.Key);
+
+    public PopoutSettings? Popout(string conversation) => Popouts.GetValueOrDefault(conversation);
+
+    public void EditPopout(string conversation, Action<PopoutSettings> edit)
+    {
+        var popout = Popout(conversation) ?? new PopoutSettings();
+        edit(popout);
+        if (popout.IsDefault) Popouts.Remove(conversation);
+        else Popouts[conversation] = popout;
+    }
+
+    /// <summary>The windows to open at login. Another character's group chats stay closed, and so does what is no longer there.</summary>
+    public IEnumerable<(TabSettings? Tab, PlayerId? Person)> PinnedFor(PlayerId me)
+    {
+        foreach (var id in Popouts.Where(p => p.Value.Pinned).Select(p => p.Key).ToList())
+        {
+            if (id.StartsWith(Conversation.Direct) && PlayerId.Parse(id[Conversation.Direct.Length..]) is { } person) yield return (null, person);
+            else if (Tabs.FirstOrDefault(t => t.Id == id) is { } tab && (!tab.IsShared || tab.As == me.Key)) yield return (tab, null);
+        }
+    }
 
     // Read from the game each time, so they are not saved.
     private IReadOnlyDictionary<Channel, uint> gameColors = new Dictionary<Channel, uint>();

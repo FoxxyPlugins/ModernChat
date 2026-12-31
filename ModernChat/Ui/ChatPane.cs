@@ -14,6 +14,7 @@ public sealed class ChatPane
     private readonly PeoplePicker people;
     private readonly Dictionary<string, string> drafts = [];
     private Conversation? shown;
+    private bool noBox;
 
     public ChatPane(IChatHost host, Action<PlayerId> message)
     {
@@ -22,7 +23,7 @@ public sealed class ChatPane
         card = new PersonCard(host, who =>
         {
             // Their messages are open here already.
-            if (shown?.With == who) Composer!.Focus();
+            if (shown?.With == who && !noBox) Composer!.Focus();
             else message(who);
         });
         messages = new MessageList(host, picker, card);
@@ -51,16 +52,18 @@ public sealed class ChatPane
             shown = conversation;
         }
 
+        // Only a window of its own can be without a box.
+        noBox = popout && !Large && host.Settings.Popout(conversation.Id)?.NoBox == true;
         if (conversation.With is { } partner) host.LookUp(partner);
         foreach (var member in conversation.Members) host.LookUp(member);
         Header(conversation, tab, popout);
         if (tab is { Group: true, IsShared: false, Over: false }) ShareBar(tab);
-        var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetContentRegionAvail().Y - Composer.Height);
+        var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetContentRegionAvail().Y - (noBox ? 0 : Composer.Height));
         var min = ImGui.GetCursorScreenPos();
         messages.Draw(conversation, tab, size);
         if (!messages.AtBottom) JumpDown(conversation, min + size);
         ImGui.SetCursorScreenPos(min + new Vector2(0, size.Y));
-        Composer.Draw(conversation, tab);
+        if (!noBox) Composer.Draw(conversation, tab);
         picker.Draw();
         card.Draw();
     }
@@ -75,7 +78,9 @@ public sealed class ChatPane
         draw.AddLine(at + new Vector2(0, height - 1), at + new Vector2(width, height - 1), Theme.Col(Theme.Line));
         var group = tab is { Group: true } ? tab : null;
         var canPopOut = !popout && group == null;
-        var buttons = Theme.Px(20) * (2 + (canPopOut ? 1 : 0) + (conversation.With != null ? 2 : group != null ? 1 : 0) + (conversation.Rp ? 1 : 0));
+        var window = popout && !Large;
+        var pinned = window && s.Popout(conversation.Id)?.Pinned == true;
+        var buttons = Theme.Px(20) * (2 + (window ? 2 : 0) + (canPopOut ? 1 : 0) + (conversation.With != null ? 2 : group != null ? 1 : 0) + (conversation.Rp ? 1 : 0));
         // The options stand next to the buttons, or below the name where there is no room for them.
         var ownRow = conversation.Rp && width - buttons - RpWidth(group) < Theme.Px(130) + (Large ? Theme.TextWidth(Lead, Theme.Px(15)) : 0);
         if (conversation.Rp && !ownRow) buttons += RpWidth(group);
@@ -190,8 +195,26 @@ public sealed class ChatPane
             if (Theme.IconButton(host, "##popout", Icons.PopOut, "Pop Out")) host.PopOut(conversation);
         }
 
-        ImGui.SameLine(0, 0);
-        if (Theme.IconButton(host, "##close", Icons.Close, "Close")) (OnClose ?? host.Close)();
+        if (window)
+        {
+            ImGui.SameLine(0, 0);
+            if (Theme.IconButton(host, "##box", Icons.Keyboard, noBox ? "Show Text Box" : "Hide Text Box")) Edit(p => p.NoBox = !p.NoBox);
+            ImGui.SameLine(0, 0);
+            if (Theme.IconButton(host, "##pin", Icons.Pin, pinned ? "Unpin" : "Pin Here and Open at Login", pinned)) Edit(p => p.Pinned = !p.Pinned);
+        }
+
+        // A pinned one has no close button. Its place stays empty: with the pin there, a second click on it would close the window.
+        if (!pinned)
+        {
+            ImGui.SameLine(0, 0);
+            if (Theme.IconButton(host, "##close", Icons.Close, "Close")) (OnClose ?? host.Close)();
+        }
+
+        void Edit(Action<PopoutSettings> edit)
+        {
+            s.EditPopout(conversation.Id, edit);
+            host.Save();
+        }
 
         ImGui.SetCursorScreenPos(at + new Vector2(0, height));
         if (!ownRow) return;

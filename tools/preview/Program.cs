@@ -28,6 +28,7 @@ var settingsWidth = 880f;
 var asking = false;
 var news = false;
 RpView? rp = null;
+(ChatPane Pane, Conversation Shown, TabSettings? Tab)? popout = null;
 Box[] holes = [];
 Box? other = null;
 var docked = false;
@@ -69,6 +70,7 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
             ImGui.PopStyleVar();
             if (settingsOpen) settings.Draw();
             else if (rp != null) rp.Draw();
+            else if (popout is { } own) own.Pane.Draw(own.Shown, own.Tab, true);
             else view.Draw();
             Corner.Outline();
             var id = ImGuiP.GetCurrentWindow().ID;
@@ -155,6 +157,32 @@ void Drag(float x)
 ImGui.GetIO().BackendFlags |= ImGuiBackendFlags.HasMouseCursors;
 ImGui.GetIO().ConfigWindowsResizeFromEdges = true;
 view.Show(host.Settings.Tabs[0]);
+if (Environment.GetEnvironmentVariable("UNTIL") == "popouts")
+{
+    // A battle tab and a person in windows of their own: as they open, without the box, pinned.
+    var battle = new TabSettings { Name = "Battle", Channels = [Channel.Battle], ShowUnread = false };
+    host.Settings.Tabs.Add(battle);
+    foreach (var said in (string[])["You use Fire IV.", "The striking dummy takes 12874 damage.", "You gain the effect of Swiftcast.", "You cast Fire IV.", "Critical! The striking dummy takes 20312 damage."])
+        host.Book.Add(new ChatLine { Channel = Channel.Battle, Runs = [new(said)] });
+    size = new Vector2(620, 300);
+    foreach (var (name, shown, tab) in new[] { ("battle", host.Book.Tab(battle), battle), ("person", host.Book.With(Story.Nell), null) })
+    {
+        popout = (new ChatPane(host, _ => Console.WriteLine("  opens elsewhere")) { OnClose = () => Console.WriteLine("  closed") }, shown, tab);
+        Shot($"popout-{name}");
+        // From the right: close, pin, box.
+        var right = place.X + size.X;
+        var side = Theme.Px(20);
+        Shot($"popout-{name}-nobox", new Vector2(right - side * 2.6f, place.Y + side / 2), click: true);
+        Shot($"popout-{name}-pinned", new Vector2(right - side * 1.6f, place.Y + side / 2), click: true);
+        Console.WriteLine($"  {name}: pinned {host.Settings.Popout(shown.Id)?.Pinned}, no box {host.Settings.Popout(shown.Id)?.NoBox}, newest in view {popout.Value.Pane.AtBottom}");
+        size.X = 400;
+        Shot($"popout-{name}-narrow");
+        size.X = 620;
+    }
+
+    return;
+}
+
 if (Environment.GetEnvironmentVariable("UNTIL") == "rolls")
 {
     // Rolls as the game writes them. PICTURES needs its fonticon_ps5.tex as fonticon.png. The places of the arrows are a guess.

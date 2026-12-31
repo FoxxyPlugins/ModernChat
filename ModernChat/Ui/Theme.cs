@@ -428,5 +428,5 @@ public static class Icons
 {
     public const string General = "\uf086", Party = "\uf0c0", Hash = "\uf292", Gear = "\uf013", Search = "\uf002", Plus = "\uf067", Close = "\uf00d",
         Smile = "\uf118", Send = "\uf1d8", Bell = "\uf0f3", BellOff = "\uf1f6", PopOut = "\uf35d", Pin = "\uf08d", Copy = "\uf0c5", Down = "\uf078",
-        More = "\uf141", Trash = "\uf1f8", Hidden = "\uf070", Shuffle = "\uf074", User = "\uf007", Back = "\uf060", Up = "\uf077", Note = "\uf249", Play = "\uf04b", Recent = "\uf1da", Refresh = "\uf021", Masks = "\uf630";
+        More = "\uf141", Trash = "\uf1f8", Hidden = "\uf070", Shuffle = "\uf074", User = "\uf007", Back = "\uf060", Up = "\uf077", Note = "\uf249", Play = "\uf04b", Recent = "\uf1da", Refresh = "\uf021", Masks = "\uf630", Keyboard = "\uf11c";
 }

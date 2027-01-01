@@ -774,7 +774,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
             var line = ChatReader.Read(message, me);
             var learned = config.Learn(line);
             if (learned) Save();
-            if (line is { Channel: Channel.Tell, Own: true } && DateTime.UtcNow - sender.Marked < TimeSpan.FromSeconds(3)) CheckMark(line.Marked == true);
 
             if (line.Runs.Count == 0) return;
             if (line is { Channel: Channel.Tell, Own: true, With: { } reached }) tells.Shown(reached);
@@ -849,8 +848,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         else
         {
             waiting.Answered(me, with, now);
-            // Only someone whose own message shows that they have ModernChat: anyone else would see the line.
-            if (line.Marked == true && waiting.Offer(me, with, now) is { } offer) sender.Send([offer]);
+            // Only someone who has ModernChat: anyone else would see the line.
+            LookUp(with);
+            if ((line.Marked == true || config.IsListed(with)) && waiting.Offer(me, with, now) is { } offer) sender.Send([offer]);
         }
 
         return false;
@@ -952,18 +952,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         if (!config.OpenOnDirectMessage || main.IsOpen) return;
         main.View.Show(group);
         BringMain();
-    }
-
-    /// <summary>The game shows an own message the way it went out. A mark that is missing there is given up for the next kind.</summary>
-    private bool? markKept;
-
-    private void CheckMark(bool kept)
-    {
-        if (markKept != kept || !kept) Plugin.Log.Information("The {Mark} mark in direct messages is {State}", config.Mark, kept ? "kept" : "taken out by the game");
-        markKept = kept;
-        if (kept || config.Mark == Enum.GetValues<MarkKind>()[^1]) return;
-        config.Mark++;
-        Save();
     }
 
     private DateTime nextParty;

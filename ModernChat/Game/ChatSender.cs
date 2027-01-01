@@ -17,9 +17,6 @@ public sealed class ChatSender(IPluginLog log, PhraseBook phrases, Func<PlayerId
     private readonly Queue<(string Line, Action? Sent, Channel? From)> waiting = [];
     private DateTime next;
 
-    /// <summary>When a line with a <see cref="Mark"/> last went out, or null when the last line had none.</summary>
-    public DateTime? Marked { get; private set; }
-
     public void Send(IEnumerable<string> lines)
     {
         foreach (var line in lines) waiting.Enqueue((line, null, null));
@@ -76,7 +73,7 @@ public sealed class ChatSender(IPluginLog log, PhraseBook phrases, Func<PlayerId
             var ready = set && (shell->TempContentId == id && shell->TempTellName.ToString() == player.Name
                 || shell->ContentId == id && shell->TellName.ToString() == player.Name && shell->ChatType is 0 or 17 or 18);
             log.Debug("Direct message in a field zone: {Set}, chat {Before} to {After}, for now {Temporary}, {Ready}", set, before, shell->ChatType, shell->TempChatType, ready ? "sent" : "sent by name");
-            if (ready) Type(body, Mark.Has(body) == true);
+            if (ready) Type(body);
             return ready;
         }
         finally
@@ -122,9 +119,7 @@ public sealed class ChatSender(IPluginLog log, PhraseBook phrases, Func<PlayerId
         _ => null,
     };
 
-    private void Type(string line) => Type(line, Mark.Has(Outgoing.Body(line)) == true);
-
-    private unsafe void Type(string line, bool marked)
+    private unsafe void Type(string line)
     {
         var ui = UIModule.Instance();
         if (ui == null) return;
@@ -134,10 +129,7 @@ public sealed class ChatSender(IPluginLog log, PhraseBook phrases, Func<PlayerId
             // The kinds of characters the game lets people type; anything else is taken out.
             text->SanitizeString((AllowedEntities)0x27F);
             if (text->Length is > 0 and <= Outgoing.LineLimit)
-            {
-                Marked = marked ? DateTime.UtcNow : null;
                 ui->ProcessChatBoxEntry(text);
-            }
             else log.Warning("A chat line was not sent: {Length} bytes after cleaning", text->Length);
         }
         finally

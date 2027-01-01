@@ -62,7 +62,7 @@ public class ItemTests
     {
         foreach (var formatted in new[] { true, false })
             Assert.Equal(["/p **look** <item>!".Replace("**", formatted ? "**" : "")], Outgoing.Lines("/p ", "**look** <item>!", _ => formatted));
-        Assert.Contains("<item>", Outgoing.Lines("/tell Nell Ashdown@Siren ", "look <item>", mark: default(MarkKind)).Single());
+        Assert.Contains("<item>", Outgoing.Lines("/tell Nell Ashdown@Siren ", "look <item>").Single());
     }
 
     [Fact]

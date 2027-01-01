@@ -93,7 +93,7 @@ public class PhraseTests
     {
         for (var words = 60; words < 100; words++)
         {
-            var lines = Outgoing.Lines("/tell Aria Starling@Cactuar ", string.Concat(Enumerable.Repeat("word ", words)) + string.Join(' ', Enumerable.Repeat(Nice, 12)), mark: MarkKind.DoubleSpace);
+            var lines = Outgoing.Lines("/tell Aria Starling@Cactuar ", string.Concat(Enumerable.Repeat("word ", words)) + string.Join(' ', Enumerable.Repeat(Nice, 12)));
             Assert.True(lines.Count > 1);
             Assert.All(lines, l => Assert.True(Outgoing.Bytes(l) <= Outgoing.LineLimit));
             Assert.Equal(12, lines.Sum(l => Phrases.Split(l).Count(p => p == ("Nice to meet you.", true))));
@@ -104,8 +104,7 @@ public class PhraseTests
     [Fact]
     public void The_mark_is_never_inside_a_phrase()
     {
-        var line = Mark.Put($"{Nice} see you", MarkKind.DoubleSpace);
-        Assert.Equal($"{Nice}  see you", line);
+        var line = $"{Nice}  see you";
         Assert.True(Mark.Has(line));
         // As the game shows it, with spaces inside the arrows.
         var runs = new List<Run> { new(line.Replace(Nice, "\uE040 Nice to meet you. \uE041")) };

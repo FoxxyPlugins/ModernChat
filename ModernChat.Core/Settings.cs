@@ -202,8 +202,6 @@ public class ChatSettings
 
     /// <summary>People whose last direct message came with ModernChat's mark.</summary>
     public HashSet<string> HaveModernChat { get; set; } = [];
-    /// <summary>The mark in use: the first one the game is known to keep.</summary>
-    public MarkKind Mark { get; set; }
     /// <summary>People who agreed to it before 0.55.0, when that took a question and an answer. Unlike the mark this stays.</summary>
     public HashSet<string> Confirmed { get; set; } = [];
     /// <summary>Find out through the server who has ModernChat, and let others find out about you. See <see cref="Presence"/>.</summary>
@@ -452,15 +450,9 @@ public class ChatSettings
     /// <summary>The lines a text goes out as, with formatting only for those who can see it.</summary>
     public List<string> Lines(string prefix, string text)
     {
-        var lines = Outgoing.Lines(prefix, text, Formats, SentMark());
+        var lines = Outgoing.Lines(prefix, text, Formats);
         return RandomInSay && lines is [var line] && Outgoing.RollsIn(prefix, line) == Channel.Say ? [Outgoing.Random(line)] : lines;
     }
-
-    /// <summary>
-    /// What direct messages are marked with. Up to 0.57.0 one without it counted as written without ModernChat, whatever the server
-    /// said, so it is still sent for those versions.
-    /// </summary>
-    public MarkKind? SentMark() => FindOthers ? Mark : null;
 
     private string character = "";
 
@@ -533,14 +525,17 @@ public class ChatSettings
         return line.Channel == Channel.Party && party is { Count: > 0 } && party.All(HasModernChat);
     }
 
-    /// <summary>Learns from a direct message whether its writer has ModernChat. True when that is news.</summary>
+    /// <summary>
+    /// Learns from a direct message whether its writer has ModernChat. True when that is news. Only versions before 0.70.25
+    /// send a mark, so a message without one only counts when the server doesn't know them either.
+    /// </summary>
     public bool Learn(ChatLine line)
     {
         if (line is not { Channel: Channel.Tell, Own: false, With: { } player }) return false;
         return line.Marked switch
         {
             true => HaveModernChat.Add(player.Key),
-            false => HaveModernChat.Remove(player.Key),
+            false => missing.Contains(player) && HaveModernChat.Remove(player.Key),
             null => false,
         };
     }

@@ -28,7 +28,12 @@ var settingsWidth = 880f;
 var asking = false;
 var news = false;
 RpView? rp = null;
+(ChatPane Pane, Conversation Shown, TabSettings? Tab)? popout = null;
 Box[] holes = [];
+Box? other = null;
+var docked = false;
+var inDock = false;
+var neighbor = false;
 WindowFrame? frame = null;
 TabSettings? rpGroup = null;
 var corner = new Corner();
@@ -51,19 +56,45 @@ void Shot(string name, Vector2? mouse = null, Action? before = null, bool click 
         {
             using var theme = Theme.Push(host.Settings);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-            ImGui.SetNextWindowPos(place);
-            ImGui.SetNextWindowSize(settingsOpen ? new Vector2(settingsWidth, 920) : size);
+            // A place of its own would take it out of the dock.
+            if (!docked)
+            {
+                ImGui.SetNextWindowPos(place);
+                ImGui.SetNextWindowSize(settingsOpen ? new Vector2(settingsWidth, 920) : size);
+            }
+
+            Corner.Restore();
             corner.Before();
             ImGui.Begin("ModernChat", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollWithMouse);
             corner.After(true);
             ImGui.PopStyleVar();
             if (settingsOpen) settings.Draw();
             else if (rp != null) rp.Draw();
+            else if (popout is { } own) own.Pane.Draw(own.Shown, own.Tab, true);
             else view.Draw();
             Corner.Outline();
             var id = ImGuiP.GetCurrentWindow().ID;
+            inDock = ImGui.IsWindowDocked();
             ImGui.End();
+            if (other is { } plugin)
+            {
+                ImGui.SetNextWindowPos(new(plugin.Left, plugin.Top));
+                ImGui.SetNextWindowSize(new(plugin.Right - plugin.Left, plugin.Bottom - plugin.Top));
+                ImGui.SetNextWindowBgAlpha(1);
+                ImGui.Begin("Other plugin", ImGuiWindowFlags.NoFocusOnAppearing);
+                ImGui.TextUnformatted("Another plugin's window");
+                ImGui.End();
+            }
+
             if (holes.Length > 0) Behind.Cut([id], holes.Select(h => frame == null ? new Cover(h) : new Cover(h, frame.Fill(h, 1))).ToList());
+            if (docked && neighbor)
+            {
+                // Another plugin's window in the same dock, drawn after ours was cut.
+                ImGui.Begin("Neighbor");
+                ImGui.TextUnformatted("Not ModernChat");
+                ImGui.End();
+            }
+
             if (news)
             {
                 ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
@@ -126,6 +157,32 @@ void Drag(float x)
 ImGui.GetIO().BackendFlags |= ImGuiBackendFlags.HasMouseCursors;
 ImGui.GetIO().ConfigWindowsResizeFromEdges = true;
 view.Show(host.Settings.Tabs[0]);
+if (Environment.GetEnvironmentVariable("UNTIL") == "popouts")
+{
+    // A battle tab and a person in windows of their own: as they open, without the box, pinned.
+    var battle = new TabSettings { Name = "Battle", Channels = [Channel.Battle], ShowUnread = false };
+    host.Settings.Tabs.Add(battle);
+    foreach (var said in (string[])["You use Fire IV.", "The striking dummy takes 12874 damage.", "You gain the effect of Swiftcast.", "You cast Fire IV.", "Critical! The striking dummy takes 20312 damage."])
+        host.Book.Add(new ChatLine { Channel = Channel.Battle, Runs = [new(said)] });
+    size = new Vector2(620, 300);
+    foreach (var (name, shown, tab) in new[] { ("battle", host.Book.Tab(battle), battle), ("person", host.Book.With(Story.Nell), null) })
+    {
+        popout = (new ChatPane(host, _ => Console.WriteLine("  opens elsewhere")) { OnClose = () => Console.WriteLine("  closed") }, shown, tab);
+        Shot($"popout-{name}");
+        // From the right: close, pin, box.
+        var right = place.X + size.X;
+        var side = Theme.Px(20);
+        Shot($"popout-{name}-nobox", new Vector2(right - side * 2.6f, place.Y + side / 2), click: true);
+        Shot($"popout-{name}-pinned", new Vector2(right - side * 1.6f, place.Y + side / 2), click: true);
+        Console.WriteLine($"  {name}: pinned {host.Settings.Popout(shown.Id)?.Pinned}, no box {host.Settings.Popout(shown.Id)?.NoBox}, newest in view {popout.Value.Pane.AtBottom}");
+        size.X = 400;
+        Shot($"popout-{name}-narrow");
+        size.X = 620;
+    }
+
+    return;
+}
+
 if (Environment.GetEnvironmentVariable("UNTIL") == "rolls")
 {
     // Rolls as the game writes them. PICTURES needs its fonticon_ps5.tex as fonticon.png. The places of the arrows are a guess.
@@ -991,6 +1048,64 @@ foreach (var (name, style) in ((string, StyleModelV1)[])[("standard", StyleModel
     settingsOpen = false;
 }
 
+// Behind the game's windows, in a style that isn't see-through at all, and docked too, where another window draws the background.
+var solid = StyleModelV1.DalamudStandard;
+(solid.WindowRounding, solid.WindowBorderSize) = (8, 2);
+(solid.Colors["WindowBg"], solid.Colors["Border"]) = (new(0.13f, 0.13f, 0.13f, 1), new(0.55f, 0.42f, 0.2f, 1));
+solid.Apply();
+holes = [new(130, 20, 800, 300)];
+foreach (var (name, match, dock, beside) in ((string, bool, bool, bool)[])[("match", true, false, false), ("match-docked", true, true, false), ("dark-docked", false, true, false), ("match-neighbor", true, true, true)])
+{
+    (host.Settings.MatchDalamud, docked, neighbor) = (match, dock, beside);
+    if (dock && !inDock)
+    {
+        // Beside a window that is closed now, and with the tab bar hidden: it looks like any other window then.
+        ImGui.GetIO().ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+        ImGui.LoadIniSettingsFromMemory("[Window][ModernChat]\nPos=40,40\nSize=960,540\nCollapsed=0\nDockId=0x00000002\n\n[Window][Neighbor]\nPos=520,40\nSize=480,540\nCollapsed=0\nDockId=0x00000003\n\n[Docking][Data]\nDockNode ID=0x00000001 Pos=40,40 Size=960,540 Split=X\n  DockNode ID=0x00000002 Parent=0x00000001 SizeRef=480,540 HiddenTabBar=1 Selected=0x00000000\n  DockNode ID=0x00000003 Parent=0x00000001 SizeRef=480,540\n");
+    }
+
+    Shot("solid-" + name);
+    Shot("solid-" + name, new Vector2(400, 150));
+    var onHole = ImGui.GetIO().WantCaptureMouse;
+    Shot("solid-" + name, new Vector2(400, 400));
+    Console.WriteLine($"  docked: {inDock}, mouse on the hole: {onHole}, on the chat: {ImGui.GetIO().WantCaptureMouse}");
+}
+
+// Another plugin's window across the edge of a game window: that one, the game's window, the chat, also after a click on the chat.
+// Clear of the game's window, or without one, a click brings the chat to the front as always.
+foreach (var dock in (bool[])[true, false])
+{
+    (docked, neighbor) = (dock, false);
+    if (!dock) ImGui.GetIO().ConfigFlags &= ~ImGuiConfigFlags.DockingEnable;
+    foreach (var (name, where, covered, front) in ((string, Box, bool, bool)[])[("over", new(500, 200, 1010, 400), true, false), ("clear", new(500, 350, 1010, 500), true, true), ("alone", new(500, 200, 1010, 400), false, true)])
+    {
+        (other, holes) = (where, covered ? [new(130, 20, 800, 300)] : []);
+        var shot = $"other-{name}{(dock ? "-docked" : "")}";
+        // First the other one in front, by a click on it.
+        Shot(shot, new Vector2(950, where.Bottom - 20), click: true);
+        // Then the chat, below its tabs, where there is nothing else to click.
+        Shot(shot, new Vector2(200, 450), click: true);
+        // What is under the mouse where both are: the chat has no title bar to be mistaken for.
+        ImGui.GetIO().AddMousePosEvent(900, where.Bottom - 20);
+        Shot(shot, new Vector2(900, where.Bottom - 20));
+        var hovered = Hovered();
+        Console.WriteLine($"  {shot}: {(hovered.StartsWith("Other") == front ? "WRONG" : "right")}, on top is {hovered}");
+    }
+}
+
+other = null;
+(host.Settings.MatchDalamud, docked, neighbor, holes) = (true, false, false, []);
+ImGui.GetIO().ConfigFlags &= ~ImGuiConfigFlags.DockingEnable;
+
+// The settings have Dalamud's title bar, and boxes are as round as the style's.
+settingsOpen = true;
+settings.Section = "Look";
+Shot("solid-settings");
+settingsOpen = false;
+solid.FrameRounding = 0;
+solid.Apply();
+Shot("solid-square");
+
 settingsOpen = true;
 settings.Section = "Look";
 StyleModelV1.DalamudStandard.Apply();
@@ -1015,6 +1130,8 @@ view.Show(Story.Nell);
 Shot("waiting", new Vector2(600, 100));
 Shot("waiting-menu", new Vector2(500, 505), click: true, button: 1);
 settingsOpen = false;
+
+static unsafe string Hovered() => ImGui.GetCurrentContext().Handle->HoveredWindow is var window && window != null ? System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)window->RootWindow->Name)! : "nothing";
 
 public sealed class FakeHost(Screen screen) : IChatHost
 {

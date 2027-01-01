@@ -176,11 +176,24 @@ public sealed class PersonSettings
     public bool IsDefault => Color == null && Alert == AlertRule.Default && Sound == 0 && Format == FormatRule.Automatic && Nickname.Length == 0 && Note.Length == 0 && !Pinned && !RpMode && RpHidden == RpLines.None && !RpKept && !RealEmotes && !Closed;
 }
 
+/// <summary>What was chosen for the window of one conversation.</summary>
+public sealed class PopoutSettings
+{
+    /// <summary>It opens at login and can't be moved, resized or closed until it is unpinned.</summary>
+    public bool Pinned { get; set; }
+    /// <summary>Only for reading, without a box to type in.</summary>
+    public bool NoBox { get; set; }
+
+    public bool IsDefault => !Pinned && !NoBox;
+}
+
 public class ChatSettings
 {
     // Lists start empty: the config loader adds to what is already there. EnsureDefaults fills them in.
     public List<TabSettings> Tabs { get; set; } = [];
     public Dictionary<string, PersonSettings> People { get; set; } = [];
+    /// <summary>For windows of their own, by the id of what they show: a tab, or "dm:" and a person.</summary>
+    public Dictionary<string, PopoutSettings> Popouts { get; set; } = [];
     public List<string> Keywords { get; set; } = [];
     public List<string> RecentEmoji { get; set; } = [];
 
@@ -189,8 +202,6 @@ public class ChatSettings
 
     /// <summary>People whose last direct message came with ModernChat's mark.</summary>
     public HashSet<string> HaveModernChat { get; set; } = [];
-    /// <summary>The mark in use: the first one the game is known to keep.</summary>
-    public MarkKind Mark { get; set; }
     /// <summary>People who agreed to it before 0.55.0, when that took a question and an answer. Unlike the mark this stays.</summary>
     public HashSet<string> Confirmed { get; set; } = [];
     /// <summary>Find out through the server who has ModernChat, and let others find out about you. See <see cref="Presence"/>.</summary>
@@ -371,6 +382,7 @@ public class ChatSettings
     public void DeleteTab(TabSettings tab)
     {
         if (Tabs.Count == 1 || !Tabs.Remove(tab)) return;
+        Popouts.Remove(tab.Id);
         if (Tabs.All(t => t.Closed)) Tabs[0].Closed = false;
     }
 
@@ -396,6 +408,26 @@ public class ChatSettings
 
     public PersonSettings? Person(PlayerId player) => People.GetValueOrDefault(player.Key);
 
+    public PopoutSettings? Popout(string conversation) => Popouts.GetValueOrDefault(conversation);
+
+    public void EditPopout(string conversation, Action<PopoutSettings> edit)
+    {
+        var popout = Popout(conversation) ?? new PopoutSettings();
+        edit(popout);
+        if (popout.IsDefault) Popouts.Remove(conversation);
+        else Popouts[conversation] = popout;
+    }
+
+    /// <summary>The windows to open at login. Another character's group chats stay closed, and so does what is no longer there.</summary>
+    public IEnumerable<(TabSettings? Tab, PlayerId? Person)> PinnedFor(PlayerId me)
+    {
+        foreach (var id in Popouts.Where(p => p.Value.Pinned).Select(p => p.Key).ToList())
+        {
+            if (id.StartsWith(Conversation.Direct) && PlayerId.Parse(id[Conversation.Direct.Length..]) is { } person) yield return (null, person);
+            else if (Tabs.FirstOrDefault(t => t.Id == id) is { } tab && (!tab.IsShared || tab.As == me.Key)) yield return (tab, null);
+        }
+    }
+
     // Read from the game each time, so they are not saved.
     private IReadOnlyDictionary<Channel, uint> gameColors = new Dictionary<Channel, uint>();
 
@@ -418,15 +450,9 @@ public class ChatSettings
     /// <summary>The lines a text goes out as, with formatting only for those who can see it.</summary>
     public List<string> Lines(string prefix, string text)
     {
-        var lines = Outgoing.Lines(prefix, text, Formats, SentMark());
+        var lines = Outgoing.Lines(prefix, text, Formats);
         return RandomInSay && lines is [var line] && Outgoing.RollsIn(prefix, line) == Channel.Say ? [Outgoing.Random(line)] : lines;
     }
-
-    /// <summary>
-    /// What direct messages are marked with. Up to 0.57.0 one without it counted as written without ModernChat, whatever the server
-    /// said, so it is still sent for those versions.
-    /// </summary>
-    public MarkKind? SentMark() => FindOthers ? Mark : null;
 
     private string character = "";
 
@@ -499,14 +525,17 @@ public class ChatSettings
         return line.Channel == Channel.Party && party is { Count: > 0 } && party.All(HasModernChat);
     }
 
-    /// <summary>Learns from a direct message whether its writer has ModernChat. True when that is news.</summary>
+    /// <summary>
+    /// Learns from a direct message whether its writer has ModernChat. True when that is news. Only versions before 0.70.25
+    /// send a mark, so a message without one only counts when the server doesn't know them either.
+    /// </summary>
     public bool Learn(ChatLine line)
     {
         if (line is not { Channel: Channel.Tell, Own: false, With: { } player }) return false;
         return line.Marked switch
         {
             true => HaveModernChat.Add(player.Key),
-            false => HaveModernChat.Remove(player.Key),
+            false => missing.Contains(player) && HaveModernChat.Remove(player.Key),
             null => false,
         };
     }

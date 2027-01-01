@@ -328,31 +328,28 @@ public class CoreTests
     {
         var s = Settings();
         const string text = "**hi**\nyou two";
-        Assert.Equal(["/tell Aria Starling@Cactuar hi  you two"], s.Lines(Outgoing.Prefix(Aria), text));
+        Assert.Equal(["/tell Aria Starling@Cactuar hi you two"], s.Lines(Outgoing.Prefix(Aria), text));
         Assert.True(s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Aria, Marked = true }));
         Assert.False(s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Me, Own = true, Marked = false }));
         Assert.False(s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Aria }));
-        Assert.Equal(["/tell Aria Starling@Cactuar **hi** // you  two"], s.Lines(Outgoing.Prefix(Aria), text));
+        Assert.Equal(["/tell Aria Starling@Cactuar **hi** // you two"], s.Lines(Outgoing.Prefix(Aria), text));
         // Also when the address was typed in another tab.
-        Assert.Equal(["/t Aria Starling@Cactuar **hi** // you  two"], s.Lines("/p ", "/t Aria Starling@Cactuar " + text));
-        Assert.Equal(["/r hi  you two"], s.Lines("/p ", "/r " + text));
+        Assert.Equal(["/t Aria Starling@Cactuar **hi** // you two"], s.Lines("/p ", "/t Aria Starling@Cactuar " + text));
+        Assert.Equal(["/r hi you two"], s.Lines("/p ", "/r " + text));
         Assert.Equal(["/party hi you two"], s.Lines(Outgoing.Prefix(Channel.Party), text));
         s.FormatInGroups = true;
         Assert.Equal(["/freecompany **hi** // you two"], s.Lines(Outgoing.Prefix(Channel.FreeCompany), text));
         Assert.Equal(["/party hi you two"], s.Lines(Outgoing.Prefix(Channel.Party), text));
         Assert.Equal(["/say hi you two"], s.Lines(Outgoing.Prefix(Channel.Say), text));
         s.EditPerson(Aria, p => p.Format = FormatRule.Never);
-        Assert.Equal(["/tell Aria Starling@Cactuar hi  you two"], s.Lines(Outgoing.Prefix(Aria), text));
+        Assert.Equal(["/tell Aria Starling@Cactuar hi you two"], s.Lines(Outgoing.Prefix(Aria), text));
         s.EditPerson(Aria, p => p.Format = FormatRule.Automatic);
+        Assert.False(s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Aria, Marked = false }));
+        Assert.True(s.Formats(Outgoing.Prefix(Aria)));
+        s.SetListed(Aria, false);
         Assert.True(s.Learn(new ChatLine { Channel = Channel.Tell, With = Aria, Player = Aria, Marked = false }));
+        s.Unlist();
         Assert.False(s.Formats(Outgoing.Prefix(Aria)));
-        foreach (var kind in Enum.GetValues<MarkKind>())
-        {
-            s.Mark = kind;
-            for (var n = 80; n < 110; n++)
-                Assert.All(s.Lines(Outgoing.Prefix(Aria), string.Join(' ', Enumerable.Repeat("word", n))), l => { Assert.True(Mark.Has(Outgoing.Body(l))); Assert.True(Outgoing.Bytes(l) <= 500); });
-        }
-
         // A quote is only recognized word for word, so it is not made plain a second time.
         s.FindOthers = false;
         var reaction = Reactions.Write("tada", "\"_a_\" ***", false);
@@ -387,21 +384,12 @@ public class CoreTests
     }
 
     [Fact]
-    public void The_mark_is_sent_for_older_versions_unless_finding_others_is_off()
-    {
-        var s = Settings();
-        Assert.Equal(["/tell Aria Starling@Cactuar hi  there"], s.Lines(Outgoing.Prefix(Aria), "hi there"));
-        s.FindOthers = false;
-        Assert.Equal(["/tell Aria Starling@Cactuar hi there"], s.Lines(Outgoing.Prefix(Aria), "hi there"));
-    }
-
-    [Fact]
     public void The_mark_comes_off_again()
     {
-        foreach (var kind in Enum.GetValues<MarkKind>())
-            foreach (var text in (string[])["hi there you", "wait. what now", "a // b c", "look https://a.b c", Reactions.Write("heart", "gg all", false)])
+        foreach (var gap in (string[])["  ", "\u3000", "\u00A0"])
+            foreach (var (text, at) in ((string, int)[])[("hi there you", 2), ("wait. what now", 10), ("a // b c", 6), ("look https://a.b c", 4), (Reactions.Write("heart", "gg all", false), 7)])
             {
-                var runs = Links.Find(Mark.Put(text, kind)).ToList();
+                var runs = Links.Find(text[..at] + gap + text[(at + 1)..]).ToList();
                 Assert.True(Mark.Take(runs));
                 Assert.Equal(text, string.Concat(runs.Select(r => r.Text)));
                 Assert.False(Mark.Take(runs));
@@ -409,8 +397,20 @@ public class CoreTests
 
         Assert.Null(Mark.Has("hello"));
         Assert.Null(Mark.Has("Hello.  you"));
-        Assert.Equal("a // b", Mark.Put("a // b", MarkKind.DoubleSpace));
         Assert.False(Mark.Take([new("the "), new("Odd  Shoes", LinkKind.Item, "1")]));
+    }
+
+    [Fact]
+    public void Other_plugins_find_their_words_in_direct_messages()
+    {
+        var s = Settings();
+        string Sent() => Outgoing.Body(Assert.Single(s.Lines(Outgoing.Prefix(Aria), "Good morning")));
+        Assert.Equal("Good morning", Sent());
+        foreach (var listed in new[] { false, true })
+        {
+            s.SetListed(Aria, listed);
+            Assert.Equal("Good morning", Sent());
+        }
     }
 
     [Fact]
@@ -1260,6 +1260,7 @@ public class CoreTests
             for (var y = -2; y < 14; y++)
                 Assert.Equal(chat.Contains(x, y) && !holes.Any(h => h.Contains(x, y)) ? 1 : 0, left.Count(b => b.Contains(x, y)));
         Assert.Equal([chat], Cutout.Without(chat, [holes[2]]));
+        Assert.Equal(new Box(3, 4, 10, 10), new Box(3, 4, 20, 30).Within(new Box(0, 0, 10, 10)));
         Assert.Empty(Cutout.Without(chat, [new(-1, -1, 11, 11)]));
     }
 

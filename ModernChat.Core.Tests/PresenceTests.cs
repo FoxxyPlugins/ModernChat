@@ -131,6 +131,7 @@ public class PresenceTests
         s.Learn(Line(false));
         Assert.True(s.HasModernChat(Aria));
         s.SetListed(Aria, false);
+        s.Learn(Line(false));
         Assert.False(s.HasModernChat(Aria));
         s.Learn(Line(true));
         Assert.True(s.HasModernChat(Aria));

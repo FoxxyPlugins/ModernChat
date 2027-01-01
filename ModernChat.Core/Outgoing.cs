@@ -19,8 +19,7 @@ public static partial class Outgoing
     /// game command and goes as it is, unless it is the command of a channel: then what follows is cut the same way.
     /// </summary>
     /// <param name="formatted">Whether messages behind this prefix keep their formatting, or go as plain text. Without it they all keep it.</param>
-    /// <param name="mark">Put this <see cref="Mark"/> in direct messages.</param>
-    public static List<string> Lines(string prefix, string text, Func<string, bool>? formatted = null, MarkKind? mark = null)
+    public static List<string> Lines(string prefix, string text, Func<string, bool>? formatted = null)
     {
         text = text.Replace('\0', ' ').Trim();
         if (text.Length == 0) return [];
@@ -38,11 +37,8 @@ public static partial class Outgoing
         // A reaction quotes a message and is only recognized word for word.
         var held = new Phrases.Held(text);
         if (Reactions.Read(text) == null) text = formatted?.Invoke(prefix) == false ? Plain.Text(held.Text) : Emoji.ToCodes(Markdown.Join(held.Text));
-        if (!Direct.IsMatch(prefix)) mark = null;
-        string Marked(string part) => mark is { } kind ? Mark.Put(held.Release(part), kind) : held.Release(part);
-        var limit = LineLimit - (mark == null ? 0 : Mark.Room);
-        if (Bytes(prefix) + held.Bytes(text) <= limit) return [prefix + Marked(text)];
-        var room = limit - Bytes(prefix) - NumberRoom;
+        if (Bytes(prefix) + held.Bytes(text) <= LineLimit) return [prefix + held.Release(text)];
+        var room = LineLimit - Bytes(prefix) - NumberRoom;
         var parts = new List<string>();
         while (held.Bytes(text) > room)
         {
@@ -55,7 +51,7 @@ public static partial class Outgoing
         }
 
         if (text.Length > 0) parts.Add(text);
-        return parts.Select((part, i) => prefix + Marked($"{part} ({i + 1}/{parts.Count})")).ToList();
+        return parts.Select((part, i) => prefix + held.Release($"{part} ({i + 1}/{parts.Count})")).ToList();
     }
 
     [GeneratedRegex(@"\A\s*/dice(?:\s+(\d+))?\s*\z", RegexOptions.IgnoreCase)]
@@ -114,10 +110,6 @@ public static partial class Outgoing
 
     [GeneratedRegex(@"^/(?:r|reply)\s+(?=\S)", RegexOptions.IgnoreCase)]
     private static partial Regex Answer { get; }
-
-    /// <summary>The prefixes of direct messages.</summary>
-    [GeneratedRegex(@"^/(?:t|tell|r|reply)\s", RegexOptions.IgnoreCase)]
-    private static partial Regex Direct { get; }
 
     /// <summary>Who a prefix sends to, when it names one person.</summary>
     public static PlayerId? Recipient(string prefix) =>

@@ -116,7 +116,7 @@ public sealed class PickList(string id)
                 var item = items[visible[i].Item];
                 var hovered = over && Theme.Hit(new Vector2(left, y), new Vector2(right, y + row));
                 var marked = visible[i].Item == chosen;
-                if (marked || hovered) draw.AddRectFilled(new Vector2(left, y), new Vector2(right, y + row), marked ? Theme.Col(Theme.Raised) : Theme.Col(Theme.Raised, 0.6f), Theme.Px(3));
+                if (marked || hovered) draw.AddRectFilled(new Vector2(left, y), new Vector2(right, y + row), marked ? Theme.Col(Theme.Raised) : Theme.Col(Theme.Raised, 0.6f), Theme.Bend(3));
                 var x = left + Theme.Px(item.Heading.Length > 0 ? 10 : 4);
                 right -= Theme.Px(5);
                 if (marked)

@@ -143,10 +143,18 @@ public sealed class ChatView
         var width = ImGui.GetContentRegionAvail().X;
         var height = Theme.Px(22);
         var draw = ImGui.GetWindowDrawList();
-        draw.AddLine(at + new Vector2(0, height - 1), at + new Vector2(width, height - 1), Theme.Col(Theme.Line));
+        var text = Theme.Text;
+        // It is the title bar of a window of its own then.
+        if (right && Theme.TitleBar is var (active, other))
+        {
+            var bar = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows) ? active : other;
+            draw.AddRectFilled(at + new Vector2(Theme.Edge), at + new Vector2(width - Theme.Edge, height), Theme.Col(bar.Rgb, bar.Alpha), Theme.Rounding, ImDrawFlags.RoundCornersTop);
+            text = Contrast.Ensure(text, bar.On(Theme.Back));
+        }
+        else draw.AddLine(at + new Vector2(0, height - 1), at + new Vector2(width, height - 1), Theme.Col(Theme.Line));
         ImGui.SetCursorScreenPos(at + new Vector2(right ? width - Theme.Px(22) : Theme.Px(2), 1));
         if (Theme.IconButton(host, "##back", icon, tip)) back();
-        Theme.DrawText(draw, at + new Vector2(Theme.Px(right ? 6 : 26), Theme.Px(1.5f)), Theme.Px(15), Theme.Col(Theme.Text), title);
+        Theme.DrawText(draw, at + new Vector2(Theme.Px(right ? 6 : 26), Theme.Px(1.5f)), Theme.Px(15), Theme.Col(text), title);
         ImGui.SetCursorScreenPos(at + new Vector2(0, height));
     }
 }

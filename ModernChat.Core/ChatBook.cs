@@ -4,6 +4,8 @@ namespace ModernChat.Core;
 public sealed class Conversation(string id, PlayerId? with)
 {
     public string Id { get; } = id;
+    /// <summary>How the id of direct messages starts.</summary>
+    public const string Direct = "dm:";
 
     /// <summary>The other person, for a direct message.</summary>
     public PlayerId? With { get; } = with;
@@ -120,7 +122,7 @@ public sealed class ChatBook(ChatSettings settings, int limit = 2000)
         return conversation;
     }
 
-    private Conversation Start(PlayerId player) => direct[player] = new Conversation("dm:" + player.Key, player);
+    private Conversation Start(PlayerId player) => direct[player] = new Conversation(Conversation.Direct + player.Key, player);
 
     /// <summary>Direct messages in sidebar order: pinned first, then the latest.</summary>
     public IEnumerable<Conversation> Sidebar() => direct.Values

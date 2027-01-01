@@ -15,8 +15,16 @@ public static class Theme
     public static float Rounding, Edge;
     /// <summary>The line around boxes and buttons in the settings.</summary>
     public static float FrameEdge;
+    /// <summary>How round ModernChat's own boxes are, next to how they are in its own look.</summary>
+    private static float bend = 1;
+    /// <summary>How see-through everything is.</summary>
+    private static float fade = 1;
+    /// <summary>The title bar of the window in use and of the others, for windows that have one. Not there in ModernChat's own look.</summary>
+    public static (Tone Active, Tone Other)? TitleBar;
 
     public static float Px(float value) => MathF.Round(value * Scale);
+    /// <summary>The round corners of a box in a window.</summary>
+    public static float Bend(float value) => MathF.Round(value * Scale * bend);
 
     public static void Use(ChatSettings s)
     {
@@ -25,7 +33,7 @@ public static class Theme
             : (0x101317u, ChatSettings.DarkBack, 0x20252Cu, 0x2C333Cu, 0x272D35u, 0xE4E8ECu, 0x929CA8u, 0x626C78u, 0xE5646Bu, 0x39424Du, 0x20252Cu);
         Green = Contrast.Ensure(0x4CC97Au, Back);
         Scale = ImGui.GetFontSize() / 17f;
-        (Opacity, Rounding, Edge, FrameEdge) = (s.Opacity, Px(5), 1, 1);
+        (Opacity, Rounding, Edge, FrameEdge, bend, fade, TitleBar) = (s.Opacity, Px(5), 1, 1, 1, 1, null);
         if (s.MatchDalamud) Dalamud(s);
         else
         {
@@ -55,6 +63,8 @@ public static class Theme
         Danger = Contrast.Ensure(0xE5646Bu, Back);
         Green = Contrast.Ensure(0x4CC97Au, Back);
         (Opacity, Rounding, Edge, FrameEdge) = (back.Alpha, style.WindowRounding, style.WindowBorderSize, style.FrameBorderSize);
+        // Dalamud's own style has 4, as boxes have here.
+        (bend, fade, TitleBar) = (Math.Clamp(style.FrameRounding / 4, 0, 2), style.Alpha, (Of(ImGuiCol.TitleBgActive), Of(ImGuiCol.TitleBg)));
     }
 
     /// <summary>The strip with the tabs, along the left side of the window.</summary>
@@ -79,7 +89,7 @@ public static class Theme
     private static float Luminance(uint c) => ((c >> 16 & 255) * 0.299f + (c >> 8 & 255) * 0.587f + (c & 255) * 0.114f) / 255f;
 
     public static uint Col(uint rgb, float alpha = 1) =>
-        (uint)(Math.Clamp(alpha, 0, 1) * 255) << 24 | (rgb & 255) << 16 | (rgb & 0xFF00) | rgb >> 16 & 255;
+        (uint)(Math.Clamp(alpha * fade, 0, 1) * 255) << 24 | (rgb & 255) << 16 | (rgb & 0xFF00) | rgb >> 16 & 255;
 
     public static Vector4 Vec(uint rgb, float alpha = 1) => new((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, alpha);
     public static uint FromVec(Vector3 v) => (uint)MathF.Round(v.X * 255) << 16 | (uint)MathF.Round(v.Y * 255) << 8 | (uint)MathF.Round(v.Z * 255);
@@ -222,7 +232,7 @@ public static class Theme
         var clicked = ImGui.InvisibleButton(id, size);
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
-        if (hovered || on) draw.AddRectFilled(at, at + size, hovered ? Col(Raised) : Col(Accent, 0.16f), Px(4));
+        if (hovered || on) draw.AddRectFilled(at, at + size, hovered ? Col(Raised) : Col(Accent, 0.16f), Bend(4));
         DrawIcon(host, draw, icon, at + size / 2, Px(side * 0.6f), Col(on ? Accent : color ?? (hovered ? Text : Muted)));
         if (hovered)
         {
@@ -245,7 +255,7 @@ public static class Theme
         var clicked = ImGui.InvisibleButton("##chip-" + name, box + new Vector2(0, Px(2)));
         var over = ImGui.IsItemHovered();
         var min = at + new Vector2(0, Px(1));
-        if (on || over) draw.AddRectFilled(min, min + box, on ? Col(tint, over ? 0.28f : 0.18f) : Col(Raised), Px(3));
+        if (on || over) draw.AddRectFilled(min, min + box, on ? Col(tint, over ? 0.28f : 0.18f) : Col(Raised), Bend(3));
         var color = !on ? Muted : host.Settings.IsLight ? Text : Names.Fit(host.Settings, tint);
         DrawText(draw, min + new Vector2(Px(5), (box.Y - size) / 2 - Px(1.5f)), size, Col(color), name);
         if (over)
@@ -418,5 +428,5 @@ public static class Icons
 {
     public const string General = "\uf086", Party = "\uf0c0", Hash = "\uf292", Gear = "\uf013", Search = "\uf002", Plus = "\uf067", Close = "\uf00d",
         Smile = "\uf118", Send = "\uf1d8", Bell = "\uf0f3", BellOff = "\uf1f6", PopOut = "\uf35d", Pin = "\uf08d", Copy = "\uf0c5", Down = "\uf078",
-        More = "\uf141", Trash = "\uf1f8", Hidden = "\uf070", Shuffle = "\uf074", User = "\uf007", Back = "\uf060", Up = "\uf077", Note = "\uf249", Play = "\uf04b", Recent = "\uf1da", Refresh = "\uf021", Masks = "\uf630";
+        More = "\uf141", Trash = "\uf1f8", Hidden = "\uf070", Shuffle = "\uf074", User = "\uf007", Back = "\uf060", Up = "\uf077", Note = "\uf249", Play = "\uf04b", Recent = "\uf1da", Refresh = "\uf021", Masks = "\uf630", Keyboard = "\uf11c";
 }

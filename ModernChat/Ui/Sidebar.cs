@@ -82,7 +82,7 @@ public sealed class Sidebar(IChatHost host, ChatView view)
         var clicked = ImGui.InvisibleButton(id, size);
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
-        if (selected || hovered) draw.AddRectFilled(at, at + size, selected ? Theme.Col(Theme.Accent, 0.2f) : Theme.Col(Theme.Text, 0.06f), Theme.Px(3));
+        if (selected || hovered) draw.AddRectFilled(at, at + size, selected ? Theme.Col(Theme.Accent, 0.2f) : Theme.Col(Theme.Text, 0.06f), Theme.Bend(3));
         var font = Theme.Px(15);
         var room = size.X - Theme.Px(8) - (unread > 0 ? Theme.Px(unread > 99 ? 32 : unread > 9 ? 25 : 18) : 0);
         var fitted = Theme.Fit(name, room, font);

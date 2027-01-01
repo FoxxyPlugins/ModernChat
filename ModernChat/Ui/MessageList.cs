@@ -463,8 +463,8 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         var min = corner - new Vector2(room + count * side + Theme.Px(8), Theme.Px(12));
         var max = min + new Vector2(room + count * side + Theme.Px(4), side + Theme.Px(2));
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Px(4));
-        draw.AddRect(min, max, Theme.Col(Theme.Line), Theme.Px(4));
+        draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Bend(4));
+        draw.AddRect(min, max, Theme.Col(Theme.Line), Theme.Bend(4));
         // The bar reaches over the line above; while the mouse is on it, it keeps belonging to this line.
         if (Theme.Hit(min, max)) pinnedHover = line;
 
@@ -474,7 +474,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
         {
             var on = Theme.Hit(at, at + new Vector2(side));
             if (!on) return false;
-            draw.AddRectFilled(at, at + new Vector2(side), Theme.Col(Theme.Raised), Theme.Px(4));
+            draw.AddRectFilled(at, at + new Vector2(side), Theme.Col(Theme.Raised), Theme.Bend(4));
             Theme.Hand();
             Theme.Tip(tip);
             return ImGui.IsMouseClicked(ImGuiMouseButton.Left);
@@ -538,7 +538,7 @@ public sealed class MessageList(IChatHost host, EmojiPicker picker, PersonCard c
                         ImGui.CloseCurrentPopup();
                     }
 
-                    if (ImGui.IsItemHovered()) ImGui.GetWindowDrawList().AddRectFilled(at, at + new Vector2(Theme.Px(24)), Theme.Col(Theme.Raised), Theme.Px(4));
+                    if (ImGui.IsItemHovered()) ImGui.GetWindowDrawList().AddRectFilled(at, at + new Vector2(Theme.Px(24)), Theme.Col(Theme.Raised), Theme.Bend(4));
                     Theme.DrawEmoji(host, ImGui.GetWindowDrawList(), Emoji.Find(name)!, at + new Vector2(Theme.Px(3)), Theme.Px(18));
                     ImGui.SameLine(0, 1);
                 }

@@ -87,7 +87,7 @@ public sealed class EmojiPicker(IChatHost host, string id)
             var on = there[i] == source;
             if (ImGui.IsItemHovered())
             {
-                draw.AddRectFilled(at, at + new Vector2(width, height), Theme.Col(Theme.Raised), Theme.Px(4));
+                draw.AddRectFilled(at, at + new Vector2(width, height), Theme.Col(Theme.Raised), Theme.Bend(4));
                 Theme.Hand();
             }
 
@@ -112,7 +112,7 @@ public sealed class EmojiPicker(IChatHost host, string id)
             if (ImGui.InvisibleButton(category, side)) jump = category;
             if (ImGui.IsItemHovered())
             {
-                ImGui.GetWindowDrawList().AddRectFilled(at, at + side, Theme.Col(Theme.Raised), Theme.Px(6));
+                ImGui.GetWindowDrawList().AddRectFilled(at, at + side, Theme.Col(Theme.Raised), Theme.Bend(6));
                 Theme.Tip(category);
             }
 
@@ -143,7 +143,7 @@ public sealed class EmojiPicker(IChatHost host, string id)
                 var at = start + new Vector2(i % Columns * cell, row * cell);
                 if (hovered && Theme.Hit(at, at + new Vector2(cell)))
                 {
-                    draw.AddRectFilled(at, at + new Vector2(cell), Theme.Col(Theme.Raised), Theme.Px(6));
+                    draw.AddRectFilled(at, at + new Vector2(cell), Theme.Col(Theme.Raised), Theme.Bend(6));
                     Theme.Hand();
                     Theme.Tip(list[i].Code);
                     if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))

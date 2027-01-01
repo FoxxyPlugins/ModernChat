@@ -76,8 +76,8 @@ public sealed class SearchPage(IChatHost host, ChatView view)
         var min = ImGui.GetCursorScreenPos();
         var max = min + new Vector2(width, inline ? line : line + row * lines);
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Px(4));
-        draw.AddRect(min, max, typing ? Theme.Col(Theme.Accent, 0.7f) : Theme.Col(Theme.Line), Theme.Px(4));
+        draw.AddRectFilled(min, max, Theme.Col(Theme.Surface), Theme.Bend(4));
+        draw.AddRect(min, max, typing ? Theme.Col(Theme.Accent, 0.7f) : Theme.Col(Theme.Line), Theme.Bend(4));
 
         ImGui.PushStyleColor(ImGuiCol.FrameBg, 0);
         ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, 0);
@@ -168,7 +168,7 @@ public sealed class SearchPage(IChatHost host, ChatView view)
         if (clicked && direct) view.Show(line.With!.Value);
         else if (clicked && tab != null) view.Show(tab);
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(at, at + size, Theme.Col(over ? Theme.Raised : Theme.Surface), Theme.Px(4));
+        draw.AddRectFilled(at, at + size, Theme.Col(over ? Theme.Raised : Theme.Surface), Theme.Bend(4));
         if (over)
         {
             if (direct || tab != null) Theme.Hand();

@@ -13,6 +13,7 @@ public abstract class ChatWindow : Window
     private readonly Corner corner = new();
     private IDisposable? font, theme;
     private DateTime drawn;
+    private bool docked;
 
     protected ChatWindow(string name, PluginHost host, Vector2 size, Vector2 smallest)
         : base(name, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse)
@@ -43,6 +44,8 @@ public abstract class ChatWindow : Window
         padded = false;
         drawn = DateTime.UtcNow;
         Id = ImGuiP.GetCurrentWindow().ID;
+        // A dock can be there without a sign of it, when the other window in it is closed.
+        if (ImGui.IsWindowDocked() is var now && now != docked) Plugin.Log.Information("{Window} is {State}", GetType().Name, (docked = now) ? "docked" : "not docked any more");
         Content();
         if (InUse()) Host.InUse();
         if (Typing) Typed = DateTime.UtcNow;
@@ -182,11 +185,21 @@ public sealed class PopoutWindow : ChatWindow
     public bool Shows(Conversation conversation) => person != null ? conversation.With == person && !conversation.Rp : conversation.Id == tab!.Id;
     public bool IsReading(Conversation conversation) => Visible && pane.AtBottom && Shows(conversation);
     public Composer Composer => pane.Composer;
-    protected override bool Typing => pane.Composer.Active;
+    private PopoutSettings? Chosen => Host.Settings.Popout(Conversation.Id);
+    /// <summary>Whether there is a box to type in.</summary>
+    public bool HasBox => Chosen?.NoBox != true;
+    protected override bool Typing => HasBox && pane.Composer.Active;
 
     public override void Update()
     {
-        if (tab != null && !Host.Settings.Tabs.Contains(tab)) IsOpen = false;
+        if (tab != null && !Host.Settings.Tabs.Contains(tab))
+        {
+            IsOpen = false;
+            return;
+        }
+
+        const ImGuiWindowFlags locked = ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize;
+        Flags = Chosen?.Pinned == true ? Flags | locked : Flags & ~locked;
         if (Position != null || ImGui.GetMainViewport() is not { Size.Y: > 400 } screen) return;
         // Several at once start one beside the other, each with its heading in reach. A window that was moved before stays there.
         Position = screen.Pos + screen.Size * new Vector2(0.3f, 0.2f) + new Vector2(Place % 8 * 30, Place % 8 * 26 + Place / 8 * 8) * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;

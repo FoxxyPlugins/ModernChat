@@ -153,7 +153,7 @@ public sealed class PeoplePicker(IChatHost host)
             var draw = ImGui.GetWindowDrawList();
             if (ImGui.IsItemHovered())
             {
-                draw.AddRectFilled(at, at + new Vector2(width, height), Theme.Col(Theme.Accent, 0.18f), Theme.Px(3));
+                draw.AddRectFilled(at, at + new Vector2(width, height), Theme.Col(Theme.Accent, 0.18f), Theme.Bend(3));
                 Theme.Hand();
                 if (group > 0 && ImGui.GetMousePos().X < at.X + left) Theme.Tip(GroupName(group));
                 else if (!host.Settings.StreamerMode) Theme.Tip(player.Key);

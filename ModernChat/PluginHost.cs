@@ -280,7 +280,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
     {
         // Those that hid by themselves come back with the key.
         var away = Hide.Away || Hide.Idle;
-        var others = popouts.Select(p => (Box: p.Composer, Open: p.Visible || p.IsOpen && away, p.Used)).Append((rp.View.Composer, rp.Visible || rp.IsOpen && Hide.Away, rp.Used));
+        var others = popouts.Select(p => (Box: p.Composer, Open: p.HasBox && (p.Visible || p.IsOpen && away), p.Used)).Append((rp.View.Composer, rp.Visible || rp.IsOpen && Hide.Away, rp.Used));
         var box = LastUsed.Pick(main.Used, others);
         InUse();
         if (box != null)
@@ -439,6 +439,7 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         // One always stays, so that there is something to show.
         if (config.Tabs.Any(t => t != group && !t.Closed)) group.Closed = true;
         foreach (var window in popouts.Where(p => p.Shows(Book.Tab(group)))) window.IsOpen = false;
+        config.Popouts.Remove(group.Id);
         if (group.RpMode) SetRpMode(group, false);
         Book.ResetTab(group);
         Save();
@@ -551,7 +552,14 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
     private void PopOutTell(PlayerId player, bool type)
     {
         var window = PopOut(Book.With(player), !type);
-        if (type) window?.Composer.Focus();
+        if (!type) return;
+        if (window is { HasBox: false })
+        {
+            // That one is only for reading.
+            main.View.Show(player, true);
+            BringMain();
+        }
+        else window?.Composer.Focus();
     }
 
     /// <summary>
@@ -579,9 +587,11 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
             rpFonts.Use(config.RpFontSize, config.Font);
         }
 
+        Corner.Restore();
         windows.Draw();
         folders.Draw();
-        if (config.BehindGame) Behind.Cut(windows.Windows.OfType<ChatWindow>().Where(w => w.IsOpen && w is not (AskWindow or NewsWindow)).Select(w => w.Id).ToHashSet(), GameWindows.Read(ImGui.GetMainViewport().Pos));
+        // The settings and the pop-ups are like the windows of any other plugin: in front of the game's.
+        if (config.BehindGame) Behind.Cut(windows.Windows.OfType<ChatWindow>().Where(w => w.IsOpen && w is not (SettingsWindow or AskWindow or NewsWindow)).Select(w => w.Id).ToHashSet(), GameWindows.Read(ImGui.GetMainViewport().Pos));
         foreach (var closed in popouts.Where(p => !p.IsOpen).ToList())
         {
             popouts.Remove(closed);
@@ -660,6 +670,8 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
 
             rp.View.Clear();
             rp.IsOpen = false;
+            if (now is { } mine)
+                foreach (var (tab, person) in config.PinnedFor(mine)) PopOut(person is { } with ? Book.With(with) : Book.Tab(tab!), true);
             if (now != null)
                 foreach (var key in config.People.Where(p => p.Value.RpMode).Select(p => p.Key).ToList())
                     if (PlayerId.Parse(key) is { } partner) OpenRp(partner, null, false);
@@ -762,7 +774,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
             var line = ChatReader.Read(message, me);
             var learned = config.Learn(line);
             if (learned) Save();
-            if (line is { Channel: Channel.Tell, Own: true } && DateTime.UtcNow - sender.Marked < TimeSpan.FromSeconds(3)) CheckMark(line.Marked == true);
 
             if (line.Runs.Count == 0) return;
             if (line is { Channel: Channel.Tell, Own: true, With: { } reached }) tells.Shown(reached);
@@ -837,8 +848,9 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         else
         {
             waiting.Answered(me, with, now);
-            // Only someone whose own message shows that they have ModernChat: anyone else would see the line.
-            if (line.Marked == true && waiting.Offer(me, with, now) is { } offer) sender.Send([offer]);
+            // Only someone who has ModernChat: anyone else would see the line.
+            LookUp(with);
+            if ((line.Marked == true || config.IsListed(with)) && waiting.Offer(me, with, now) is { } offer) sender.Send([offer]);
         }
 
         return false;
@@ -940,18 +952,6 @@ public sealed class PluginHost : IChatHost, IGroupEars, IMailEars, ITellEars, ID
         if (!config.OpenOnDirectMessage || main.IsOpen) return;
         main.View.Show(group);
         BringMain();
-    }
-
-    /// <summary>The game shows an own message the way it went out. A mark that is missing there is given up for the next kind.</summary>
-    private bool? markKept;
-
-    private void CheckMark(bool kept)
-    {
-        if (markKept != kept || !kept) Plugin.Log.Information("The {Mark} mark in direct messages is {State}", config.Mark, kept ? "kept" : "taken out by the game");
-        markKept = kept;
-        if (kept || config.Mark == Enum.GetValues<MarkKind>()[^1]) return;
-        config.Mark++;
-        Save();
     }
 
     private DateTime nextParty;
